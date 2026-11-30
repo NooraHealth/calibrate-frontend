@@ -442,20 +442,24 @@ describe("candidate responses and panel notes in the pane", () => {
     }
   });
 
-  it("sits on the same side, and in the same colour, as an MSE message", () => {
+  it("sits on the nurse's side and keeps its own colour, which is no longer an MSE message's (that is the chat tint now)", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    const mse = screen.getByText("MSE").closest("div.max-w-full") as HTMLElement;
-    expect(mse.className).toContain("md:ml-auto");
+    const mse = screen.getByText("MSE").closest('[data-testid="ticket-message"]') as HTMLElement;
+    expect(mse.className).toContain("ml-auto");
     const mseSurface = mse.firstElementChild as HTMLElement;
     for (const b of screen.getAllByTestId("ticket-response")) {
       const surface = b.querySelector("div.rounded-xl") as HTMLElement;
+      // the Response bubbles look as they always did ...
       expect(surface.className).toContain("bg-muted/40");
       expect(surface.className).toContain("noora:bg-secondary-container");
-      expect(mseSurface.className).toContain("bg-muted/40");
+      // ... and the message bubble beside them is the brand-blue chat tint, a different surface
+      expect(mseSurface.className).toContain("bg-[#00B9EA]/20");
+      expect(mseSurface.className).not.toContain("noora:bg-secondary-container");
     }
     // A user's message is on the other side.
-    const user = screen.getByText("Is my baby ok").closest("div.max-w-full") as HTMLElement;
-    expect(user.className).not.toContain("md:ml-auto");
+    const user = screen.getByText("Is my baby ok").closest('[data-testid="ticket-message"]') as HTMLElement;
+    expect(user.className).not.toContain("ml-auto");
+    expect(user.className).toContain("mr-auto");
   });
 
   it("takes the full width on a phone: the 75% only applies from the medium breakpoint", () => {

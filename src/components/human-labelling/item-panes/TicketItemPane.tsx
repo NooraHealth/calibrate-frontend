@@ -75,6 +75,16 @@ const OPENED_TOP_GAP = 8;
 export type TicketMediaBase = { token: string; itemId: string };
 const TicketMediaContext = createContext<TicketMediaBase | null>(null);
 
+/**
+ * True for a rubric ticket (one that carries candidate responses, a summary or a profile). Its messages are drawn as a chat:
+ * the user's on the left on the neutral surface, the Noora side's (automated and nurse) on the right on a light brand-blue tint.
+ * Any other ticket, such as a Safety Review one, keeps the layout it always had.
+ */
+const TicketChatContext = createContext(false);
+
+/** Brand blue (#00B9EA) at low opacity, with a matching border. Not the Response bubbles' surface, which is left as it was. */
+const NOORA_SIDE_BUBBLE = "border border-[#00B9EA]/60 bg-[#00B9EA]/20";
+
 export function TicketItemPane({
   payload,
   metadata,
@@ -125,6 +135,7 @@ export function TicketItemPane({
 
   return (
     <TicketMediaContext.Provider value={mediaBase ?? null}>
+      <TicketChatContext.Provider value={ticket.landsOnOpened}>
       <div
         className={s.root}
         data-testid="ticket-pane"
@@ -190,6 +201,7 @@ export function TicketItemPane({
           />
         </div>
       </div>
+      </TicketChatContext.Provider>
     </TicketMediaContext.Provider>
   );
 }
@@ -556,9 +568,14 @@ function Message({
   const foldable =
     m.who === "automated" && (main ?? "").length > LONG_AUTOMATED_CHARS;
   const folded = foldable && !open;
-  // Staff replies sit to the right and the user to the left, but only
-  // where there is room: on a phone every bubble takes nearly the full width.
-  const align = m.who === "mse" ? "md:ml-auto" : "md:mr-auto";
+  const chat = useContext(TicketChatContext);
+  const outgoing = m.who !== "user";
+  // A rubric ticket is a chat: the Noora side (automated and nurse) on the right, the user on the left, at most about
+  // 80% wide and as narrow as the words need. Any other ticket: staff replies to the right and the user to the left,
+  // but only where there is room, since on a phone every bubble takes nearly the full width.
+  const align = chat
+    ? `w-fit max-w-[92%] md:max-w-[80%] ${outgoing ? "ml-auto" : "mr-auto"}`
+    : `max-w-full md:max-w-[88%] ${m.who === "mse" ? "md:ml-auto" : "md:mr-auto"}`;
   // Material 3 chat roles: what the user wrote on a clean surface, the nurse's
   // reply on a brand-blue container, and automated messages on a neutral one.
   const surface =
@@ -567,11 +584,13 @@ function Message({
       : m.who === "mse"
         ? MSE_SURFACE
         : "bg-muted/20 noora:bg-surface-lowest";
+  const bubbleLook =
+    chat && outgoing
+      ? `rounded-xl ${NOORA_SIDE_BUBBLE}`
+      : `rounded-xl border border-border ${surface} noora:rounded-xl noora:border-outline-variant`;
   return (
-    <div className={`max-w-full md:max-w-[88%] ${align}`}>
-      <div
-        className={`rounded-xl border border-border ${s.bubble} ${surface} noora:rounded-xl noora:border-outline-variant`}
-      >
+    <div className={align} data-testid="ticket-message" data-who={m.who} data-side={chat && outgoing ? "right" : "left"}>
+      <div className={`${bubbleLook} ${s.bubble}`}>
         <p className="text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{m.label}</span>
           {m.atIst ? ` · ${hourMinute(m.atIst)}` : ""}
