@@ -339,10 +339,10 @@ describe("parseTicket", () => {
     )!;
     const media = t.during.map((e) => (e as { media: unknown }).media);
     expect(media).toEqual([
-      { kind: "audio", mime: "audio/ogg; codecs=opus", id: null, inlineSrc: null },
-      { kind: "image", mime: "image/jpeg", id: null, inlineSrc: null },
-      { kind: "other", mime: "image/webp", id: null, inlineSrc: null },
-      { kind: "other", mime: "x", id: null, inlineSrc: null },
+      { kind: "audio", mime: "audio/ogg; codecs=opus", id: null, inlineSrc: null, transcript: null, transcriptEnglish: null },
+      { kind: "image", mime: "image/jpeg", id: null, inlineSrc: null, transcript: null, transcriptEnglish: null },
+      { kind: "other", mime: "image/webp", id: null, inlineSrc: null, transcript: null, transcriptEnglish: null },
+      { kind: "other", mime: "x", id: null, inlineSrc: null, transcript: null, transcriptEnglish: null },
       null,
       null,
     ]);
@@ -825,5 +825,53 @@ describe("rubricTaskTitle", () => {
 
   it("never returns an empty title", () => {
     expect(rubricTaskTitle("(ticket view v3)")).toBe("(ticket view v3)");
+  });
+});
+
+describe("a transcript on a file, and the short name of a case", () => {
+  const msg = (at: string, media: object, extra: object = {}) => ({
+    kind: "message",
+    role: "user",
+    label: "User",
+    content: "[audio message]",
+    placeholder: true,
+    message_type: "audio",
+    at_ist: at,
+    ts: T(at),
+    media,
+    ...extra,
+  });
+  const meta = [{ key: "Opened", value: "2026-11-16 18:00:00" }];
+
+  it("reads the transcript and its English, trimmed, and drops anything that is not text or is too long", () => {
+    const t = parseTicket(
+      { transcript: [msg("2026-11-16 19:01:00", { type: "image", mime: "image/png", transcript: "  hello  ", transcript_english: "hi" }), msg("2026-11-16 19:02:00", { type: "image", mime: "x", transcript: 5, transcript_english: "x".repeat(9000) })] },
+      meta,
+    )!;
+    const media = t.during.map((e) => (e as { media: { transcript: unknown; transcriptEnglish: unknown } }).media);
+    expect(media.map((m) => [m.transcript, m.transcriptEnglish])).toEqual([["hello", "hi"], [null, null]]);
+  });
+
+  it("names a case by about 60 characters of the English transcript instead of the stand-in text", () => {
+    const long = "Metoprolol Succinate Extended-Release Tablets IP 50 mg for the heart and blood pressure";
+    const s = ticketRowSummary({ transcript: [msg("2026-11-16 19:01:00", { type: "image", mime: "x", transcript: "मूल", transcript_english: long })] }, meta);
+    expect(s.preview.length).toBeLessThanOrEqual(61);
+    expect(s.preview.endsWith("…")).toBe(true);
+    expect(s.preview.startsWith("Metoprolol Succinate")).toBe(true);
+    expect(s.preview).not.toContain("[audio message]");
+    // a short transcript is used whole, and the original is the fallback when there is no English
+    expect(ticketRowSummary({ transcript: [msg("2026-11-16 19:01:00", { type: "image", mime: "x", transcript: "short one" })] }, meta).preview).toBe("short one");
+  });
+
+  it("keeps today's name when there is no transcript, and leaves a typed message alone", () => {
+    expect(ticketRowSummary({ transcript: [msg("2026-11-16 19:01:00", { type: "audio", mime: "x" })] }, meta).preview).toBe("[audio message]");
+    const typed = msg("2026-11-16 19:01:00", { type: "image", mime: "x", transcript: "ignored" }, { content: "I typed this", placeholder: false });
+    expect(ticketRowSummary({ transcript: [typed] }, meta).preview).toBe("I typed this");
+  });
+
+  it("makes the transcript searchable", () => {
+    const s = ticketRowSummary({ transcript: [msg("2026-11-16 19:01:00", { type: "image", mime: "x", transcript: "Azeflo spray", transcript_english: "Nasal spray" })] }, meta);
+    expect(s.searchText).toContain("azeflo spray");
+    expect(s.searchText).toContain("nasal spray");
   });
 });

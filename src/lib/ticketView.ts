@@ -44,6 +44,12 @@ export type TicketMedia = {
    * base64 and an allowed type, or null when there is none or it is not safe to show.
    */
   inlineSrc: string | null;
+  /**
+   * An automatic reading of the file's text (printed words in a picture, or what a voice note says), in the language it
+   * is in, and its English translation when it differs. Drawn under the file, labelled as automatic. Null when absent.
+   */
+  transcript: string | null;
+  transcriptEnglish: string | null;
 };
 
 /**
@@ -253,6 +259,14 @@ export function endsWithQuestion(text: string): boolean {
 
 const MEDIA_KINDS =["audio", "image", "video", "document"] as const;
 
+/** A transcript is plain text of a sensible length; anything else is not drawn. */
+const MAX_TRANSCRIPT_CHARS = 8000;
+function readTranscript(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return t && t.length <= MAX_TRANSCRIPT_CHARS ? t : null;
+}
+
 function readMedia(v: unknown): TicketMedia | null {
   const m = asRecord(v);
   if (!m) return null;
@@ -265,6 +279,8 @@ function readMedia(v: unknown): TicketMedia | null {
     mime: str(m.mime),
     id: isMediaId(m.id) ? m.id : null,
     inlineSrc: inlineMediaSrc(m.mime, m.data),
+    transcript: readTranscript(m.transcript),
+    transcriptEnglish: readTranscript(m.transcript_english),
   };
 }
 
@@ -431,6 +447,13 @@ export type TicketRowSummary = {
   searchText: string;
 };
 
+/** About this many characters of a transcript make a short name for a case. */
+const SNIPPET_CHARS = 60;
+function transcriptSnippet(media: TicketMedia): string {
+  const t = (media.transcriptEnglish ?? media.transcript ?? "").replace(/\s+/g, " ").trim();
+  return t.length > SNIPPET_CHARS ? `${t.slice(0, SNIPPET_CHARS).trimEnd()}…` : t;
+}
+
 const MEDIA_NAME = {
   audio: "Audio message",
   image: "Image",
@@ -460,14 +483,17 @@ export function ticketRowSummary(
     ) ??
     messages.find((m) => m.who === "user" && (!!readable(m) || !!m.media)) ??
     null;
+  // A file with a transcript is named by the start of it (English first) instead of "[audio message]".
   const preview = first
-    ? readable(first) || (first.media ? MEDIA_NAME[first.media.kind] : "")
+    ? (first.media && first.placeholder ? transcriptSnippet(first.media) : "") ||
+      readable(first) ||
+      (first.media ? MEDIA_NAME[first.media.kind] : "")
     : "";
 
   const id = ticketTitle(str(asRecord(payload)?.name));
   return {
     preview,
-    searchText: [id, ...messages.flatMap((m) => [m.text, m.english ?? ""])]
+    searchText: [id, ...messages.flatMap((m) => [m.text, m.english ?? "", m.media?.transcript ?? "", m.media?.transcriptEnglish ?? ""])]
       .join(" ")
       .toLowerCase(),
   };

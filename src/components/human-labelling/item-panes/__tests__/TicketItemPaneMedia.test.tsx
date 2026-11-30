@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent } from "@/test-utils";
+import { render, screen, fireEvent, setupUser, within } from "@/test-utils";
 import { istToMs } from "@/lib/ticketView";
 import { TicketItemPane } from "../TicketItemPane";
 import { ItemPane } from "../../AnnotationJobView";
@@ -106,6 +106,57 @@ describe("pictures and voice notes in a ticket", () => {
       const both = { name: "s", transcript: [turn({ type: "image", mime: "image/png", data: PNG, id: "1234567890123456.jpg" })] };
       render(<TicketItemPane payload={both} metadata={meta} mediaBase={base} />);
       expect(screen.getByTestId("ticket-media-image").getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    });
+  });
+
+  describe("the automatic transcript under a file", () => {
+    const PNG = "iVBORw0KGgo="; // synthetic bytes
+    const base = { token: "tok_synthetic_0123456789abcdef", itemId: "11111111-2222-4333-8444-555555555555" };
+    const turn = (media: object) => ({ role: "user", label: "User", kind: "message", content: "[image message]", placeholder: true, message_type: "image", tags: [], emergency_tag: false, media, ...at("2026-11-01 10:00:00") });
+    const withBoth = { name: "s", transcript: [turn({ type: "image", mime: "image/png", data: PNG, transcript: "ORIGINAL words here", transcript_english: "ENGLISH words here" })] };
+
+    it("shows the English first with the original below it, under a caption that says it is automatic", () => {
+      render(<TicketItemPane payload={withBoth} metadata={meta} mediaBase={base} />);
+      const box = screen.getByTestId("ticket-media-transcript");
+      expect(within(box).getByText("Transcript (automatic)")).toBeInTheDocument();
+      const text = box.textContent ?? "";
+      expect(text.indexOf("ENGLISH words here")).toBeGreaterThan(-1);
+      expect(text.indexOf("ORIGINAL words here")).toBeGreaterThan(text.indexOf("ENGLISH words here"));
+      // the box sits after the file in the document
+      const img = screen.getByTestId("ticket-media-image");
+      expect(img.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("follows the English switch: off shows only the original", async () => {
+      const user = setupUser();
+      render(<TicketItemPane payload={withBoth} metadata={meta} mediaBase={base} />);
+      await user.click(screen.getByRole("switch"));
+      const box = screen.getByTestId("ticket-media-transcript");
+      expect(box.textContent).toContain("ORIGINAL words here");
+      expect(box.textContent).not.toContain("ENGLISH words here");
+    });
+
+    it("shows a transcript that has no translation once, and nothing when there is no transcript", () => {
+      const only = { name: "s", transcript: [turn({ type: "image", mime: "image/png", data: PNG, transcript: "ONLY words", transcript_english: "ONLY words" })] };
+      const { unmount } = render(<TicketItemPane payload={only} metadata={meta} mediaBase={base} />);
+      expect(screen.getByTestId("ticket-media-transcript").textContent?.match(/ONLY words/g)).toHaveLength(1);
+      unmount();
+      const none = { name: "s", transcript: [turn({ type: "image", mime: "image/png", data: PNG })] };
+      render(<TicketItemPane payload={none} metadata={meta} mediaBase={base} />);
+      expect(screen.queryByTestId("ticket-media-transcript")).toBeNull();
+      expect(screen.queryByText("Transcript (automatic)")).toBeNull();
+    });
+
+    it("still shows the transcript when the file itself cannot be shown (no job link, or a failed load)", () => {
+      render(<TicketItemPane payload={withBoth} metadata={meta} />);
+      expect(screen.getByTestId("ticket-media")).toBeInTheDocument();
+      expect(screen.getByTestId("ticket-media-transcript")).toBeInTheDocument();
+    });
+
+    it("ignores an empty or non-text transcript", () => {
+      const bad = { name: "s", transcript: [turn({ type: "image", mime: "image/png", data: PNG, transcript: "   ", transcript_english: 5 })] };
+      render(<TicketItemPane payload={bad} metadata={meta} mediaBase={base} />);
+      expect(screen.queryByTestId("ticket-media-transcript")).toBeNull();
     });
   });
 });

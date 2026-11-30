@@ -12,6 +12,7 @@ import {
   parseTicket,
   type Ticket,
   type TicketEvent,
+  type TicketMedia,
   type TicketMessage,
   type TicketNote,
 } from "@/lib/ticketView";
@@ -106,8 +107,14 @@ export function TicketItemPane({
   const s = SPACING[density];
 
   const allEvents = [...ticket.earlier, ...ticket.during, ...ticket.later];
+  // The English switch is offered when a message, or the transcript of a file, has a translation.
   const hasTranslation = allEvents.some(
-    (e) => e.kind === "message" && e.english !== null,
+    (e) =>
+      e.kind === "message" &&
+      (e.english !== null ||
+        (e.media?.transcriptEnglish != null &&
+          e.media.transcript != null &&
+          e.media.transcriptEnglish !== e.media.transcript)),
   );
   // The comparison line goes above the first candidate response only, wherever
   // in the ticket it falls.
@@ -445,10 +452,34 @@ function ResponseBubble({
 }
 
 /**
+ * What an automatic reading found in the file, under it and labelled as automatic. The English comes first when there is one
+ * and the English switch is on, with the original below it, as for a message. Nothing is drawn when there is no transcript.
+ */
+function MediaTranscript({ media, showEnglish }: { media: TicketMedia; showEnglish: boolean }) {
+  const original = media.transcript;
+  const english = media.transcriptEnglish;
+  if (!original && !english) return null;
+  const translated = showEnglish && english !== null && original !== null && english !== original;
+  const main = translated ? english : (original ?? english);
+  return (
+    <div
+      data-testid="ticket-media-transcript"
+      className="mt-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm noora:rounded-lg noora:border-outline-variant noora:bg-surface-lowest"
+    >
+      <p className="text-xs font-medium text-muted-foreground">Transcript (automatic)</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{main}</p>
+      {translated && (
+        <p className="mt-2 whitespace-pre-wrap break-words border-t border-border pt-2 text-muted-foreground">{original}</p>
+      )}
+    </div>
+  );
+}
+
+/**
  * The picture or voice note on a message. When the job link and the file's name are known it is loaded from this
  * site's media route; if that fails, or it cannot be shown, it is drawn as the same note as before.
  */
-function MessageMedia({ m }: { m: TicketMessage }) {
+function MessageMedia({ m, showEnglish }: { m: TicketMessage; showEnglish: boolean }) {
   const base = useContext(TicketMediaContext);
   const [failed, setFailed] = useState(false);
   const media = m.media;
@@ -459,16 +490,19 @@ function MessageMedia({ m }: { m: TicketMessage }) {
     base !== null && kindOk && (media.inlineSrc !== null || media.id !== null) && !failed;
   if (!playable) {
     return (
-      <p
-        data-testid="ticket-media"
-        className="mt-1 inline-block rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-      >
-        {MEDIA_LABEL[media.kind]} · cannot be played here
-      </p>
+      <>
+        <p
+          data-testid="ticket-media"
+          className="mt-1 inline-block rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+        >
+          {MEDIA_LABEL[media.kind]} · cannot be played here
+        </p>
+        <MediaTranscript media={media} showEnglish={showEnglish} />
+      </>
     );
   }
   const src = media.inlineSrc ?? ticketMediaSrc(base.token, base.itemId, m.turn);
-  return media.kind === "image" ? (
+  const file = media.kind === "image" ? (
     // eslint-disable-next-line @next/next/no-img-element -- a private, per-link file: the optimiser must not copy it
     <img
       data-testid="ticket-media-image"
@@ -490,6 +524,12 @@ function MessageMedia({ m }: { m: TicketMessage }) {
       aria-label={`${MEDIA_LABEL.audio} sent by the ${m.who === "user" ? "user" : "nurse"}`}
       className="mt-2 w-full max-w-xs"
     />
+  );
+  return (
+    <>
+      {file}
+      <MediaTranscript media={media} showEnglish={showEnglish} />
+    </>
   );
 }
 
@@ -546,7 +586,7 @@ function Message({
             {main}
           </p>
         )}
-        {m.media && <MessageMedia m={m} />}
+        {m.media && <MessageMedia m={m} showEnglish={showEnglish} />}
         {original && !folded && (
           <p
             className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}
