@@ -66,6 +66,8 @@ export type TicketNote = {
   atIst: string;
   label: string;
   text: string;
+  /** The English translation when the note carries one that differs (a candidate response in its own language). */
+  english: string | null;
   variant: TicketNoteVariant;
 };
 
@@ -217,8 +219,17 @@ function readTurn(turn: unknown, index: number): TicketEvent | null {
   const text = str(t.content).trim();
   if (kind === "note") {
     const label = str(t.label) || "Note";
+    const noteEnglish = str(asRecord(t.versions)?.[ENGLISH_VERSION]).trim();
     return text
-      ? { kind: "note", ts, atIst, label, text, variant: noteVariant(label) }
+      ? {
+          kind: "note",
+          ts,
+          atIst,
+          label,
+          text,
+          english: noteEnglish && noteEnglish !== text ? noteEnglish : null,
+          variant: noteVariant(label),
+        }
       : null;
   }
   if (kind !== "message") return null;

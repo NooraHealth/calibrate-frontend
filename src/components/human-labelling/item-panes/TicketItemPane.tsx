@@ -77,7 +77,7 @@ const TicketMediaContext = createContext<TicketMediaBase | null>(null);
 
 /**
  * True for a rubric ticket (one that carries candidate responses, a summary or a profile). Its messages are drawn as a chat:
- * the user's on the left on the neutral surface, the Noora side's (automated and nurse) on the right on a light brand-blue tint.
+ * the Noora side's (automated and nurse) on the left on a light brand-blue tint, the user's on the right on the neutral surface.
  * Any other ticket, such as a Safety Review one, keeps the layout it always had.
  */
 const TicketChatContext = createContext(false);
@@ -120,6 +120,7 @@ export function TicketItemPane({
   // The English switch is offered when a message, or the transcript of a file, has a translation.
   const hasTranslation = allEvents.some(
     (e) =>
+      (e.kind === "note" && e.english !== null) ||
       e.kind === "message" &&
       (e.english !== null ||
         (e.media?.transcriptEnglish != null &&
@@ -369,14 +370,20 @@ function Events({
   firstResponse: TicketNote | null;
   s: Spacing;
 }) {
+  // Both candidate responses are drawn together in one block at the place of the first, so the second takes no place of its own
+  // (when the first is in another part of the ticket, it is drawn on its own).
+  const hasFirst = firstResponse !== null && events.includes(firstResponse);
+  const shown = hasFirst
+    ? events.filter((e) => !(e.kind === "note" && e.variant === "response" && e !== firstResponse))
+    : events;
   // A date heading goes above the first event of each day.
-  const startsDay = events.map((e, i) => {
+  const startsDay = shown.map((e, i) => {
     const d = e.atIst.slice(0, 10);
-    return d !== "" && (i === 0 || d !== events[i - 1].atIst.slice(0, 10));
+    return d !== "" && (i === 0 || d !== shown[i - 1].atIst.slice(0, 10));
   });
   return (
     <div className={s.stack}>
-      {events.map((e, i) => {
+      {shown.map((e, i) => {
         const heading = startsDay[i] ? (
           <p className="text-center text-xs text-muted-foreground">
             {dayHeading(e.atIst)}
@@ -393,9 +400,10 @@ function Events({
                 {` · ${hourMinute(e.atIst)}`}
               </Pill>
             ) : e.kind === "note" && e.variant === "response" ? (
-              <ResponseBubble
-                note={e}
-                comparison={e === firstResponse}
+              <ResponsesBlock
+                notes={responseNotes(events, e, firstResponse)}
+                showEnglish={showEnglish}
+                comparison={e === firstResponse || !events.includes(firstResponse as TicketNote)}
                 s={s}
               />
             ) : e.kind === "note" ? (
@@ -419,26 +427,31 @@ function Events({
   );
 }
 
+/** The candidate responses to draw in one block: when this is the first, all of them; otherwise just itself. */
+function responseNotes(events: TicketEvent[], current: TicketNote, first: TicketNote | null): TicketNote[] {
+  if (current !== first) return [current];
+  return events.filter((e): e is TicketNote => e.kind === "note" && e.variant === "response");
+}
+
 /**
- * A candidate response, drawn as an outgoing message: on the nurse's side, in the
- * nurse's colour, narrower than the pane. It has no time and no amber box. The
- * comparison line sits above the first one so a reader knows what they are
- * comparing. On a phone it takes the full width, like every other bubble.
+ * The candidate responses, drawn as ONE bubble: Response 1, a dotted divider, Response 2, each section keeping its own
+ * label and, when it has a translation, the English first with the original beneath (the same switch as a message).
+ * A neutral line above says what the block is. It spans the full width, on a pale surface with no side, so it cannot be
+ * mistaken for the tinted messages around it. It says nothing about where either response came from.
  */
-function ResponseBubble({
-  note,
+function ResponsesBlock({
+  notes,
+  showEnglish,
   comparison,
   s,
 }: {
-  note: TicketNote;
+  notes: TicketNote[];
+  showEnglish: boolean;
   comparison: boolean;
   s: Spacing;
 }) {
   return (
-    <div
-      data-testid="ticket-response"
-      className="max-w-full md:max-w-[75%] md:ml-auto"
-    >
+    <div data-testid="ticket-responses" className="w-full">
       {comparison && (
         <p
           data-testid="ticket-response-comparison"
@@ -450,14 +463,32 @@ function ResponseBubble({
       <div
         className={`rounded-xl border border-border ${s.bubble} ${MSE_SURFACE} noora:rounded-xl noora:border-outline-variant`}
       >
-        <p className="text-xs">
-          <span className="font-medium text-foreground">{note.label}</span>
-        </p>
-        <p
-          className={`mt-1 ${s.body} whitespace-pre-wrap break-words text-foreground`}
-        >
-          {note.text}
-        </p>
+        {notes.map((note, i) => {
+          const translated = showEnglish && note.english !== null;
+          const main = translated ? note.english : note.text;
+          return (
+            <section
+              key={`${note.label}-${i}`}
+              data-testid="ticket-response"
+              aria-label={note.label}
+              className={i > 0 ? "mt-3 border-t border-dotted border-muted-foreground/60 pt-3" : ""}
+            >
+              <p className="text-xs">
+                <span className="font-medium text-foreground">{note.label}</span>
+              </p>
+              <p className={`mt-1 ${s.body} whitespace-pre-wrap break-words text-foreground`}>
+                {main}
+              </p>
+              {translated && (
+                <p
+                  className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}
+                >
+                  {note.text}
+                </p>
+              )}
+            </section>
+          );
+        })}
       </div>
     </div>
   );
@@ -570,11 +601,11 @@ function Message({
   const folded = foldable && !open;
   const chat = useContext(TicketChatContext);
   const outgoing = m.who !== "user";
-  // A rubric ticket is a chat: the Noora side (automated and nurse) on the right, the user on the left, at most about
+  // A rubric ticket is a chat: the Noora side (automated and nurse) on the left, the user on the right, at most about
   // 80% wide and as narrow as the words need. Any other ticket: staff replies to the right and the user to the left,
   // but only where there is room, since on a phone every bubble takes nearly the full width.
   const align = chat
-    ? `w-fit max-w-[92%] md:max-w-[80%] ${outgoing ? "ml-auto" : "mr-auto"}`
+    ? `w-fit max-w-[92%] md:max-w-[80%] ${outgoing ? "mr-auto" : "ml-auto"}`
     : `max-w-full md:max-w-[88%] ${m.who === "mse" ? "md:ml-auto" : "md:mr-auto"}`;
   // Material 3 chat roles: what the user wrote on a clean surface, the nurse's
   // reply on a brand-blue container, and automated messages on a neutral one.
@@ -589,7 +620,7 @@ function Message({
       ? `rounded-xl ${NOORA_SIDE_BUBBLE}`
       : `rounded-xl border border-border ${surface} noora:rounded-xl noora:border-outline-variant`;
   return (
-    <div className={align} data-testid="ticket-message" data-who={m.who} data-side={chat && outgoing ? "right" : "left"}>
+    <div className={align} data-testid="ticket-message" data-who={m.who} data-side={chat ? (outgoing ? "left" : "right") : "left"}>
       <div className={`${bubbleLook} ${s.bubble}`}>
         <p className="text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{m.label}</span>

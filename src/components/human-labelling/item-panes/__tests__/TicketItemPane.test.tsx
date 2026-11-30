@@ -426,70 +426,108 @@ describe("candidate responses and panel notes in the pane", () => {
     { key: "Closed", value: "2026-11-16 20:00:00" },
   ];
 
-  it("draws Response 1 and Response 2 as outgoing bubbles: 75% wide, nurse's side, no time, no amber", () => {
+  it("draws Response 1 and Response 2 as ONE bubble: two labelled sections with a dotted divider, no time, no amber", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    const bubbles = screen.getAllByTestId("ticket-response");
-    expect(bubbles).toHaveLength(2);
-    expect(within(bubbles[0]).getByText("Response 1")).toBeInTheDocument();
-    expect(within(bubbles[0]).getByText("First candidate text")).toBeInTheDocument();
-    expect(within(bubbles[1]).getByText("Response 2")).toBeInTheDocument();
-    expect(within(bubbles[1]).getByText("Second candidate text")).toBeInTheDocument();
-    for (const b of bubbles) {
-      expect(b.className).toContain("md:max-w-[75%]");
-      expect(b.className).toContain("md:ml-auto");
-      expect(b.innerHTML).not.toMatch(/amber/);
-      expect(b.textContent).not.toMatch(/·|\d\d:\d\d/);
-    }
+    const block = screen.getByTestId("ticket-responses");
+    expect(screen.getAllByTestId("ticket-responses")).toHaveLength(1);
+    const sections = within(block).getAllByTestId("ticket-response");
+    expect(sections).toHaveLength(2);
+    expect(within(sections[0]).getByText("Response 1")).toBeInTheDocument();
+    expect(within(sections[0]).getByText("First candidate text")).toBeInTheDocument();
+    expect(within(sections[1]).getByText("Response 2")).toBeInTheDocument();
+    expect(within(sections[1]).getByText("Second candidate text")).toBeInTheDocument();
+    // one surface holds both; the divider is dotted and sits between them, not above the first
+    expect(block.querySelectorAll("div.rounded-xl")).toHaveLength(1);
+    expect(sections[0].className).not.toContain("border-dotted");
+    expect(sections[1].className).toContain("border-t");
+    expect(sections[1].className).toContain("border-dotted");
+    expect(block.innerHTML).not.toMatch(/amber/);
+    expect(sections[0].textContent).not.toMatch(/·|\d\d:\d\d/);
+    expect(sections[1].textContent).not.toMatch(/·|\d\d:\d\d/);
   });
 
-  it("sits on the nurse's side and keeps its own colour, which is no longer an MSE message's (that is the chat tint now)", () => {
+  it("is a full-width block on a pale surface with no side, so it is not mistaken for the tinted messages beside it", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
+    const block = screen.getByTestId("ticket-responses");
+    expect(block.className).toContain("w-full");
+    expect(block.className).not.toMatch(/ml-auto|mr-auto|max-w-/);
+    const surface = block.querySelector("div.rounded-xl") as HTMLElement;
+    expect(surface.className).toContain("bg-muted/40");
+    expect(surface.className).toContain("noora:bg-secondary-container");
+    expect(surface.className).not.toContain("00B9EA");
+    // the nurse's message beside it is on the left on the brand-blue chat tint, the user's on the right
     const mse = screen.getByText("MSE").closest('[data-testid="ticket-message"]') as HTMLElement;
-    expect(mse.className).toContain("ml-auto");
-    const mseSurface = mse.firstElementChild as HTMLElement;
-    for (const b of screen.getAllByTestId("ticket-response")) {
-      const surface = b.querySelector("div.rounded-xl") as HTMLElement;
-      // the Response bubbles look as they always did ...
-      expect(surface.className).toContain("bg-muted/40");
-      expect(surface.className).toContain("noora:bg-secondary-container");
-      // ... and the message bubble beside them is the brand-blue chat tint, a different surface
-      expect(mseSurface.className).toContain("bg-[#00B9EA]/20");
-      expect(mseSurface.className).not.toContain("noora:bg-secondary-container");
-    }
-    // A user's message is on the other side.
+    expect(mse.className).toContain("mr-auto");
+    expect((mse.firstElementChild as HTMLElement).className).toContain("bg-[#00B9EA]/20");
     const user = screen.getByText("Is my baby ok").closest('[data-testid="ticket-message"]') as HTMLElement;
-    expect(user.className).not.toContain("ml-auto");
-    expect(user.className).toContain("mr-auto");
+    expect(user.className).toContain("ml-auto");
+    expect(user.className).not.toContain("mr-auto");
   });
 
-  it("takes the full width on a phone: the 75% only applies from the medium breakpoint", () => {
+  it("stays where the Response notes sit: after the earlier messages and before the one sent after them", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    for (const b of screen.getAllByTestId("ticket-response")) {
-      expect(b.className).toContain("max-w-full");
-      expect(b.className).not.toMatch(/(^|\s)max-w-\[75%\]/);
+    const block = screen.getByTestId("ticket-responses");
+    const user = screen.getByText("Is my baby ok");
+    const mse = screen.getByText("We are checking");
+    expect(user.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(mse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows each section's English first with the original beneath, and only the original when the switch is off", async () => {
+    const user = setupUser();
+    const payloadWithEnglish = {
+      name: "t1",
+      transcript: [
+        turn("user", "User", "message", "Is my baby ok", QUERY),
+        turn("note", "Response 1", "note", "ORIGINAL one", QUERY, 1),
+        turn("note", "Response 2", "note", "ORIGINAL two", QUERY, 2),
+      ].map((t) =>
+        t.label === "Response 1"
+          ? { ...t, versions: { "English translation": "ENGLISH one" } }
+          : t.label === "Response 2"
+            ? { ...t, versions: { "English translation": "ENGLISH two" } }
+            : t,
+      ),
+    };
+    render(<TicketItemPane payload={payloadWithEnglish} metadata={openMeta} />);
+    const [one, two] = within(screen.getByTestId("ticket-responses")).getAllByTestId("ticket-response");
+    for (const [sec, en, orig] of [[one, "ENGLISH one", "ORIGINAL one"], [two, "ENGLISH two", "ORIGINAL two"]] as const) {
+      expect((sec.textContent ?? "").indexOf(en)).toBeGreaterThan(-1);
+      expect((sec.textContent ?? "").indexOf(orig)).toBeGreaterThan((sec.textContent ?? "").indexOf(en));
     }
+    await user.click(screen.getByRole("switch"));
+    const [off1, off2] = within(screen.getByTestId("ticket-responses")).getAllByTestId("ticket-response");
+    expect(off1.textContent).toContain("ORIGINAL one");
+    expect(off1.textContent).not.toContain("ENGLISH one");
+    expect(off2.textContent).toContain("ORIGINAL two");
+    expect(off2.textContent).not.toContain("ENGLISH two");
+    // labels stay
+    expect(within(off1).getByText("Response 1")).toBeInTheDocument();
+    expect(within(off2).getByText("Response 2")).toBeInTheDocument();
   });
 
-  it("puts the comparison line once, above the first response only", () => {
+  it("says nothing about which side is an AI", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    const [first, second] = screen.getAllByTestId("ticket-response");
+    expect(screen.getByTestId("ticket-responses").textContent).not.toMatch(/\bAI\b|co-?pilot|artificial|\bbot\b|assistant|generated|draft/i);
+  });
+
+  it("puts the neutral comparison line once, above the block", () => {
+    render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
+    const block = screen.getByTestId("ticket-responses");
     const lines = screen.getAllByTestId("ticket-response-comparison");
     expect(lines).toHaveLength(1);
-    expect(first).toContainElement(lines[0]);
-    expect(second).not.toContainElement(lines[0]);
-    expect(lines[0]).toHaveTextContent("There are two responses to review for this query.");
+    expect(block).toContainElement(lines[0]);
     expect(lines[0].textContent).toBe("There are two responses to review for this query.");
     expect(RESPONSE_COMPARISON_NOTE).toBe(lines[0].textContent);
-    // Above the bubble: before the label in the page.
     expect(
-      lines[0].compareDocumentPosition(within(first).getByText("Response 1")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      lines[0].compareDocumentPosition(within(block).getByText("Response 1")) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
   it("draws no comparison line, and no bubble, for a ticket with no responses", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(screen.queryByTestId("ticket-response")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-responses")).not.toBeInTheDocument();
     expect(screen.queryByTestId("ticket-response-comparison")).not.toBeInTheDocument();
   });
 
@@ -595,16 +633,8 @@ describe("candidate responses and panel notes in the pane", () => {
   });
 
   it("takes its padding from the density, like every other bubble", () => {
-    render(
-      <TicketItemPane
-        payload={responsePayload()}
-        metadata={openMeta}
-        density="compact"
-      />,
-    );
-    const surface = screen
-      .getAllByTestId("ticket-response")[0]
-      .querySelector("div.rounded-xl") as HTMLElement;
+    render(<TicketItemPane payload={responsePayload()} metadata={openMeta} density="compact" />);
+    const surface = screen.getByTestId("ticket-responses").querySelector("div.rounded-xl") as HTMLElement;
     expect(surface.className).toContain("px-3");
     expect(surface.className).toContain("py-1.5");
   });

@@ -40,12 +40,12 @@ describe("a rubric ticket is drawn as a chat", () => {
     render(<TicketItemPane payload={rubric} metadata={meta} />);
   });
 
-  it("puts the Noora side (automated and nurse) on the right and the user on the left", () => {
-    expect(wrapperOf("AUTOMATED words")).toHaveAttribute("data-side", "right");
-    expect(wrapperOf("NURSE words")).toHaveAttribute("data-side", "right");
-    expect(wrapperOf("USER words")).toHaveAttribute("data-side", "left");
-    for (const t of ["AUTOMATED words", "NURSE words"]) expect(wrapperOf(t).className).toMatch(/(^|\s)ml-auto(\s|$)/);
-    expect(wrapperOf("USER words").className).toMatch(/(^|\s)mr-auto(\s|$)/);
+  it("puts the Noora side (automated and nurse) on the left and the user on the right", () => {
+    expect(wrapperOf("AUTOMATED words")).toHaveAttribute("data-side", "left");
+    expect(wrapperOf("NURSE words")).toHaveAttribute("data-side", "left");
+    expect(wrapperOf("USER words")).toHaveAttribute("data-side", "right");
+    for (const t of ["AUTOMATED words", "NURSE words"]) expect(wrapperOf(t).className).toMatch(/(^|\s)mr-auto(\s|$)/);
+    expect(wrapperOf("USER words").className).toMatch(/(^|\s)ml-auto(\s|$)/);
   });
 
   it("keeps each bubble to about 80% (a little more on a phone) and only as wide as its words", () => {
@@ -77,17 +77,14 @@ describe("a rubric ticket is drawn as a chat", () => {
     }
   });
 
-  it("leaves the Response 1 and Response 2 bubbles as they were, and different from the new style", () => {
-    const responses = screen.getAllByTestId("ticket-response");
-    expect(responses).toHaveLength(2);
-    for (const r of responses) {
-      const bubble = within(r).getByText(/response (1|2)/i).closest("div.rounded-xl") as HTMLElement;
-      expect(bubble.className).toContain("noora:bg-secondary-container");
-      expect(bubble.className).toContain("noora:border-outline-variant");
-      expect(bubble.className).not.toContain("00B9EA");
-      expect(r.className).toBe("max-w-full md:max-w-[75%] md:ml-auto");
-      expect(r).not.toHaveAttribute("data-side");
-    }
+  it("draws the two responses as one block that is clearly different from the tinted messages", () => {
+    const block = screen.getByTestId("ticket-responses");
+    expect(within(block).getAllByTestId("ticket-response")).toHaveLength(2);
+    const surface = block.querySelector("div.rounded-xl") as HTMLElement;
+    expect(surface.className).toContain("noora:bg-secondary-container");
+    expect(surface.className).not.toContain("00B9EA");
+    expect(block.className).toContain("w-full");
+    expect(block).not.toHaveAttribute("data-side");
     expect(bubbleOf("AUTOMATED words").className).not.toContain("noora:bg-secondary-container");
   });
 

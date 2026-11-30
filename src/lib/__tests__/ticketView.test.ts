@@ -875,3 +875,26 @@ describe("a transcript on a file, and the short name of a case", () => {
     expect(s.searchText).toContain("nasal spray");
   });
 });
+
+describe("a candidate response in its own language", () => {
+  const note = (label: string, content: string, versions?: object) => ({
+    kind: "note",
+    role: "note",
+    label,
+    content,
+    at_ist: "2026-11-16 19:01:00",
+    ts: T("2026-11-16 19:01:00"),
+    ...(versions ? { versions } : {}),
+  });
+  const meta = [{ key: "Opened", value: "2026-11-16 18:00:00" }];
+
+  it("reads the English of a note when it differs, and nothing when it is absent or the same", () => {
+    const t = parseTicket(
+      { transcript: [note("Response 1", "ORIGINAL", { "English translation": "  ENGLISH  " }), note("Response 2", "SAME", { "English translation": "SAME" }), note("Response 2", "ONLY")] },
+      meta,
+    )!;
+    const notes = [...t.earlier, ...t.during, ...t.later].filter((e) => e.kind === "note") as { label: string; text: string; english: string | null }[];
+    expect(notes.map((n) => n.english)).toEqual(["ENGLISH", null, null]);
+  });
+});
+
