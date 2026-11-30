@@ -1,5 +1,6 @@
 "use client";
 
+import { buildAnnotateUrl } from "@/lib/annotateLink";
 import {
   type ComponentProps,
   Fragment,
@@ -294,11 +295,6 @@ function previewItemPayload(payload: unknown, kind: TaskKind): string {
 
 function parseApiError(err: unknown, fallback: string): string {
   return parseBackendErrorMessage(err, fallback);
-}
-
-function buildAnnotateUrl(token: string): string {
-  if (typeof window === "undefined") return `/annotate-job/${token}`;
-  return `${window.location.origin}/annotate-job/${token}`;
 }
 
 function statusPillClass(status: LabellingJob["status"]): string {
@@ -731,6 +727,7 @@ function JobsList({
   allSelected,
   someSelected,
   onRequestDelete,
+  taskId,
 }: {
   jobs: LabellingJob[];
   selectedJobUuids: Set<string>;
@@ -739,6 +736,8 @@ function JobsList({
   allSelected: boolean;
   someSelected: boolean;
   onRequestDelete: (jobUuid: string) => void;
+  /** The task these jobs belong to, so a link can use that task's address (see annotateLink.ts). */
+  taskId: string;
 }) {
   return (
     <div className="border border-border rounded-xl overflow-hidden">
@@ -767,7 +766,7 @@ function JobsList({
       </div>
       {jobs.map((job) => {
         const isImported = job.public_token.startsWith("import:");
-        const url = buildAnnotateUrl(job.public_token);
+        const url = buildAnnotateUrl(job.public_token, taskId);
         const isSelected = selectedJobUuids.has(job.uuid);
         // An imported job has no page of its own, so its cells are plain.
         const cell = (className: string, children: ReactNode) =>
@@ -3399,6 +3398,7 @@ function LabellingTaskPageInner() {
                 allSelected={allJobsSelected}
                 someSelected={someJobsSelected}
                 onRequestDelete={(jobUuid) => setDeletingJobUuid(jobUuid)}
+                taskId={uuid}
               />
             </div>
           ))}
@@ -4117,6 +4117,7 @@ function LabellingTaskPageInner() {
       <JobsCreatedDialog
         isOpen={jobsCreatedOpen}
         jobs={createdJobs}
+        taskId={uuid}
         onClose={() => setJobsCreatedOpen(false)}
       />
 

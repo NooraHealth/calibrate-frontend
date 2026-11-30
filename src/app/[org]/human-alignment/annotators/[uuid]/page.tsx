@@ -1,5 +1,6 @@
 "use client";
 
+import { buildAnnotateUrl } from "@/lib/annotateLink";
 import {
   Suspense,
   useCallback,
@@ -407,11 +408,6 @@ function AnnotatorDetailPageInner() {
   );
 }
 
-function buildAnnotateUrl(token: string): string {
-  if (typeof window === "undefined") return `/annotate-job/${token}`;
-  return `${window.location.origin}/annotate-job/${token}`;
-}
-
 function statusPillClass(status: AnnotatorJob["status"]): string {
   switch (status) {
     case "completed":
@@ -460,7 +456,7 @@ function AnnotatorJobsList({ jobs }: { jobs: AnnotatorJob[] }) {
       </div>
       {jobs.map((job) => {
         const isImported = job.public_token.startsWith("import:");
-        const url = buildAnnotateUrl(job.public_token);
+        const url = buildAnnotateUrl(job.public_token, job.task_id);
         // An imported job has no page of its own, so its cells are plain.
         const cell = (className: string, children: ReactNode) =>
           isImported ? (
