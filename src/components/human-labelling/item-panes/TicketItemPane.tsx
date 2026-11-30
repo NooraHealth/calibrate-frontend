@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { NOORA_CARD } from "../noora";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
+import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
 import {
   dayAndTime,
   dayHeading,
@@ -61,18 +62,36 @@ const SPACING = {
 } as const;
 type Spacing = (typeof SPACING)[TicketDensity];
 
+/** How far below the top edge the "Ticket opened" section lands, so it does not touch it. */
+const OPENED_TOP_GAP = 8;
+
 /** A support ticket: who it is about, how it went, and the messages and staff notes in order. */
 export function TicketItemPane({
   payload,
   metadata,
   density = "comfortable",
+  itemKey,
 }: {
   payload: unknown;
   metadata?: { key: string; value: string }[] | null;
   density?: TicketDensity;
+  /** Which ticket this is. Moving to another one is what resets the folds and the scroll. Falls back to the ticket's name. */
+  itemKey?: string;
 }) {
   const ticket = parseTicket(payload, metadata);
   const [showEnglish, setShowEnglish] = useState(true);
+  const openedRef = useRef<HTMLDivElement>(null);
+  const landing = ticket?.landsOnOpened ?? false;
+  const nameOf = (payload as { name?: unknown } | null)?.name;
+  const ticketKey = itemKey ?? (typeof nameOf === "string" ? nameOf : "");
+  // A ticket with candidate responses always opens with its "Ticket opened"
+  // section at the top and the earlier messages folded above it, whatever was
+  // scrolled to on the ticket before it or on this one before. Moving to another
+  // ticket is the only thing that does it again, never a re-draw of the same one.
+  useLayoutEffect(() => {
+    if (!landing || !openedRef.current) return;
+    scrollToTopOfParent(openedRef.current, OPENED_TOP_GAP);
+  }, [landing, ticketKey]);
   if (!ticket) return null;
   const s = SPACING[density];
 
@@ -117,13 +136,19 @@ export function TicketItemPane({
       )}
       <div className={s.stack}>
         <FoldedEvents
+          key={landing ? `earlier-${ticketKey}` : undefined}
           events={ticket.earlier}
           word="earlier"
           showEnglish={showEnglish}
           firstResponse={firstResponse}
           s={s}
         />
-        <Pill className={PILL_BLUE} s={s}>
+        <Pill
+          className={PILL_BLUE}
+          s={s}
+          innerRef={openedRef}
+          testId="ticket-opened"
+        >
           Ticket opened
           {ticket.openedAt ? ` · ${dayAndTime(ticket.openedAt)} IST` : ""}
         </Pill>
@@ -138,6 +163,7 @@ export function TicketItemPane({
           {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
         </Pill>
         <FoldedEvents
+          key={landing ? `later-${ticketKey}` : undefined}
           events={ticket.later}
           word="later"
           showEnglish={showEnglish}
@@ -221,13 +247,17 @@ function Pill({
   className,
   s,
   children,
+  innerRef,
+  testId,
 }: {
   className: string;
   s: Spacing;
   children: React.ReactNode;
+  innerRef?: Ref<HTMLDivElement>;
+  testId?: string;
 }) {
   return (
-    <div className="flex justify-center">
+    <div ref={innerRef} data-testid={testId} className="flex justify-center">
       <span
         className={`inline-flex items-center rounded-full border text-xs font-medium ${s.pill} ${className}`}
       >

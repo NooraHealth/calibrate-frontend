@@ -605,3 +605,189 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(surface.className).toContain("py-1.5");
   });
 });
+
+describe("landing on Ticket opened", () => {
+  const rect = (top: number) =>
+    ({ top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  const turn = (role: string, label: string, kind: "message" | "note", content: string, when: string, offset = 0) => ({
+    role,
+    label,
+    kind,
+    content,
+    at_ist: when,
+    ts: istToMs(when) + offset,
+  });
+  const QUERY = "2026-11-16 19:01:00";
+  // A rubric ticket: one message before Opened (folded), the query, then the candidates.
+  const rubricTicket = (name: string, earlier: string) => ({
+    name,
+    transcript: [
+      turn("assistant", "Automated", "message", earlier, "2026-11-15 10:00:00"),
+      turn("user", "User", "message", `Question of ${name}`, QUERY),
+      turn("note", "Summarized query (English)", "note", `Summary of ${name}`, QUERY, 1),
+      turn("note", "Response 1", "note", `Candidate one of ${name}`, QUERY, 2),
+      turn("note", "Response 2", "note", `Candidate two of ${name}`, QUERY, 3),
+    ],
+  });
+  const openMeta = [{ key: "Opened", value: "2026-11-16 19:00:00" }];
+
+  // The "Ticket opened" section sits 900px down a scroller whose top edge is at 100px.
+  let scroller: HTMLElement;
+  function pane(ui: React.ReactElement) {
+    return (
+      <div data-testid="scroller" style={{ overflowY: "auto" }}>
+        {ui}
+      </div>
+    );
+  }
+  beforeEach(() => {
+    jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.getAttribute("data-testid") === "scroller") return rect(100);
+      if (this.getAttribute("data-testid") === "ticket-opened")
+        return rect(900 - (document.querySelector('[data-testid="scroller"]') as HTMLElement).scrollTop);
+      return rect(0);
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
+  const lands = 900 - 100 - 8;
+
+  it("opens with the Ticket opened section at the top of the scroller, a small gap below its edge", () => {
+    render(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />));
+    scroller = screen.getByTestId("scroller");
+    expect(screen.getByTestId("ticket-opened")).toHaveTextContent("Ticket opened");
+    expect(scroller.scrollTop).toBe(lands);
+  });
+
+  it("keeps the earlier messages folded above it", () => {
+    render(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />));
+    expect(screen.getByRole("button", { name: "Show 1 earlier message" })).toBeInTheDocument();
+    expect(screen.queryByText("Earlier A")).not.toBeInTheDocument();
+    // The fold button comes before the Ticket opened section in the page.
+    expect(
+      screen.getByRole("button", { name: "Show 1 earlier message" }).compareDocumentPosition(screen.getByTestId("ticket-opened")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("lands there again on moving to another ticket, whatever the scroller was left at", () => {
+    const { rerender } = render(
+      pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />),
+    );
+    scroller = screen.getByTestId("scroller");
+    for (const left of [0, 1234, 40]) {
+      scroller.scrollTop = left;
+      rerender(pane(<TicketItemPane payload={rubricTicket("B", "Earlier B")} metadata={openMeta} itemKey={`b${left}`} />));
+      expect(scroller.scrollTop).toBe(lands);
+    }
+  });
+
+  it("lands there again on coming back to a ticket seen before: no earlier position is restored", () => {
+    const { rerender } = render(
+      pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />),
+    );
+    scroller = screen.getByTestId("scroller");
+    scroller.scrollTop = 3000; // read on down the ticket
+    rerender(pane(<TicketItemPane payload={rubricTicket("B", "Earlier B")} metadata={openMeta} itemKey="b" />));
+    scroller.scrollTop = 2500;
+    rerender(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a2" />));
+    expect(scroller.scrollTop).toBe(lands);
+  });
+
+  it("does not scroll again when the same ticket is simply drawn again", () => {
+    const { rerender } = render(
+      pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" density="comfortable" />),
+    );
+    scroller = screen.getByTestId("scroller");
+    scroller.scrollTop = 321; // the reader scrolled on
+    rerender(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" density="compact" />));
+    expect(scroller.scrollTop).toBe(321);
+  });
+
+  it("puts the earlier-messages fold back to collapsed on moving to another ticket", async () => {
+    const user = setupUser();
+    const { rerender } = render(
+      pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />),
+    );
+    await user.click(screen.getByRole("button", { name: "Show 1 earlier message" }));
+    expect(screen.getByText("Earlier A")).toBeInTheDocument();
+    rerender(pane(<TicketItemPane payload={rubricTicket("B", "Earlier B")} metadata={openMeta} itemKey="b" />));
+    expect(screen.getByRole("button", { name: "Show 1 earlier message" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Earlier B")).not.toBeInTheDocument();
+    expect(screen.queryByText("Earlier A")).not.toBeInTheDocument();
+  });
+
+  it("keeps the fold as the reader left it when the same ticket is drawn again", async () => {
+    const user = setupUser();
+    const { rerender } = render(
+      pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />),
+    );
+    await user.click(screen.getByRole("button", { name: "Show 1 earlier message" }));
+    rerender(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" density="compact" />));
+    expect(screen.getByText("Earlier A")).toBeInTheDocument();
+  });
+
+  it("resets the later-messages fold too", async () => {
+    const user = setupUser();
+    const withLater = (name: string) => {
+      const t = rubricTicket(name, `Earlier ${name}`);
+      t.transcript.push(turn("assistant", "Automated", "message", `Later ${name}`, "2026-11-17 09:00:00"));
+      return t;
+    };
+    const meta = [...openMeta, { key: "Closed", value: "2026-11-16 20:00:00" }];
+    const { rerender } = render(pane(<TicketItemPane payload={withLater("A")} metadata={meta} itemKey="a" />));
+    await user.click(screen.getByRole("button", { name: "Show 1 later message" }));
+    expect(screen.getByText("Later A")).toBeInTheDocument();
+    rerender(pane(<TicketItemPane payload={withLater("B")} metadata={meta} itemKey="b" />));
+    expect(screen.getByRole("button", { name: "Show 1 later message" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("leaves the English-translation switch as the reader set it", async () => {
+    const user = setupUser();
+    const translated = (name: string) => ({
+      name,
+      transcript: [
+        { ...turn("user", "User", "message", "Mera bachcha", QUERY), versions: { "English translation": `My baby ${name}` } },
+        turn("note", "Response 1", "note", "Candidate", QUERY, 1),
+      ],
+    });
+    const { rerender } = render(pane(<TicketItemPane payload={translated("A")} metadata={openMeta} itemKey="a" />));
+    await user.click(screen.getByRole("switch"));
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    rerender(pane(<TicketItemPane payload={translated("B")} metadata={openMeta} itemKey="b" />));
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("falls back to the ticket's name when no key is given", () => {
+    const { rerender } = render(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} />));
+    scroller = screen.getByTestId("scroller");
+    scroller.scrollTop = 10;
+    rerender(pane(<TicketItemPane payload={rubricTicket("B", "Earlier B")} metadata={openMeta} />));
+    expect(scroller.scrollTop).toBe(lands);
+  });
+
+  it("changes nothing for a ticket without candidate responses: no scroll, and folds keep their state", async () => {
+    const user = setupUser();
+    const plain = (name: string, earlier: string) => ({
+      name,
+      transcript: [
+        turn("assistant", "Automated", "message", earlier, "2026-11-15 10:00:00"),
+        turn("user", "User", "message", "A question", QUERY),
+        turn("note", "NOTE: MSE to MO", "note", "Please look", "2026-11-16 19:30:00"),
+      ],
+    });
+    const { rerender } = render(pane(<TicketItemPane payload={plain("A", "Earlier A")} metadata={openMeta} itemKey="a" />));
+    scroller = screen.getByTestId("scroller");
+    expect(scroller.scrollTop).toBe(0); // nothing moved it
+    scroller.scrollTop = 555;
+    await user.click(screen.getByRole("button", { name: "Show 1 earlier message" }));
+    rerender(pane(<TicketItemPane payload={plain("B", "Earlier B")} metadata={openMeta} itemKey="b" />));
+    expect(scroller.scrollTop).toBe(555);
+    // The fold was not reset either: it stays open on the next ticket, as it always did.
+    expect(screen.getByText("Earlier B")).toBeInTheDocument();
+  });
+
+  it("does nothing, and does not fail, when nothing around it scrolls", () => {
+    render(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />);
+    expect(screen.getByTestId("ticket-opened")).toBeInTheDocument();
+  });
+});

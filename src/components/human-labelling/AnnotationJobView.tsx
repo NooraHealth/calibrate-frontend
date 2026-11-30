@@ -32,6 +32,7 @@ import { ConversationItemPane } from "./item-panes/ConversationItemPane";
 import { TicketItemPane } from "./item-panes/TicketItemPane";
 import {
   isTicketPayload,
+  ticketLandsOnOpened,
   ticketPanelNotes,
   ticketRowSummary,
   ticketTitle,
@@ -965,13 +966,21 @@ function AnnotateView({
   // read first. An item already started opens on the first required question
   // left. On a phone the columns are stacked, so the row holding them is what
   // scrolls.
+  // A ticket with candidate responses is the exception on both counts: it
+  // always opens at the top of the questions, summary card and question 1 in
+  // view, never on a question left unanswered; and on a phone the row is left
+  // for the ticket itself to scroll to its "Ticket opened" section.
   useEffect(() => {
     const pane = evaluatorsPaneRef.current;
     if (!pane || !currentItem) return;
+    const landsOnOpened = ticketLandsOnOpened(
+      currentItem.payload,
+      currentItem.metadata,
+    );
     pane.scrollTop = 0;
-    if (pane.parentElement) pane.parentElement.scrollTop = 0;
+    if (!landsOnOpened && pane.parentElement) pane.parentElement.scrollTop = 0;
     setMissingAnswerKeys(new Set());
-    if (isAdmin) return;
+    if (isAdmin || landsOnOpened) return;
     const started = evaluatorsFor(currentItem.uuid).some((ev) =>
       evaluatorAnswered(currentItem.uuid, ev),
     );
@@ -1777,6 +1786,7 @@ export function ItemPane({
         payload={payload}
         metadata={item.metadata}
         density={ticketDensity}
+        itemKey={item.uuid}
       />
     );
   if (taskType === "stt") return <SttItemPane payload={payload} />;

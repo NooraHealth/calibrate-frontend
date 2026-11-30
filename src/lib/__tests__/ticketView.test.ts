@@ -9,6 +9,7 @@ import {
   PANEL_NOTE_LABELS,
   parseTicket,
   RESPONSE_NOTE_LABELS,
+  ticketLandsOnOpened,
   ticketPanelNotes,
   ticketRowSummary,
   ticketTitle,
@@ -715,5 +716,50 @@ describe("candidate responses and panel notes", () => {
     const r = ticketRowSummary(payload(), META_OPEN);
     expect(r.preview).toBe("Is my baby ok");
     expect(r.searchText).not.toContain("second pregnancy");
+  });
+});
+
+describe("which tickets land on Ticket opened", () => {
+  const AT = "2026-11-16 19:01:00";
+  const turn = (kind: "message" | "note", label: string, content: string, offset = 0) => ({
+    role: kind === "note" ? "note" : "user",
+    label,
+    kind,
+    content,
+    at_ist: AT,
+    ts: T(AT) + offset,
+  });
+  const ticket = (...notes: ReturnType<typeof turn>[]) => ({
+    name: "x",
+    transcript: [turn("message", "User", "Hello"), ...notes],
+  });
+
+  it("is true for a ticket carrying a candidate response", () => {
+    expect(ticketLandsOnOpened(ticket(turn("note", "Response 1", "A", 1)))).toBe(true);
+    expect(parseTicket(ticket(turn("note", "Response 2", "B", 1)), null)!.landsOnOpened).toBe(true);
+  });
+
+  it("is true for a ticket carrying a summary or a profile", () => {
+    expect(ticketLandsOnOpened(ticket(turn("note", "Summarized query (English)", "S", 1)))).toBe(true);
+    expect(ticketLandsOnOpened(ticket(turn("note", "Profile summary", "P", 1)))).toBe(true);
+  });
+
+  it("is false for a ticket with only staff notes, as a Safety Review ticket is", () => {
+    expect(
+      ticketLandsOnOpened(
+        ticket(turn("note", "NOTE: MSE to MO", "Please look", 1), turn("note", "NOTE: MO to MSE", "Done", 2)),
+      ),
+    ).toBe(false);
+  });
+
+  it("is false for a ticket with no notes, and for anything that is not a ticket", () => {
+    expect(ticketLandsOnOpened(ticket())).toBe(false);
+    expect(ticketLandsOnOpened({ chat_history: [] })).toBe(false);
+    expect(ticketLandsOnOpened(null)).toBe(false);
+  });
+
+  it("matches labels exactly, so a near miss does not count", () => {
+    expect(ticketLandsOnOpened(ticket(turn("note", "response 1", "A", 1)))).toBe(false);
+    expect(ticketLandsOnOpened(ticket(turn("note", "Response 3", "A", 1)))).toBe(false);
   });
 });

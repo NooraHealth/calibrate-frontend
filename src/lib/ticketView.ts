@@ -94,6 +94,13 @@ export type Ticket = {
   facts: TicketFact[];
   /** Summary and profile notes, in the order they were sent, kept out of the timeline. */
   panel: TicketPanelNote[];
+  /**
+   * True for a ticket that carries candidate responses or a summary or profile
+   * (a rubric ticket). Such a ticket opens at its "Ticket opened" section, with a
+   * fresh fold each time it is switched to. A ticket without them, such as a
+   * Safety Review ticket, is left to behave as it always did.
+   */
+  landsOnOpened: boolean;
   steps: TicketStep[];
   /** Events before the ticket opened, while it was open, and after it closed. */
   earlier: TicketEvent[];
@@ -334,6 +341,9 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     language: metaValue(metadata, "Language"),
     facts,
     panel,
+    landsOnOpened:
+      panel.length > 0 ||
+      events.some((e) => e.kind === "note" && e.variant === "response"),
     steps,
     earlier,
     during,
@@ -341,6 +351,11 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     openedAt,
     closedAt,
   };
+}
+
+/** Whether a ticket opens at its "Ticket opened" section on every switch. False for anything that is not such a ticket. */
+export function ticketLandsOnOpened(payload: unknown, metadata?: Meta): boolean {
+  return parseTicket(payload, metadata)?.landsOnOpened ?? false;
 }
 
 /** The summary and profile notes of a ticket item, for the card at the top of the questions panel. Empty for anything that is not a ticket. */

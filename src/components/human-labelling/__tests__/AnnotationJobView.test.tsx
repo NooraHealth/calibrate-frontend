@@ -3376,4 +3376,107 @@ describe("AnnotationJobView support tickets", () => {
       expect(screen.getByText("No evaluators are attached to this task.")).toBeInTheDocument();
     });
   });
+
+  describe("landing on Ticket opened, in the job view", () => {
+    const at = "2026-11-16 19:01:00";
+    const base = Date.UTC(2026, 10, 16, 13, 31, 0);
+    const candidate = (n: number) => ({
+      ...ticketItem,
+      id: n,
+      uuid: `ticket-${n}`,
+      payload: {
+        name: `t-${n}`,
+        transcript: [
+          ...ticketItem.payload.transcript,
+          { role: "note", label: "Summarized query (English)", kind: "note", content: `Summary ${n}`, at_ist: at, ts: base + 1 },
+          { role: "note", label: "Response 1", kind: "note", content: `Candidate ${n}`, at_ist: at, ts: base + 2 },
+        ],
+      },
+    });
+    const plain = (n: number) => ({ ...ticketItem, id: n, uuid: `ticket-${n}`, payload: { ...ticketItem.payload, name: `t-${n}` } });
+    const jobOf = (list: unknown[], extra: Record<string, unknown> = {}) =>
+      jobResponse({ task: { uuid: "task-1", name: "Tickets", type: "conversation" }, items: list, ...extra });
+    const answered = (itemUuid: string) => [
+      { uuid: "a1", job_id: "job-1", item_id: itemUuid, evaluator_id: "ev-1", value: { value: true }, created_at: "", updated_at: "" },
+    ];
+    const rightPane = (el: HTMLElement) => el.closest(".md\\:overflow-y-auto") as HTMLElement;
+
+    it("opens a started ticket with candidate responses at the top of the questions, not on the first question left", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1)], { annotations: answered("ticket-1") })));
+      const scroll = jest.mocked(Element.prototype.scrollIntoView);
+      scroll.mockClear();
+      const { container } = render(<AnnotationJobView token="tok" mode="public" />);
+      await screen.findByTestId("ticket-context");
+      expect(scroll.mock.contexts).not.toContain(container.querySelector("#question-ev-2"));
+    });
+
+    it("still opens a started ticket without candidate responses on its first question left", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([plain(1)], { annotations: answered("ticket-1") })));
+      const scroll = jest.mocked(Element.prototype.scrollIntoView);
+      scroll.mockClear();
+      const { container } = render(<AnnotationJobView token="tok" mode="public" />);
+      await screen.findByTestId("ticket-pane");
+      expect(scroll.mock.contexts).toContain(container.querySelector("#question-ev-2"));
+    });
+
+    it("puts the questions back at the top on switching ticket, and leaves the stacked row for the ticket to scroll", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1), candidate(2)])));
+      const user = setupUser();
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const card = await screen.findByTestId("ticket-context");
+      expect(card).toHaveTextContent("Summary 1");
+      const pane = rightPane(card);
+      const row = pane.parentElement as HTMLElement;
+      pane.scrollTop = 400;
+      row.scrollTop = 400;
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 2"));
+      expect(pane.scrollTop).toBe(0);
+      expect(row.scrollTop).toBe(400);
+    });
+
+    it("does the same on Previous, and on picking a ticket in the list", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1), candidate(2), candidate(3)])));
+      const user = setupUser();
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const pane = rightPane(await screen.findByTestId("ticket-context"));
+      pane.scrollTop = 300;
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 2"));
+      expect(pane.scrollTop).toBe(0);
+      pane.scrollTop = 300;
+      await user.click(screen.getByRole("button", { name: "Previous" }));
+      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 1"));
+      expect(pane.scrollTop).toBe(0);
+      pane.scrollTop = 300;
+      const list = screen.getByTestId("ticket-case-list");
+      await user.click(within(list).getByRole("button", { name: "Case 3, not answered" }));
+      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 3"));
+      expect(pane.scrollTop).toBe(0);
+    });
+
+    it("opens the ticket named by the ?item= link, at the top of the questions", async () => {
+      setSearch("?" + ITEM_PARAM + "=ticket-2");
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1), candidate(2)])));
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const card = await screen.findByTestId("ticket-context");
+      expect(card).toHaveTextContent("Summary 2");
+      expect(rightPane(card).scrollTop).toBe(0);
+      expect(screen.getByTestId("ticket-opened")).toBeInTheDocument();
+      setSearch("");
+    });
+
+    it("leaves a ticket without candidate responses as it was: the stacked row goes back to the top", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([plain(1), plain(2)])));
+      const user = setupUser();
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const pane = rightPane(await screen.findByText("Correctness"));
+      const row = pane.parentElement as HTMLElement;
+      pane.scrollTop = 400;
+      row.scrollTop = 400;
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(pane.scrollTop).toBe(0));
+      expect(row.scrollTop).toBe(0);
+    });
+  });
 });
