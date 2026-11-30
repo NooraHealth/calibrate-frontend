@@ -37,4 +37,9 @@ describe("LabellingJobIntro", () => {
     await user.click(screen.getByRole("button", { name: "Begin" }));
     expect(onStart).toHaveBeenCalledTimes(1);
   });
+
+  it("says nothing of the Co-pilot or an AI in a ticket's welcome", () => {
+    const { container } = render(<LabellingJobIntro kind="ticket" onSkip={jest.fn()} onStart={jest.fn()} />);
+    expect(container.textContent).not.toMatch(/co-?pilot|\bAI\b|generat(?:e|ed)|\bdraft/i);
+  });
 });

@@ -3,6 +3,7 @@ import {
   dayHeading,
   endsWithQuestion,
   hourMinute,
+  isAiTag,
   isTicketPayload,
   istToMs,
   noteVariant,
@@ -761,5 +762,44 @@ describe("which tickets land on Ticket opened", () => {
   it("matches labels exactly, so a near miss does not count", () => {
     expect(ticketLandsOnOpened(ticket(turn("note", "response 1", "A", 1)))).toBe(false);
     expect(ticketLandsOnOpened(ticket(turn("note", "Response 3", "A", 1)))).toBe(false);
+  });
+});
+
+describe("the pipeline's tags on a rubric ticket", () => {
+  const AT = "2026-11-16 19:01:00";
+  const query = (tags: string[]) => ({
+    role: "user", label: "User", kind: "message", content: "Hello", tags, emergency_tag: true, at_ist: AT, ts: T(AT),
+  });
+  const response = { role: "note", label: "Response 1", kind: "note", content: "A", at_ist: AT, ts: T(AT) + 1 };
+  const message = (t: ReturnType<typeof parseTicket>) => t!.during.find((e) => e.kind === "message");
+
+  it("recognises a tag the pipeline added, in any case and with spaces around it", () => {
+    for (const tag of ["ai-Medical", "AI-Date", "Ai-Other", "  ai-OSS "]) expect(isAiTag(tag)).toBe(true);
+    for (const tag of ["Probed", "is-medical", "medical-ai-x", "ai", "ai_Medical", ""]) expect(isAiTag(tag)).toBe(false);
+  });
+
+  it("takes them off a ticket with candidate responses, and leaves every other tag and the emergency mark", () => {
+    const t = parseTicket({ name: "x", transcript: [query(["ai-Medical", "Probed", "ai-Date"]), response] }, null)!;
+    expect(message(t)).toMatchObject({ tags: ["Probed"], emergencyTag: true });
+  });
+
+  it("takes them off a ticket carrying only a summary or a profile too", () => {
+    const profile = { role: "note", label: "Profile summary", kind: "note", content: "P", at_ist: AT, ts: T(AT) + 1 };
+    const t = parseTicket({ name: "x", transcript: [query(["ai-Medical"]), profile] }, null)!;
+    expect(message(t)).toMatchObject({ tags: [] });
+  });
+
+  it("leaves every tag on a ticket without them, as a Safety Review ticket has", () => {
+    const staff = { role: "note", label: "NOTE: MSE to MO", kind: "note", content: "S", at_ist: AT, ts: T(AT) + 1 };
+    const t = parseTicket({ name: "x", transcript: [query(["ai-Medical", "Probed"]), staff] }, null)!;
+    expect(message(t)).toMatchObject({ tags: ["ai-Medical", "Probed"] });
+    expect(parseTicket({ name: "x", transcript: [query(["ai-Medical"])] }, null)!.landsOnOpened).toBe(false);
+  });
+
+  it("does not touch the translation, the text or the timeline", () => {
+    const withTags = parseTicket({ name: "x", transcript: [query(["ai-Medical"]), response] }, null)!;
+    const without = parseTicket({ name: "x", transcript: [query([]), response] }, null)!;
+    expect(withTags.steps).toEqual(without.steps);
+    expect(message(withTags)).toMatchObject({ text: "Hello" });
   });
 });

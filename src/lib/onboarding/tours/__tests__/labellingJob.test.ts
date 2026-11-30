@@ -160,6 +160,14 @@ describe("buildLabellingJobTour", () => {
     expect(build({ kind })[0].title).toBe(title);
   });
 
+  it("says nothing of the Co-pilot or an AI in a ticket's walkthrough", () => {
+    const text = build({ kind: "ticket" })
+      .map((step) => `${step.title} ${step.description}`)
+      .join(" ");
+    expect(text.length).toBeGreaterThan(100);
+    expect(text).not.toMatch(/co-?pilot|\bAI\b|generat(?:e|ed)|\bdraft/i);
+  });
+
   it("draws what a card names the way the page draws it", () => {
     expect(build()[0].description).toContain(EVAL_TARGET_CHIP_CLASS);
     expect(build()[0].description).toContain(">Evaluation target</span>");

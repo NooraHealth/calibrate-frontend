@@ -67,6 +67,14 @@ export function noteVariant(label: string): TicketNoteVariant {
   return "note";
 }
 
+/** The tags the pipeline adds to a message start with this. A rater is not shown them on a rubric ticket. */
+export const AI_TAG_PREFIX = "ai-";
+
+/** Whether a message tag is one the pipeline added: "ai-" in front, in any case. */
+export function isAiTag(tag: string): boolean {
+  return tag.trim().toLowerCase().startsWith(AI_TAG_PREFIX);
+}
+
 /** A note shown in the card at the top of the questions panel. */
 export type TicketPanelNote = { label: string; text: string };
 
@@ -257,7 +265,7 @@ export function isTicketPayload(payload: unknown): boolean {
 export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   if (!isTicketPayload(payload)) return null;
   const transcript = asRecord(payload)?.transcript as unknown[];
-  const events: TicketEvent[] = [];
+  const read: TicketEvent[] = [];
   const panel: TicketPanelNote[] = [];
   for (const turn of transcript) {
     const e = readTurn(turn);
@@ -265,8 +273,22 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     // Summary and profile notes are not part of the conversation: they go to the
     // questions panel and take no place in the timeline, the folds or the counts.
     if (e.kind === "note" && e.variant === "panel") panel.push({ label: e.label, text: e.text });
-    else events.push(e);
+    else read.push(e);
   }
+  const landsOnOpened =
+    panel.length > 0 ||
+    read.some((e) => e.kind === "note" && e.variant === "response");
+  // On a rubric ticket the pipeline's own tags ("ai-...") are not shown to the
+  // rater: they would say how a message was classified, which is not theirs to
+  // read. Any other tag stays. A ticket without candidate responses, such as a
+  // Safety Review ticket, shows every tag as it always did.
+  const events: TicketEvent[] = landsOnOpened
+    ? read.map((e) =>
+        e.kind === "message" && e.tags.some(isAiTag)
+          ? { ...e, tags: e.tags.filter((t) => !isAiTag(t)) }
+          : e,
+      )
+    : read;
 
   const openedAt = metaValue(metadata, "Opened");
   const closedAt = metaValue(metadata, "Closed");
@@ -341,9 +363,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     language: metaValue(metadata, "Language"),
     facts,
     panel,
-    landsOnOpened:
-      panel.length > 0 ||
-      events.some((e) => e.kind === "note" && e.variant === "response"),
+    landsOnOpened,
     steps,
     earlier,
     during,

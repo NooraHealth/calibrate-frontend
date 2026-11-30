@@ -3479,4 +3479,32 @@ describe("AnnotationJobView support tickets", () => {
       expect(row.scrollTop).toBe(0);
     });
   });
+
+  describe("what a rater is not told, on the whole job page", () => {
+    it("shows no word of the Co-pilot, an AI, a draft or a generated reply, and no ai- tag, anywhere on a rubric ticket job", async () => {
+      const at = "2026-11-16 19:01:00";
+      const base = Date.UTC(2026, 10, 16, 13, 31, 0);
+      const item = {
+        ...ticketItem,
+        payload: {
+          name: "t-1",
+          transcript: [
+            { ...ticketItem.payload.transcript[0], tags: ["ai-Medical", "Probed"], emergency_tag: true },
+            { role: "note", label: "Summarized query (English)", kind: "note", content: "Asks about the baby", at_ist: at, ts: base + 1 },
+            { role: "note", label: "Response 1", kind: "note", content: "First candidate", at_ist: at, ts: base + 2 },
+            { role: "note", label: "Response 2", kind: "note", content: "Second candidate", at_ist: at, ts: base + 3 },
+            { role: "note", label: "Profile summary", kind: "note", content: "Second pregnancy", at_ist: at, ts: base + 4 },
+          ],
+        },
+      };
+      fetchMock.mockResolvedValue(
+        jsonResponse(jobResponse({ task: { uuid: "task-1", name: "Tickets", type: "conversation" }, items: [item] })),
+      );
+      const { container } = render(<AnnotationJobView token="tok" mode="public" />);
+      await screen.findByTestId("ticket-response-comparison");
+      expect(screen.getByTestId("ticket-response-comparison")).toHaveTextContent("There are two responses to review for this query.");
+      expect(screen.getByText("Probed")).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(/co-?pilot|\bAI\b|\bai-|generat(?:e|ed)|\bdraft/i);
+    });
+  });
 });
