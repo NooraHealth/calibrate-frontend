@@ -408,7 +408,7 @@ function Events({
               <ResponsesCard
                 notes={responseNotes(events, e, firstResponse)}
                 language={language}
-                comparison={e === firstResponse || !events.includes(firstResponse as TicketNote)}
+                showEnglish={showEnglish}
                 bubbleClass={s.bubble}
               />
             ) : e.kind === "note" ? (

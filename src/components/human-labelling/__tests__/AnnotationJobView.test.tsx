@@ -3529,7 +3529,7 @@ describe("AnnotationJobView support tickets", () => {
       );
       const { container } = render(<AnnotationJobView token="tok" mode="public" />);
       await screen.findByTestId("ticket-response-comparison");
-      expect(screen.getByTestId("ticket-response-comparison")).toHaveTextContent("There are two responses to review for this query.");
+      expect(screen.getByTestId("ticket-response-comparison")).toHaveTextContent("Two responses to review for this query");
       expect(screen.getByText("Probed")).toBeInTheDocument();
       expect(container.textContent).not.toMatch(/co-?pilot|\bAI\b|\bai-|generat(?:e|ed)|\bdraft/i);
     });

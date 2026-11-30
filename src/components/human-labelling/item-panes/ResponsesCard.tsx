@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { TicketNote } from "@/lib/ticketView";
 
-/** Said once, above the two candidate responses. It must not say where either response came from. */
-export const RESPONSE_COMPARISON_NOTE =
-  "There are two responses to review for this query.";
+/** The one title line of the card. It must not say where either response came from. */
+export const RESPONSE_COMPARISON_NOTE = "Two responses to review for this query";
 
 /** Where the rater's choice of layout is remembered (this browser only; the card works without it). */
 export const RESPONSES_LAYOUT_KEY = "ticket-responses-layout";
@@ -14,7 +13,6 @@ export const RESPONSES_LAYOUT_KEY = "ticket-responses-layout";
 const SIDE_BY_SIDE_MIN_PX = 720;
 
 type Layout = "side" | "stacked";
-type Shown = "english" | "original";
 
 const LANG_CODE: Record<string, string> = {
   english: "en",
@@ -71,25 +69,21 @@ const capitalise = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 
 const FOCUS_RING =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00607f]";
 
-function Segment<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  testId,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; text: string }[];
-  onChange: (v: T) => void;
-  testId: string;
-}) {
+/** The divider between the two responses: dotted, 2px (a browser draws a 1.5px border at 1px on an ordinary screen), and dark enough to see at a glance. */
+const DIVIDER_COLOR = "border-[#5f6b76] dark:border-white/60";
+
+/** A small, quiet choice of layout for the card header. */
+function LayoutToggle({ value, onChange }: { value: Layout; onChange: (v: Layout) => void }) {
+  const options: { value: Layout; text: string }[] = [
+    { value: "side", text: "Side by side" },
+    { value: "stacked", text: "Stacked" },
+  ];
   return (
     <div
       role="group"
-      aria-label={label}
-      data-testid={testId}
-      className="inline-flex max-w-full flex-wrap rounded-lg border border-[#879099] bg-white p-0.5 dark:border-white/25 dark:bg-white/10"
+      aria-label="Layout of the responses"
+      data-testid="ticket-responses-layout"
+      className="inline-flex items-center gap-0.5 text-[11px]"
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -99,10 +93,10 @@ function Segment<T extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={`min-h-8 cursor-pointer rounded-md px-3 py-1 text-xs font-medium ${FOCUS_RING} ${
+            className={`min-h-6 cursor-pointer rounded-md px-2 py-0.5 ${FOCUS_RING} ${
               on
-                ? "bg-[#00607f] text-white"
-                : "text-[#44403c] hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/10"
+                ? "bg-[#E3E8EC] font-medium text-[#2b2f33] dark:bg-white/15 dark:text-white"
+                : "text-[#5e5a56] hover:bg-black/5 dark:text-white/70 dark:hover:bg-white/10"
             }`}
           >
             {o.text}
@@ -114,34 +108,35 @@ function Segment<T extends string>({
 }
 
 /**
- * The two candidate responses, for a clinician to compare: ONE card, left-aligned like the nurse-side messages but wider than a
- * bubble, on a pale neutral surface with a clear border. At about 720px of pane width the responses sit in two equal columns
- * with a dotted vertical divider (a container query on the pane); below that they stack with a dotted line between. The rater
- * can override the layout; the choice is remembered in localStorage if there is one.
+ * The two candidate responses, for a clinician to compare: ONE card, as wide as the cards above it, on a pale neutral surface with
+ * a clear border. At about 720px of pane width the responses sit in two equal columns with a dotted vertical divider (a container
+ * query on the pane); below that they stack with a dotted line between. A small control in the header lets the rater override the
+ * layout; the choice is remembered in localStorage if there is one.
  *
- * One block-level control switches BOTH responses between English and the original, when both have an original. Otherwise
- * there is no control and a quiet caption says the text is an English translation. Nothing here says which response came
- * from where, and nothing shows a length or a count.
+ * The card follows the page's own English switch: on, both responses are in English; off, both are in the original language when
+ * BOTH have one (otherwise English stays, because showing one original beside one English would tell the rater which is which). One
+ * caption at the bottom says which it is. Nothing here says which response came from where, and nothing shows a length or a count.
  */
 export function ResponsesCard({
   notes,
   language,
-  comparison,
+  showEnglish,
   bubbleClass,
 }: {
   notes: TicketNote[];
   /** The ticket's language, in words ("hindi"). The responses' originals are in it. */
   language: string;
-  comparison: boolean;
+  /** The page-level English switch. */
+  showEnglish: boolean;
   /** The density's padding for a bubble, shared with the chat messages. */
   bubbleClass: string;
 }) {
   const hasOriginals = notes.length === 2 && notes.every((n) => n.english !== null);
+  const showOriginal = hasOriginals && !showEnglish;
   const languageName = capitalise(language.trim()) || "the original language";
   const originalCode = LANG_CODE[language.trim().toLowerCase()];
   const isEnglishTicket = language.trim().toLowerCase() === "english";
 
-  const [shown, setShown] = useState<Shown>("english");
   // The remembered choice. The card is drawn only after the job has loaded in the browser, so reading storage here is safe.
   const [override, setOverride] = useState<Layout | null>(() => (typeof window === "undefined" ? null : readLayout()));
   const [width, setWidth] = useState(0);
@@ -192,72 +187,43 @@ export function ResponsesCard({
   const sectionLayout = (i: number) => {
     if (i === 0) {
       return override === "side"
-        ? "pr-3 @min-[480px]:pr-5"
+        ? "pr-4 @min-[480px]:pr-8"
         : override === "stacked"
           ? ""
-          : "@min-[720px]:pr-5";
+          : "@min-[720px]:pr-8";
     }
     return override === "side"
-      ? "border-l border-dotted border-[#8c949c] pl-3 @min-[480px]:pl-5"
+      ? `border-l-2 border-dotted ${DIVIDER_COLOR} pl-4 @min-[480px]:pl-8`
       : override === "stacked"
-        ? "mt-4 border-t border-dotted border-[#8c949c] pt-4"
-        : "mt-4 border-t border-dotted border-[#8c949c] pt-4 @min-[720px]:mt-0 @min-[720px]:border-t-0 @min-[720px]:border-l @min-[720px]:pt-0 @min-[720px]:pl-5";
+        ? `mt-7 border-t-2 border-dotted ${DIVIDER_COLOR} pt-7`
+        : `mt-7 border-t-2 border-dotted ${DIVIDER_COLOR} pt-7 @min-[720px]:mt-0 @min-[720px]:border-t-0 @min-[720px]:border-l-2 @min-[720px]:pt-0 @min-[720px]:pl-8`;
   };
 
+  const caption = hasOriginals
+    ? showOriginal
+      ? `Original · ${languageName}`
+      : "Translated to English (automatic)"
+    : isEnglishTicket
+      ? null
+      : "Shown in English (automatic translation)";
+
   return (
-    <div ref={rootRef} data-testid="ticket-responses" data-layout={layout} className="@container w-full md:max-w-[96%] mr-auto">
+    <div ref={rootRef} data-testid="ticket-responses" data-layout={layout} className="@container w-full">
       <div
         className={`rounded-xl border border-[#879099] bg-[#F8F9FA] dark:border-white/25 dark:bg-white/5 ${bubbleClass}`}
       >
-        {/* The label line, as on a chat bubble. The brand pink is only a small accent on it. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p className="text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-2 font-medium text-foreground">
-              <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-[#ED2777]" />
-              <span className="border-b-2 border-[#ED2777] pb-px">Responses to review</span>
-            </span>
+        {/* The one title line: the label line of a chat bubble, with the brand pink as a small dot. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p data-testid="ticket-response-comparison" className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+            <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#ED2777]" />
+            <span>{RESPONSE_COMPARISON_NOTE}</span>
           </p>
-          <Segment<Layout>
-            label="Layout of the responses"
-            testId="ticket-responses-layout"
-            value={layout}
-            onChange={choose}
-            options={[
-              { value: "side", text: "Side by side" },
-              { value: "stacked", text: "Stacked" },
-            ]}
-          />
-        </div>
-        {comparison && (
-          <p data-testid="ticket-response-comparison" className="mt-2 text-sm text-foreground">
-            {RESPONSE_COMPARISON_NOTE}
-          </p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {hasOriginals ? (
-            <Segment<Shown>
-              label="Language of the responses"
-              testId="ticket-responses-language"
-              value={shown}
-              onChange={setShown}
-              options={[
-                { value: "english", text: "English" },
-                { value: "original", text: `Original (${languageName})` },
-              ]}
-            />
-          ) : (
-            !isEnglishTicket && (
-              <p data-testid="ticket-responses-english-only" className="text-xs text-muted-foreground">
-                Shown in English (automatic translation)
-              </p>
-            )
-          )}
+          <LayoutToggle value={layout} onChange={choose} />
         </div>
 
-        <div className={`mt-4 grid items-start ${grid}`}>
+        <div className={`mt-5 grid items-start ${grid}`}>
           {notes.map((note, i) => {
             const number = i + 1;
-            const showOriginal = hasOriginals && shown === "original";
             const text = showOriginal ? note.text : (note.english ?? note.text);
             const on = focused.includes(number);
             return (
@@ -270,7 +236,7 @@ export function ResponsesCard({
                   on ? "outline outline-2 outline-offset-4 outline-[#00B9EA]/70" : "outline outline-2 outline-offset-4 outline-transparent"
                 } ${sectionLayout(i)}`}
               >
-                <div className="sticky top-0 z-10 -mx-1 mb-2 bg-[#F8F9FA] px-1 py-1 dark:bg-[#1b1d1f]">
+                <div className="sticky top-0 z-10 -mx-1 mb-3 bg-[#F8F9FA] px-1 py-1 dark:bg-[#1b1d1f]">
                   <span className="inline-flex max-w-full items-center break-words rounded-full border border-[#B8C0C8] bg-white px-3 py-0.5 text-xs font-medium text-foreground dark:border-white/25 dark:bg-white/10">
                     {note.label}
                   </span>
@@ -281,15 +247,16 @@ export function ResponsesCard({
                 >
                   {text}
                 </p>
-                {hasOriginals && (
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {showOriginal ? `Original · ${languageName}` : "Translated to English (automatic)"}
-                  </p>
-                )}
               </section>
             );
           })}
         </div>
+
+        {caption && (
+          <p data-testid="ticket-responses-caption" className="mt-5 text-xs text-muted-foreground">
+            {caption}
+          </p>
+        )}
       </div>
     </div>
   );

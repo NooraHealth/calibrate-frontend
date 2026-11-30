@@ -15,7 +15,9 @@ const note = (label: string, text: string, english: string | null): TicketNote =
 // Synthetic text only.
 const BOTH = [note("Response 1", "ORIGINAL one", "ENGLISH one"), note("Response 2", "ORIGINAL two", "ENGLISH two")];
 const ENGLISH_ONLY = [note("Response 1", "ENGLISH one", null), note("Response 2", "ENGLISH two", null)];
-const card = (notes: TicketNote[], language = "hindi") => <ResponsesCard notes={notes} language={language} comparison bubbleClass="px-4 py-3" />;
+const card = (notes: TicketNote[], language = "hindi", showEnglish = true) => (
+  <ResponsesCard notes={notes} language={language} showEnglish={showEnglish} bubbleClass="px-4 py-3" />
+);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -31,11 +33,37 @@ describe("the layout", () => {
     expect(grid.className).toContain("@min-[720px]:grid-cols-2");
     const [one, two] = within(root).getAllByTestId("ticket-response");
     // the dotted divider is a line above the second response when stacked and a vertical line beside it when wide
-    expect(two.className).toContain("border-t");
+    expect(two.className).toContain("border-t-2");
     expect(two.className).toContain("border-dotted");
-    expect(two.className).toContain("@min-[720px]:border-l");
+    expect(two.className).toContain("@min-[720px]:border-l-2");
     expect(two.className).toContain("@min-[720px]:border-t-0");
     expect(one.className).not.toContain("border-dotted");
+  });
+
+  it("draws the divider about 2px, dotted and dark enough to see, in both layouts", async () => {
+    const user = setupUser();
+    render(card(BOTH));
+    const root = screen.getByTestId("ticket-responses");
+    const second = () => within(root).getAllByTestId("ticket-response")[1];
+    expect(second().className).toMatch(/border-t-2/);
+    expect(second().className).toContain("border-dotted");
+    expect(second().className).toContain("border-[#5f6b76]");
+    await user.click(screen.getByRole("button", { name: "Side by side" }));
+    expect(second().className).toMatch(/border-l-2/);
+    expect(second().className).toContain("border-dotted");
+    expect(second().className).toContain("border-[#5f6b76]");
+    expect(second().className).not.toMatch(/(^|\s)border-t-2/);
+  });
+
+  it("gives the sections room: more space between them and around the columns", async () => {
+    const user = setupUser();
+    render(card(BOTH));
+    const second = () => within(screen.getByTestId("ticket-responses")).getAllByTestId("ticket-response")[1];
+    expect(second().className).toContain("mt-7");
+    expect(second().className).toContain("pt-7");
+    await user.click(screen.getByRole("button", { name: "Side by side" }));
+    expect(second().className).toContain("pl-4");
+    expect(second().className).toContain("@min-[480px]:pl-8");
   });
 
   it("lets the rater override it, with real toggle buttons, and remembers the choice", async () => {
@@ -53,11 +81,10 @@ describe("the layout", () => {
     expect(root).toHaveAttribute("data-layout", "side");
     const [one, two] = within(root).getAllByTestId("ticket-response");
     expect((two.parentElement as HTMLElement).className).toContain("grid-cols-2");
-    expect(two.className).toContain("border-l");
-    expect(two.className).toContain("border-dotted");
-    expect(two.className).not.toContain("border-t");
-    expect(one.className).toContain("pr-3");
-    expect(one.className).toContain("@min-[480px]:pr-5");
+    expect(two.className).toContain("border-l-2");
+    expect(two.className).not.toContain("mt-7");
+    expect(one.className).toContain("pr-4");
+    expect(one.className).toContain("@min-[480px]:pr-8");
     expect(window.localStorage.getItem(RESPONSES_LAYOUT_KEY)).toBe("side");
     unmount();
     // a later visit starts the way the rater left it
@@ -68,17 +95,23 @@ describe("the layout", () => {
     expect((within(screen.getByTestId("ticket-responses")).getAllByTestId("ticket-response")[1].parentElement as HTMLElement).className).toContain("grid-cols-1");
   });
 
-  it("is operable from the keyboard", async () => {
+  it("is a small, quiet control in the card header and operable from the keyboard", async () => {
     const user = setupUser();
     render(card(BOTH));
+    const group = screen.getByTestId("ticket-responses-layout");
+    expect(group.className).toContain("text-[11px]");
+    // in the header, with the title line, above the responses
+    const title = screen.getByTestId("ticket-response-comparison");
+    expect(title.parentElement).toContainElement(group);
     const side = screen.getByRole("button", { name: "Side by side" });
+    expect(side.className).toContain("focus-visible:outline");
     side.focus();
     await user.keyboard("{Enter}");
     expect(side).toHaveAttribute("aria-pressed", "true");
-    const original = screen.getByRole("button", { name: "Original (Hindi)" });
-    original.focus();
+    const stacked = screen.getByRole("button", { name: "Stacked" });
+    stacked.focus();
     await user.keyboard(" ");
-    expect(original).toHaveAttribute("aria-pressed", "true");
+    expect(stacked).toHaveAttribute("aria-pressed", "true");
   });
 
   it("still works when storage cannot be read or written", async () => {
@@ -121,20 +154,28 @@ describe("the layout", () => {
     expect(screen.getByRole("button", { name: "Side by side" })).toHaveAttribute("aria-pressed", "true");
     act(() => callback([{ contentRect: { width: 500 } } as ResizeObserverEntry], {} as ResizeObserver));
     expect(screen.getByTestId("ticket-responses")).toHaveAttribute("data-layout", "stacked");
+    act(() => callback(undefined as unknown as ResizeObserverEntry[], {} as ResizeObserver)); // a callback with no entries is harmless
     global.ResizeObserver = original;
   });
 });
 
 describe("the card", () => {
-  it("has a title line, an accent only on the header label, and no side", () => {
+  it("has one title line with the pink dot, the toggle in the header, and is as wide as its container", () => {
     render(card(BOTH));
     const root = screen.getByTestId("ticket-responses");
-    expect(screen.getByTestId("ticket-response-comparison")).toHaveTextContent(RESPONSE_COMPARISON_NOTE);
-    const header = within(root).getByText("Responses to review");
-    expect(header.className).toContain("border-[#ED2777]");
-    expect(root.innerHTML.match(/#ED2777/g)?.length).toBe(2); // the dot and the underline, both on the header label
-    expect(root.className).toContain("mr-auto");
-    expect(root.className).not.toContain("ml-auto");
+    const lines = screen.getAllByTestId("ticket-response-comparison");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toHaveTextContent(RESPONSE_COMPARISON_NOTE);
+    expect(RESPONSE_COMPARISON_NOTE).toBe("Two responses to review for this query");
+    // no second header text
+    expect(root.textContent).not.toMatch(/Responses to review/);
+    expect(root.textContent).not.toMatch(/There are two responses/);
+    // the pink is only the small dot on that line
+    expect(root.innerHTML.match(/#ED2777/g)?.length).toBe(1);
+    expect(lines[0].querySelector('[aria-hidden="true"]')?.className).toContain("bg-[#ED2777]");
+    // full width: no side, no maximum
+    expect(root.className).toContain("w-full");
+    expect(root.className).not.toMatch(/max-w-|ml-auto|mr-auto/);
     const surface = root.querySelector("div.rounded-xl") as HTMLElement;
     expect(surface.className).toContain("bg-[#F8F9FA]");
     expect(surface.className).toContain("border-[#879099]");
@@ -163,54 +204,78 @@ describe("the card", () => {
     expect(p.textContent).toBe(text);
   });
 
-  it("marks the language of what it shows", async () => {
-    const user = setupUser();
-    render(card(BOTH, "kannada"));
+  it("marks the language of what it shows", () => {
+    const { rerender } = render(card(BOTH, "kannada", true));
     const texts = () => screen.getAllByText(/(ENGLISH|ORIGINAL) (one|two)/);
     for (const p of texts()) expect(p).toHaveAttribute("lang", "en");
-    await user.click(screen.getByRole("button", { name: "Original (Kannada)" }));
+    rerender(card(BOTH, "kannada", false));
     for (const p of texts()) expect(p).toHaveAttribute("lang", "kn");
   });
 });
 
-describe("the language control", () => {
-  it("shows English by default, with a tiny caption under each text", async () => {
-    const user = setupUser();
+describe("the language follows the page's English switch", () => {
+  it("has no control of its own for it", () => {
     render(card(BOTH));
-    expect(screen.getAllByText("Translated to English (automatic)")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Original (Hindi)" }));
-    expect(screen.getAllByText("Original · Hindi")).toHaveLength(2);
-    expect(screen.queryByText("Translated to English (automatic)")).toBeNull();
+    expect(screen.queryByTestId("ticket-responses-language")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^English$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Original/ })).toBeNull();
   });
 
-  it("has no control, and says so quietly, when the responses have no original", () => {
-    render(card(ENGLISH_ONLY));
-    expect(screen.queryByTestId("ticket-responses-language")).toBeNull();
-    expect(screen.getByTestId("ticket-responses-english-only")).toHaveTextContent("Shown in English (automatic translation)");
-    expect(screen.queryByText("Translated to English (automatic)")).toBeNull();
+  it("switch on: English in both; switch off: the original in both when both have one", () => {
+    const { rerender } = render(card(BOTH, "hindi", true));
     expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
+    expect(screen.getByText("ENGLISH two")).toBeInTheDocument();
+    expect(screen.queryByText("ORIGINAL one")).toBeNull();
+    rerender(card(BOTH, "hindi", false));
+    expect(screen.getByText("ORIGINAL one")).toBeInTheDocument();
+    expect(screen.getByText("ORIGINAL two")).toBeInTheDocument();
+    expect(screen.queryByText("ENGLISH one")).toBeNull();
   });
 
-  it("has no control when only one of the two has an original, and shows the English of both", () => {
-    render(card([note("Response 1", "ORIGINAL one", "ENGLISH one"), note("Response 2", "ENGLISH two", null)]));
-    expect(screen.queryByTestId("ticket-responses-language")).toBeNull();
+  it("keeps English in both when only one has an original, whatever the switch says", () => {
+    const one = [note("Response 1", "ORIGINAL one", "ENGLISH one"), note("Response 2", "ENGLISH two", null)];
+    const { rerender } = render(card(one, "hindi", true));
+    expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
+    rerender(card(one, "hindi", false));
     expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
     expect(screen.getByText("ENGLISH two")).toBeInTheDocument();
     expect(screen.queryByText("ORIGINAL one")).toBeNull();
   });
 
-  it("makes no claim of a translation on a ticket that is in English", () => {
-    render(card(ENGLISH_ONLY, "english"));
-    expect(screen.queryByTestId("ticket-responses-english-only")).toBeNull();
+  it("keeps English when no response has an original", () => {
+    render(card(ENGLISH_ONLY, "hindi", false));
+    expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
+  });
+});
+
+describe("the one caption", () => {
+  it("is a single line at the bottom of the card, not under each response", () => {
+    const { rerender } = render(card(BOTH, "hindi", true));
+    const root = screen.getByTestId("ticket-responses");
+    const captions = screen.getAllByTestId("ticket-responses-caption");
+    expect(captions).toHaveLength(1);
+    expect(captions[0]).toHaveTextContent("Translated to English (automatic)");
+    // after the responses in the page, and not inside either of them
+    const sections = within(root).getAllByTestId("ticket-response");
+    for (const s of sections) {
+      expect(s).not.toContainElement(captions[0]);
+      expect(s.compareDocumentPosition(captions[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryAllByText("Translated to English (automatic)")).toHaveLength(1);
+    rerender(card(BOTH, "hindi", false));
+    expect(screen.getAllByTestId("ticket-responses-caption")).toHaveLength(1);
+    expect(screen.getByTestId("ticket-responses-caption")).toHaveTextContent("Original · Hindi");
+    expect(screen.queryAllByText("Original · Hindi")).toHaveLength(1);
   });
 
-  it("is a real toggle group", () => {
-    render(card(BOTH));
-    const group = screen.getByRole("group", { name: "Language of the responses" });
-    const buttons = within(group).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["English", "Original (Hindi)"]);
-    for (const b of buttons) expect(b).toHaveAttribute("aria-pressed");
-    expect(buttons[0].className).toContain("focus-visible:outline");
+  it("says quietly, when no original exists, that the English is an automatic translation", () => {
+    render(card(ENGLISH_ONLY, "hindi", false));
+    expect(screen.getByTestId("ticket-responses-caption")).toHaveTextContent("Shown in English (automatic translation)");
+  });
+
+  it("makes no claim of a translation on a ticket that is in English", () => {
+    render(card(ENGLISH_ONLY, "english", true));
+    expect(screen.queryByTestId("ticket-responses-caption")).toBeNull();
   });
 });
 
@@ -245,7 +310,6 @@ describe("linked focus", () => {
     expect(outlined()).toEqual([false, false]);
     await user.click(screen.getByRole("button", { name: /answer Response 1/ }));
     expect(outlined()).toEqual([true, false]);
-    await user.tab(); // out of the question group, onto the next one
     await user.click(document.body);
     expect(outlined()).toEqual([false, false]);
   });

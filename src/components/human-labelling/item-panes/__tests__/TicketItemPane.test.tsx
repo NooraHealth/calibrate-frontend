@@ -446,12 +446,11 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(sections[1].textContent).not.toMatch(/·|\d\d:\d\d/);
   });
 
-  it("is a wide, left-aligned card on a pale neutral surface with a clear border, so it is not mistaken for the tinted messages beside it", () => {
+  it("is a card as wide as the cards above it, on a pale neutral surface with a clear border, so it is not mistaken for the tinted messages beside it", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
     const block = screen.getByTestId("ticket-responses");
     expect(block.className).toContain("w-full");
-    expect(block.className).toContain("mr-auto");
-    expect(block.className).not.toContain("ml-auto");
+    expect(block.className).not.toMatch(/max-w-|ml-auto|mr-auto/);
     const surface = block.querySelector("div.rounded-xl") as HTMLElement;
     expect(surface.className).toContain("bg-[#F8F9FA]");
     expect(surface.className).toContain("border-[#879099]");
@@ -474,11 +473,10 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(block.compareDocumentPosition(mse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("switches BOTH responses between English and the original with one block-level control, with no original beneath the English", async () => {
+  it("follows the page's English switch: on is English in both, off is the original in both, with one caption", async () => {
     const user = setupUser();
     const withEnglish = {
       name: "t1",
-      language: "hindi",
       transcript: [
         turn("user", "User", "message", "Is my baby ok", QUERY),
         { ...turn("note", "Response 1", "note", "ORIGINAL one", QUERY, 1), versions: { "English translation": "ENGLISH one" } },
@@ -487,23 +485,27 @@ describe("candidate responses and panel notes in the pane", () => {
     };
     render(<TicketItemPane payload={withEnglish} metadata={[...openMeta, { key: "Language", value: "hindi" }]} />);
     const block = screen.getByTestId("ticket-responses");
-    const [one, two] = within(block).getAllByTestId("ticket-response");
-    // English by default, in both, and no original underneath
-    expect(one.textContent).toContain("ENGLISH one");
-    expect(two.textContent).toContain("ENGLISH two");
-    expect(block.textContent).not.toContain("ORIGINAL one");
-    expect(block.textContent).not.toContain("ORIGINAL two");
-    // one control, labelled with the language, switches both together
-    const control = within(block).getByTestId("ticket-responses-language");
-    expect(within(control).getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(within(control).getByRole("button", { name: "Original (Hindi)" }));
-    expect(within(block).getAllByTestId("ticket-response")[0].textContent).toContain("ORIGINAL one");
-    expect(within(block).getAllByTestId("ticket-response")[1].textContent).toContain("ORIGINAL two");
-    expect(block.textContent).not.toContain("ENGLISH one");
-    expect(within(block).getAllByRole("button", { name: /Original \(Hindi\)/ })[0]).toHaveAttribute("aria-pressed", "true");
+    const sections = () => within(block).getAllByTestId("ticket-response");
+    // the card has no control of its own for the language
+    expect(within(block).queryByTestId("ticket-responses-language")).toBeNull();
+    expect(within(block).queryByRole("button", { name: /^English$|^Original/ })).toBeNull();
+    // English with the switch on, and one caption for the whole card
+    expect(sections()[0].textContent).toContain("ENGLISH one");
+    expect(sections()[1].textContent).toContain("ENGLISH two");
+    expect(block.textContent).not.toContain("ORIGINAL");
+    expect(within(block).getAllByTestId("ticket-responses-caption")).toHaveLength(1);
+    expect(within(block).getByTestId("ticket-responses-caption")).toHaveTextContent("Translated to English (automatic)");
+    // the page's switch turns both to the originals
+    await user.click(screen.getByRole("switch"));
+    expect(sections()[0].textContent).toContain("ORIGINAL one");
+    expect(sections()[1].textContent).toContain("ORIGINAL two");
+    expect(block.textContent).not.toContain("ENGLISH");
+    expect(within(block).getByTestId("ticket-responses-caption")).toHaveTextContent("Original · Hindi");
+    await user.click(screen.getByRole("switch"));
+    expect(sections()[0].textContent).toContain("ENGLISH one");
     // labels stay
-    expect(within(within(block).getAllByTestId("ticket-response")[0]).getByText("Response 1")).toBeInTheDocument();
-    expect(within(within(block).getAllByTestId("ticket-response")[1]).getByText("Response 2")).toBeInTheDocument();
+    expect(within(sections()[0]).getByText("Response 1")).toBeInTheDocument();
+    expect(within(sections()[1]).getByText("Response 2")).toBeInTheDocument();
   });
 
   it("says nothing about which side is an AI", () => {
@@ -511,14 +513,15 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(screen.getByTestId("ticket-responses").textContent).not.toMatch(/\bAI\b|co-?pilot|artificial|\bbot\b|assistant|generated|draft/i);
   });
 
-  it("puts the neutral comparison line once, above the block", () => {
+  it("has one title line, the label with the pink dot, once, above the responses", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
     const block = screen.getByTestId("ticket-responses");
     const lines = screen.getAllByTestId("ticket-response-comparison");
     expect(lines).toHaveLength(1);
     expect(block).toContainElement(lines[0]);
-    expect(lines[0].textContent).toBe("There are two responses to review for this query.");
+    expect(lines[0].textContent).toBe("Two responses to review for this query");
     expect(RESPONSE_COMPARISON_NOTE).toBe(lines[0].textContent);
+    expect(block.textContent).not.toMatch(/Responses to review/);
     expect(
       lines[0].compareDocumentPosition(within(block).getByText("Response 1")) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -846,7 +849,7 @@ describe("what a rater is not told about the responses", () => {
   const openMeta = [{ key: "Opened", value: "2026-11-16 19:00:00" }];
 
   it("words the line above the responses without saying where either came from", () => {
-    expect(RESPONSE_COMPARISON_NOTE).toBe("There are two responses to review for this query.");
+    expect(RESPONSE_COMPARISON_NOTE).toBe("Two responses to review for this query");
     expect(RESPONSE_COMPARISON_NOTE).not.toMatch(GIVES_AWAY);
     expect(RESPONSE_COMPARISON_NOTE).not.toMatch(/sent|edited|final/i);
   });
