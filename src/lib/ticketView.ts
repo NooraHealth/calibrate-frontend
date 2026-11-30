@@ -10,6 +10,8 @@
  * else is an ordinary conversation and is left to the usual pane.
  */
 
+import { isMediaId } from "@/lib/ticketMedia";
+
 export type TicketMessage = {
   kind: "message";
   ts: number;
@@ -25,12 +27,18 @@ export type TicketMessage = {
   emergencyTag: boolean;
   /** An image, audio clip, video or document sent with the message, when there is one. */
   media: TicketMedia | null;
+  /** Where this turn sits in the item's transcript. The media route is asked for a file by this number. */
+  turn: number;
 };
 
-/** What kind of file a message carried. The link is kept with the item for later but never drawn. */
+/**
+ * What kind of file a message carried. `id` is the file's name at the messaging provider, kept only when it has
+ * the exact expected shape; on its own it opens nothing. The page asks this site for the bytes (see ticketMedia.ts).
+ */
 export type TicketMedia = {
   kind: "audio" | "image" | "video" | "document" | "other";
   mime: string;
+  id: string | null;
 };
 
 /**
@@ -189,7 +197,7 @@ function metaValue(meta: Meta, key: string): string {
   return meta?.find((e) => e.key === key)?.value?.trim() ?? "";
 }
 
-function readTurn(turn: unknown): TicketEvent | null {
+function readTurn(turn: unknown, index: number): TicketEvent | null {
   const t = asRecord(turn);
   if (!t) return null;
   const kind = t.kind;
@@ -227,6 +235,7 @@ function readTurn(turn: unknown): TicketEvent | null {
       : [],
     emergencyTag: t.emergency_tag === true,
     media: readMedia(t.media),
+    turn: index,
   };
 }
 
@@ -246,7 +255,7 @@ function readMedia(v: unknown): TicketMedia | null {
   const kind = (MEDIA_KINDS as readonly string[]).includes(type)
     ? (type as TicketMedia["kind"])
     : "other";
-  return { kind, mime: str(m.mime) };
+  return { kind, mime: str(m.mime), id: isMediaId(m.id) ? m.id : null };
 }
 
 /** Whether this item holds a ticket, so the usual conversation pane is not used. */
@@ -267,8 +276,8 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   const transcript = asRecord(payload)?.transcript as unknown[];
   const read: TicketEvent[] = [];
   const panel: TicketPanelNote[] = [];
-  for (const turn of transcript) {
-    const e = readTurn(turn);
+  for (const [index, turn] of transcript.entries()) {
+    const e = readTurn(turn, index);
     if (!e) continue;
     // Summary and profile notes are not part of the conversation: they go to the
     // questions panel and take no place in the timeline, the folds or the counts.

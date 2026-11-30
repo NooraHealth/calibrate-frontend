@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type Ref } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { NOORA_CARD } from "../noora";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
 import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
+import { ticketMediaSrc } from "@/lib/ticketMedia";
 import {
   dayAndTime,
   dayHeading,
@@ -66,17 +67,26 @@ type Spacing = (typeof SPACING)[TicketDensity];
 const OPENED_TOP_GAP = 8;
 
 /** A support ticket: who it is about, how it went, and the messages and staff notes in order. */
+/**
+ * Which job link and item this pane is shown for, when pictures and voice notes can be loaded for it.
+ * Without it (an admin view, a read-only link) a file is drawn as the note "cannot be played here".
+ */
+export type TicketMediaBase = { token: string; itemId: string };
+const TicketMediaContext = createContext<TicketMediaBase | null>(null);
+
 export function TicketItemPane({
   payload,
   metadata,
   density = "comfortable",
   itemKey,
+  mediaBase,
 }: {
   payload: unknown;
   metadata?: { key: string; value: string }[] | null;
   density?: TicketDensity;
   /** Which ticket this is. Moving to another one is what resets the folds and the scroll. Falls back to the ticket's name. */
   itemKey?: string;
+  mediaBase?: TicketMediaBase;
 }) {
   const ticket = parseTicket(payload, metadata);
   const [showEnglish, setShowEnglish] = useState(true);
@@ -107,71 +117,73 @@ export function TicketItemPane({
     ) ?? null;
 
   return (
-    <div
-      className={s.root}
-      data-testid="ticket-pane"
-      data-density={density}
-    >
-      <TicketFacts ticket={ticket} s={s} />
-      <TicketSteps ticket={ticket} s={s} />
-      {hasTranslation && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showEnglish}
-            onClick={() => setShowEnglish((v) => !v)}
-            className={`inline-flex items-center gap-2 rounded-full noora:rounded-lg noora:min-h-11 noora:md:min-h-0 border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:border-outline-variant noora:focus-visible:ring-secondary ${
-              showEnglish
-                ? "noora:border-transparent noora:bg-primary-container noora:text-on-primary-container"
-                : "noora:bg-surface-lowest"
-            }`}
+    <TicketMediaContext.Provider value={mediaBase ?? null}>
+      <div
+        className={s.root}
+        data-testid="ticket-pane"
+        data-density={density}
+      >
+        <TicketFacts ticket={ticket} s={s} />
+        <TicketSteps ticket={ticket} s={s} />
+        {hasTranslation && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showEnglish}
+              onClick={() => setShowEnglish((v) => !v)}
+              className={`inline-flex items-center gap-2 rounded-full noora:rounded-lg noora:min-h-11 noora:md:min-h-0 border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:border-outline-variant noora:focus-visible:ring-secondary ${
+                showEnglish
+                  ? "noora:border-transparent noora:bg-primary-container noora:text-on-primary-container"
+                  : "noora:bg-surface-lowest"
+              }`}
+            >
+              English translation
+              <span className="font-medium text-muted-foreground noora:text-current">
+                {showEnglish ? "On" : "Off"}
+              </span>
+            </button>
+          </div>
+        )}
+        <div className={s.stack}>
+          <FoldedEvents
+            key={landing ? `earlier-${ticketKey}` : undefined}
+            events={ticket.earlier}
+            word="earlier"
+            showEnglish={showEnglish}
+            firstResponse={firstResponse}
+            s={s}
+          />
+          <Pill
+            className={PILL_BLUE}
+            s={s}
+            innerRef={openedRef}
+            testId="ticket-opened"
           >
-            English translation
-            <span className="font-medium text-muted-foreground noora:text-current">
-              {showEnglish ? "On" : "Off"}
-            </span>
-          </button>
+            Ticket opened
+            {ticket.openedAt ? ` · ${dayAndTime(ticket.openedAt)} IST` : ""}
+          </Pill>
+          <Events
+            events={ticket.during}
+            showEnglish={showEnglish}
+            firstResponse={firstResponse}
+            s={s}
+          />
+          <Pill className={PILL_GREEN} s={s}>
+            Ticket closed
+            {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
+          </Pill>
+          <FoldedEvents
+            key={landing ? `later-${ticketKey}` : undefined}
+            events={ticket.later}
+            word="later"
+            showEnglish={showEnglish}
+            firstResponse={firstResponse}
+            s={s}
+          />
         </div>
-      )}
-      <div className={s.stack}>
-        <FoldedEvents
-          key={landing ? `earlier-${ticketKey}` : undefined}
-          events={ticket.earlier}
-          word="earlier"
-          showEnglish={showEnglish}
-          firstResponse={firstResponse}
-          s={s}
-        />
-        <Pill
-          className={PILL_BLUE}
-          s={s}
-          innerRef={openedRef}
-          testId="ticket-opened"
-        >
-          Ticket opened
-          {ticket.openedAt ? ` · ${dayAndTime(ticket.openedAt)} IST` : ""}
-        </Pill>
-        <Events
-          events={ticket.during}
-          showEnglish={showEnglish}
-          firstResponse={firstResponse}
-          s={s}
-        />
-        <Pill className={PILL_GREEN} s={s}>
-          Ticket closed
-          {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
-        </Pill>
-        <FoldedEvents
-          key={landing ? `later-${ticketKey}` : undefined}
-          events={ticket.later}
-          word="later"
-          showEnglish={showEnglish}
-          firstResponse={firstResponse}
-          s={s}
-        />
       </div>
-    </div>
+    </TicketMediaContext.Provider>
   );
 }
 
@@ -432,6 +444,56 @@ function ResponseBubble({
   );
 }
 
+/**
+ * The picture or voice note on a message. When the job link and the file's name are known it is loaded from this
+ * site's media route; if that fails, or it cannot be shown, it is drawn as the same note as before.
+ */
+function MessageMedia({ m }: { m: TicketMessage }) {
+  const base = useContext(TicketMediaContext);
+  const [failed, setFailed] = useState(false);
+  const media = m.media;
+  if (!media) return null;
+  const playable =
+    base !== null &&
+    media.id !== null &&
+    (media.kind === "image" || media.kind === "audio") &&
+    !failed;
+  if (!playable) {
+    return (
+      <p
+        data-testid="ticket-media"
+        className="mt-1 inline-block rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+      >
+        {MEDIA_LABEL[media.kind]} · cannot be played here
+      </p>
+    );
+  }
+  const src = ticketMediaSrc(base.token, base.itemId, m.turn);
+  return media.kind === "image" ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a private, per-link file: the optimiser must not copy it
+    <img
+      data-testid="ticket-media-image"
+      src={src}
+      alt={`${MEDIA_LABEL.image} sent by the ${m.who === "user" ? "user" : "nurse"}`}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="mt-2 max-h-72 w-auto max-w-full rounded-lg border border-border object-contain noora:border-outline-variant"
+    />
+  ) : (
+    <audio
+      data-testid="ticket-media-audio"
+      src={src}
+      controls
+      preload="none"
+      onError={() => setFailed(true)}
+      aria-label={`${MEDIA_LABEL.audio} sent by the ${m.who === "user" ? "user" : "nurse"}`}
+      className="mt-2 w-full max-w-xs"
+    />
+  );
+}
+
 /** An automated message longer than this folds to a few lines until opened. */
 const LONG_AUTOMATED_CHARS = 280;
 
@@ -485,14 +547,7 @@ function Message({
             {main}
           </p>
         )}
-        {m.media && (
-          <p
-            data-testid="ticket-media"
-            className="mt-1 inline-block rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-          >
-            {MEDIA_LABEL[m.media.kind]} · cannot be played here
-          </p>
-        )}
+        {m.media && <MessageMedia m={m} />}
         {original && !folded && (
           <p
             className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}

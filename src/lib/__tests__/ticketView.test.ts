@@ -315,7 +315,7 @@ describe("parseTicket", () => {
     expect(t.during[1]).toMatchObject({ tags: ["x"] });
   });
 
-  it("reads the kind of file a message carried, and never its link", () => {
+  it("reads the kind of file a message carried, never its link, and an id only of the exact expected shape", () => {
     const turn = (media: unknown) => ({
       kind: "message",
       role: "user",
@@ -339,10 +339,10 @@ describe("parseTicket", () => {
     )!;
     const media = t.during.map((e) => (e as { media: unknown }).media);
     expect(media).toEqual([
-      { kind: "audio", mime: "audio/ogg; codecs=opus" },
-      { kind: "image", mime: "image/jpeg" },
-      { kind: "other", mime: "image/webp" },
-      { kind: "other", mime: "x" },
+      { kind: "audio", mime: "audio/ogg; codecs=opus", id: null },
+      { kind: "image", mime: "image/jpeg", id: null },
+      { kind: "other", mime: "image/webp", id: null },
+      { kind: "other", mime: "x", id: null },
       null,
       null,
     ]);

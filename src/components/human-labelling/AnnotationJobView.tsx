@@ -1636,6 +1636,7 @@ function AnnotateView({
                     item={currentItem}
                     taskType={data.task.type}
                     ticketDensity={ticketDensity}
+                    mediaToken={isAdmin ? undefined : token}
                   />
                 }
                 right={
@@ -1754,10 +1755,13 @@ export function ItemPane({
   item,
   taskType,
   ticketDensity,
+  mediaToken,
 }: {
   item: Item;
   taskType: Task["type"];
   ticketDensity?: TicketDensity;
+  /** The annotator's job link, so a ticket's pictures and voice notes can be loaded. Left out where that is not allowed. */
+  mediaToken?: string;
 }) {
   const payload = (item.payload ?? {}) as Record<string, unknown>;
   // A support ticket draws its own case details and timeline, so the usual
@@ -1769,6 +1773,7 @@ export function ItemPane({
         metadata={item.metadata}
         density={ticketDensity}
         itemKey={item.uuid}
+        mediaBase={mediaToken ? { token: mediaToken, itemId: item.uuid } : undefined}
       />
     );
   if (taskType === "stt") return <SttItemPane payload={payload} />;

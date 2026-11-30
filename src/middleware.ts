@@ -56,6 +56,8 @@ function route(req: NextRequest & { auth: unknown }): NextResponse {
   const isAccountEmailPage = ["/verify-email", "/forgot-password", "/reset-password"].includes(req.nextUrl.pathname);
   const isPublicShareRoute = req.nextUrl.pathname.startsWith("/public/");
   const isAnnotateJobRoute = req.nextUrl.pathname.startsWith("/annotate-job/");
+  // The pictures and voice notes on a ticket in a job. The job link in the address is checked by the route itself.
+  const isTicketMediaRoute = req.nextUrl.pathname.startsWith("/api/ticket-media/");
   // An invite link is opened by someone who may have no account yet, so the
   // page has to render signed out and offer to sign in or sign up. Match the
   // real shape of the page, "/invite/" plus exactly one more part: a plain
@@ -65,7 +67,7 @@ function route(req: NextRequest & { auth: unknown }): NextResponse {
   const isInviteRoute = /^\/invite\/[^/]+\/?$/.test(req.nextUrl.pathname);
 
   // Allow public pages: landing page, auth API, debug, docs, terms, privacy, changelog, learn, blog, robots.txt and sitemap.xml, public share links, annotate-job links, invite links, email confirmation and password reset
-  if (isAccountEmailPage || isHomePage || isAuthRoute || isDebugRoute || isDocsRoute || isTermsPage || isPrivacyPage || isChangelogPage || isLearnPage || isBlogRoute || isCrawlerFile || isPublicShareRoute || isAnnotateJobRoute || isInviteRoute) {
+  if (isAccountEmailPage || isHomePage || isAuthRoute || isDebugRoute || isDocsRoute || isTermsPage || isPrivacyPage || isChangelogPage || isLearnPage || isBlogRoute || isCrawlerFile || isPublicShareRoute || isAnnotateJobRoute || isTicketMediaRoute || isInviteRoute) {
     return NextResponse.next();
   }
 

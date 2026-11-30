@@ -46,14 +46,15 @@ afterEach(() => {
   // filters) write it with history.replaceState. jsdom keeps one address bar
   // for the whole file, so without this the next test starts on the previous
   // test's URL.
-  window.history.replaceState(null, "", "/");
+  // (A test that runs in the node environment, like a route handler, has no window.)
+  if (typeof window !== "undefined") window.history.replaceState(null, "", "/");
 });
 
 // jsdom has no layout, so it ships no scrollIntoView. Components that scroll a
 // conversation to the newest turn call it on a real element; stub it here
 // rather than making the product code guard for a browser feature that always
 // exists outside tests.
-if (!Element.prototype.scrollIntoView) {
+if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = jest.fn();
 }
 

@@ -30,6 +30,8 @@ const PUBLIC_PREFIXES = [
   "/reset-password",
   "/public/",
   "/annotate-job/",
+  // Pictures and voice notes for a job link's ticket. A rater is not signed in; the link itself is the key.
+  "/api/ticket-media/",
   "/invite/",
   "/api/",
   "/terms",
