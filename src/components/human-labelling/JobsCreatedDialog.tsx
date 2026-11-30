@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useHideFloatingButton } from "@/components/AppLayout";
 import { Tooltip } from "@/components/Tooltip";
+import { buildAnnotateUrl } from "@/lib/annotateLink";
 
 export type CreatedJob = {
   uuid: string;
@@ -16,17 +17,15 @@ export type CreatedJob = {
 type JobsCreatedDialogProps = {
   isOpen: boolean;
   jobs: CreatedJob[];
+  /** The task the jobs were made for, so a link can use that task's address (see annotateLink.ts). */
+  taskId?: string;
   onClose: () => void;
 };
-
-function buildJobUrl(token: string): string {
-  if (typeof window === "undefined") return `/annotate-job/${token}`;
-  return `${window.location.origin}/annotate-job/${token}`;
-}
 
 export function JobsCreatedDialog({
   isOpen,
   jobs,
+  taskId,
   onClose,
 }: JobsCreatedDialogProps) {
   useHideFloatingButton(isOpen);
@@ -42,7 +41,7 @@ export function JobsCreatedDialog({
 
   const handleCopy = async (token: string) => {
     try {
-      await navigator.clipboard.writeText(buildJobUrl(token));
+      await navigator.clipboard.writeText(buildAnnotateUrl(token, taskId));
       setCopiedToken(token);
     } catch {
       // ignore clipboard failures
@@ -94,7 +93,7 @@ export function JobsCreatedDialog({
               <div className="w-[7.5rem]" />
             </div>
             {jobs.map((job, idx) => {
-              const url = buildJobUrl(job.public_token);
+              const url = buildAnnotateUrl(job.public_token, taskId);
               const copied = copiedToken === job.public_token;
               return (
                 <div

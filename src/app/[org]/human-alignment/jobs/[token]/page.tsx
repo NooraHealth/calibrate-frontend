@@ -1,5 +1,6 @@
 "use client";
 
+import { buildAnnotateUrl } from "@/lib/annotateLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "@/lib/nav";
 import { AppLayout } from "@/components/AppLayout";
@@ -102,10 +103,7 @@ export default function AdminAnnotateJobPage() {
   }, [copied]);
   const handleCopyJobLink = async () => {
     if (!token) return;
-    const url =
-      typeof window === "undefined"
-        ? `/annotate-job/${token}`
-        : `${window.location.origin}/annotate-job/${token}`;
+    const url = buildAnnotateUrl(token, meta?.task.uuid);
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
