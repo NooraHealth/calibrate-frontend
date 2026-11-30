@@ -136,14 +136,17 @@
   --accent-foreground: #383838;
   --popover: #ffffff;
 
-  /* Playfair Display for the page title only; Poppins for everything else.
-     Poppins has no Telugu, Kannada, Odia or Gurmukhi, so those scripts fall back
-     to the system's own fonts. */
+  /* Poppins for everything. A job of rubric tickets sets its title in it too;
+     the display serif below is only for the other ticket jobs' title.
+     Poppins has no Telugu, Kannada, Odia or Gurmukhi, so those scripts fall back,
+     character by character, to the named fonts and then the system's own:
+     the Noto Sans family where it is installed, Nirmala UI on Windows (which
+     covers all of them), then whatever the system offers. */
   --noora-display: "Playfair Display", Georgia, "Times New Roman", serif;
   font-family:
     "Poppins", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu",
-    "Noto Sans Kannada", "Noto Sans Oriya", "Noto Sans Gurmukhi", system-ui,
-    -apple-system, sans-serif;
+    "Noto Sans Kannada", "Noto Sans Oriya", "Noto Sans Gurmukhi", "Nirmala UI",
+    system-ui, -apple-system, sans-serif;
   background: var(--background);
   color: var(--foreground);
 }

@@ -32,12 +32,13 @@ import { ConversationItemPane } from "./item-panes/ConversationItemPane";
 import { TicketItemPane } from "./item-panes/TicketItemPane";
 import {
   isTicketPayload,
+  rubricTaskTitle,
   ticketLandsOnOpened,
   ticketPanelNotes,
   ticketRowSummary,
   ticketTitle,
 } from "@/lib/ticketView";
-import { TicketContextCard } from "./TicketContextCard";
+import { TicketContextCard, TicketPanelHead } from "./TicketContextCard";
 import { TicketCaseList, type CaseRow } from "./TicketCaseList";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import { QuestionHelp } from "./QuestionHelp";
@@ -754,6 +755,11 @@ function AnnotateView({
   // it, so it is held here, above both. Only jobs of tickets have the choice.
   const [ticketDensity, setTicketDensity] = useTicketDensity();
   const hasTickets = data.items.some((it) => isTicketPayload(it.payload));
+  // A job of rubric tickets (candidate responses, a summary or a profile). Only
+  // those get the plainer header; Safety Review and every other job keep theirs.
+  const hasRubricTickets = data.items.some((it) =>
+    ticketLandsOnOpened(it.payload, it.metadata),
+  );
   // Frozen on the job. Absent keeps the comments box offered.
   const commentsEnabled = data.job.comments_enabled !== false;
   const filterActive =
@@ -1331,9 +1337,19 @@ function AnnotateView({
               </>
             )}
             <h1
-              className={`text-lg md:text-xl font-semibold truncate noora:text-xl noora:md:text-2xl noora:leading-8 ${NOORA_DISPLAY}`}
+              // A rubric ticket's header is set in the same sans-serif as the
+              // rest of the page, at a clear weight: the display serif read as
+              // cursive. Any other job keeps the display face.
+              className={`text-lg md:text-xl font-semibold noora:text-xl noora:md:text-2xl noora:leading-8 ${
+                skin && hasRubricTickets
+                  ? // Wraps on a phone so the whole name can be read; cut short only from the medium breakpoint up.
+                    "md:truncate noora:font-semibold noora:tracking-normal"
+                  : `truncate ${NOORA_DISPLAY}`
+              }`}
             >
-              {data.task.name}
+              {skin && hasRubricTickets
+                ? rubricTaskTitle(data.task.name)
+                : data.task.name}
             </h1>
             {isCompleted && (
               <span className="shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border border-green-200 bg-green-100 text-green-700 dark:border-green-500/30 dark:bg-green-500/20 dark:text-green-400">
@@ -1852,6 +1868,29 @@ function EvaluatorsPane({
   itemComment: string;
   onItemCommentChange: (s: string) => void;
 }) {
+  // A ticket's summary and profile sit in a card that sticks to the top of this
+  // panel. Its height is measured into a CSS variable on the panel, so a jump to
+  // a question lands below the card. No state: the page is not redrawn for it.
+  const panelNotes = ticketPanelNotes(item.payload, item.metadata);
+  const stickyCard = panelNotes.length > 0;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    const el = cardRef.current;
+    if (!root || !stickyCard || !el) return;
+    const measure = () =>
+      root.style.setProperty("--ticket-card-height", `${el.offsetHeight}px`);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--ticket-card-height");
+    };
+  }, [stickyCard, item.uuid]);
+
   // Per-item, per-evaluator variable values live on
   // `payload.evaluator_variables[<evaluator_uuid>]`. Surface them on
   // each card so annotators (and admins reviewing) can see the criteria
@@ -1885,20 +1924,20 @@ function EvaluatorsPane({
     </div>
   ) : null;
 
-  // A ticket's summary and profile sit above the first question; nothing for any other item.
+  // Nothing is drawn for an item with no summary or profile.
   const contextCard = (
-    <TicketContextCard notes={ticketPanelNotes(item.payload, item.metadata)} />
+    <TicketContextCard notes={panelNotes} innerRef={cardRef} />
   );
 
   if (evaluators.length === 0) {
     return (
       <div className="space-y-3">
+        {stickyCard && <TicketPanelHead>{contextCard}</TicketPanelHead>}
         <ItemDetailsBlock
           heading="Case details"
           payload={item.payload}
           metadata={rightColumnMetadata(item)}
         />
-        {contextCard}
         {commentBlock}
         <div className="border border-border rounded-xl p-4 text-sm text-muted-foreground">
           No evaluators are attached to this task.
@@ -1941,12 +1980,14 @@ function EvaluatorsPane({
   // The outline on the first question left is what says where to answer.
   const nextQuestion = questions.find((ev) => !looksAnswered(ev));
 
-  return (
-    <div className="space-y-3 pb-4 md:pb-6">
-      {showGuidance && (
+  const progressStrip = showGuidance ? (
         <div
           data-tutorial="job-progress"
-          className="sticky top-0 md:-top-6 z-10 -mt-4 md:-mt-6 -mx-4 md:-mx-6 px-4 md:px-6 py-3 bg-background border-b border-border space-y-2"
+          className={
+            stickyCard
+              ? "px-4 md:px-6 py-3 bg-background border-b border-border space-y-2"
+              : "sticky top-0 md:-top-6 z-10 -mt-4 md:-mt-6 -mx-4 md:-mx-6 px-4 md:px-6 py-3 bg-background border-b border-border space-y-2"
+          }
         >
           <span className="sr-only">
             {answeredCount} of {questions.length} answered
@@ -2023,13 +2064,23 @@ function EvaluatorsPane({
             )}
           </div>
         </div>
+  ) : null;
+
+  return (
+    <div ref={rootRef} className="space-y-3 pb-4 md:pb-6">
+      {stickyCard ? (
+        <TicketPanelHead>
+          {contextCard}
+          {progressStrip}
+        </TicketPanelHead>
+      ) : (
+        progressStrip
       )}
       <ItemDetailsBlock
         heading="Case details"
         payload={item.payload}
         metadata={rightColumnMetadata(item)}
       />
-      {contextCard}
       {readOnly && commentBlock}
       {forItem.map((ev) => {
         const k = fieldKey(item.uuid, ev.uuid);
@@ -2108,7 +2159,15 @@ function EvaluatorsPane({
         }
         const showPreview = previewAnswerUuid === ev.uuid && !hasFieldValue(f);
         return (
-          <div key={k} id={`question-${ev.uuid}`}>
+          <div
+            key={k}
+            id={`question-${ev.uuid}`}
+            style={
+              stickyCard
+                ? { scrollMarginTop: "var(--ticket-card-height, 0px)" }
+                : undefined
+            }
+          >
             <EvaluatorVerdictCard
               mode="write"
               name={ev.name}

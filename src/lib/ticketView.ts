@@ -378,6 +378,16 @@ export function ticketLandsOnOpened(payload: unknown, metadata?: Meta): boolean 
   return parseTicket(payload, metadata)?.landsOnOpened ?? false;
 }
 
+/**
+ * The name of the job as its header shows it for a rubric ticket: without a
+ * trailing "(ticket view ...)", which only says how the task was set up. The
+ * task itself is not renamed and any other name is returned as it is.
+ */
+export function rubricTaskTitle(name: string): string {
+  const shown = name.replace(/\s*\(\s*ticket view[^)]*\)\s*$/i, "").trim();
+  return shown || name;
+}
+
 /** The summary and profile notes of a ticket item, for the card at the top of the questions panel. Empty for anything that is not a ticket. */
 export function ticketPanelNotes(payload: unknown, metadata?: Meta): TicketPanelNote[] {
   return parseTicket(payload, metadata)?.panel ?? [];

@@ -10,6 +10,7 @@ import {
   PANEL_NOTE_LABELS,
   parseTicket,
   RESPONSE_NOTE_LABELS,
+  rubricTaskTitle,
   ticketLandsOnOpened,
   ticketPanelNotes,
   ticketRowSummary,
@@ -801,5 +802,28 @@ describe("the pipeline's tags on a rubric ticket", () => {
     const without = parseTicket({ name: "x", transcript: [query([]), response] }, null)!;
     expect(withTags.steps).toEqual(without.steps);
     expect(message(withTags)).toMatchObject({ text: "Hello" });
+  });
+});
+
+describe("rubricTaskTitle", () => {
+  it("drops a trailing (ticket view ...) and nothing else", () => {
+    expect(rubricTaskTitle("Weekly review 21 Sep 2026 to 29 Nov 2026 (ticket view v3)")).toBe("Weekly review 21 Sep 2026 to 29 Nov 2026");
+    expect(rubricTaskTitle("Weekly review 21 Sep 2026 to 29 Nov 2026 (ticket view v2)")).toBe("Weekly review 21 Sep 2026 to 29 Nov 2026");
+    expect(rubricTaskTitle("Weekly review (ticket view)")).toBe("Weekly review");
+  });
+
+  it("does not mind case or spaces inside or around the brackets", () => {
+    expect(rubricTaskTitle("Weekly review   (Ticket View v10)  ")).toBe("Weekly review");
+    expect(rubricTaskTitle("Weekly review ( ticket view v4 )")).toBe("Weekly review");
+  });
+
+  it("leaves any other name as it is", () => {
+    for (const name of ["Weekly review", "Safety Review", "Weekly review (week 1)", "Weekly review (ticket view v3) extra", "Ticket view review"]) {
+      expect(rubricTaskTitle(name)).toBe(name);
+    }
+  });
+
+  it("never returns an empty title", () => {
+    expect(rubricTaskTitle("(ticket view v3)")).toBe("(ticket view v3)");
   });
 });

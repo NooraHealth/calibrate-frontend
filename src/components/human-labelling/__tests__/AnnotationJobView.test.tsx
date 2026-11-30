@@ -9,6 +9,7 @@ import { ITEM_PARAM, readUrlParam } from "../valueFilterUrl";
 import { isTourActive, runTour } from "../../../lib/onboarding/engine";
 import { act } from "@/test-utils";
 import { TICKET_HELP } from "@/lib/ticketHelp";
+import { NOORA_DISPLAY } from "../noora";
 
 function setSearch(search: string) {
   window.history.replaceState(null, "", `/annotate-job/tok${search}`);
@@ -3505,6 +3506,179 @@ describe("AnnotationJobView support tickets", () => {
       expect(screen.getByTestId("ticket-response-comparison")).toHaveTextContent("There are two responses to review for this query.");
       expect(screen.getByText("Probed")).toBeInTheDocument();
       expect(container.textContent).not.toMatch(/co-?pilot|\bAI\b|\bai-|generat(?:e|ed)|\bdraft/i);
+    });
+  });
+
+  describe("the sticky summary head, and the header of a rubric ticket job", () => {
+    const at = "2026-11-16 19:01:00";
+    const base = Date.UTC(2026, 10, 16, 13, 31, 0);
+    const rubric = (n: number) => ({
+      ...ticketItem,
+      id: n,
+      uuid: `ticket-${n}`,
+      payload: {
+        name: `t-${n}`,
+        transcript: [
+          ...ticketItem.payload.transcript,
+          { role: "note", label: "Summarized query (English)", kind: "note", content: `Summary ${n}`, at_ist: at, ts: base + 1 },
+          { role: "note", label: "Response 1", kind: "note", content: `Candidate ${n}`, at_ist: at, ts: base + 2 },
+          { role: "note", label: "Profile summary", kind: "note", content: `Profile ${n}`, at_ist: at, ts: base + 3 },
+        ],
+      },
+    });
+    const withoutNotes = (n: number) => ({ ...ticketItem, id: n, uuid: `ticket-${n}`, payload: { ...ticketItem.payload, name: `t-${n}` } });
+    const jobOf = (list: unknown[], extra: Record<string, unknown> = {}, name = "Tickets") =>
+      jobResponse({ task: { uuid: "task-1", name, type: "conversation" }, items: list, ...extra });
+    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
+
+    it("holds the summary card above the question-number strip, in one head that sticks to the top", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)])));
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const head = await screen.findByTestId("ticket-panel-head");
+      const card = within(head).getByTestId("ticket-context");
+      const strip = head.querySelector('[data-tutorial="job-progress"]') as HTMLElement;
+      expect(strip).not.toBeNull();
+      expect(card.compareDocumentPosition(strip) & FOLLOWING).toBeTruthy();
+      expect(head).toHaveClass("sticky", "top-0", "bg-background");
+      // The head is what sticks; the strip rides inside it rather than sticking on its own.
+      expect(strip.className).not.toMatch(/sticky/);
+      expect(within(strip).getByRole("button", { name: "Go to question 1" })).toBeInTheDocument();
+      // The questions come after it.
+      expect(head.compareDocumentPosition(screen.getByText("Correctness")) & FOLLOWING).toBeTruthy();
+    });
+
+    it("keeps the strip sticking on its own, and draws no head, for a ticket without a summary or profile", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([withoutNotes(1)])));
+      render(<AnnotationJobView token="tok" mode="public" />);
+      await screen.findByTestId("ticket-pane");
+      expect(screen.queryByTestId("ticket-panel-head")).not.toBeInTheDocument();
+      const strip = document.querySelector('[data-tutorial="job-progress"]') as HTMLElement;
+      expect(strip).toHaveClass("sticky", "top-0", "md:-top-6", "z-10");
+    });
+
+    it("changes nothing on any other kind of job", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobResponse()));
+      render(<AnnotationJobView token="tok" mode="public" />);
+      await screen.findByText("Correctness");
+      expect(screen.queryByTestId("ticket-panel-head")).not.toBeInTheDocument();
+      expect(document.querySelector('[data-tutorial="job-progress"]')).toHaveClass("sticky", "top-0");
+    });
+
+    it("draws the head in the reviewer's own view too, holding the card and no strip", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)])));
+      render(<AnnotationJobView token="tok" mode="admin" />);
+      const head = await screen.findByTestId("ticket-panel-head");
+      expect(within(head).getByTestId("ticket-context")).toBeInTheDocument();
+      expect(head.querySelector('[data-tutorial="job-progress"]')).toBeNull();
+    });
+
+    it("draws the head above the no-evaluators message", async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ ...jobOf([rubric(1)]), evaluators: [] }));
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const head = await screen.findByTestId("ticket-panel-head");
+      expect(within(head).getByTestId("ticket-context")).toBeInTheDocument();
+      expect(head.compareDocumentPosition(screen.getByText("No evaluators are attached to this task.")) & FOLLOWING).toBeTruthy();
+    });
+
+    describe("a jump to a question lands below the card", () => {
+      // Other parts of the page watch sizes too, so every watcher is kept.
+      let observerCallbacks: (() => void)[] = [];
+      const realObserver = global.ResizeObserver;
+      let height: jest.SpyInstance;
+      beforeEach(() => {
+        observerCallbacks = [];
+        (global as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+          constructor(cb: () => void) {
+            observerCallbacks.push(cb);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        };
+        height = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(90);
+      });
+      afterEach(() => {
+        height.mockRestore();
+        global.ResizeObserver = realObserver;
+      });
+
+      it("keeps the card's height in a variable on the panel, and follows it as the card changes size", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)])));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        const head = await screen.findByTestId("ticket-panel-head");
+        const panel = head.parentElement as HTMLElement;
+        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("90px");
+        height.mockReturnValue(130);
+        act(() => observerCallbacks.forEach((cb) => cb()));
+        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("130px");
+        expect(document.getElementById("question-ev-1")!.style.scrollMarginTop).toBe("var(--ticket-card-height, 0px)");
+      });
+
+      it("drops the variable, and the margin, on moving to a ticket without a card", async () => {
+        const user = setupUser();
+        fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1), withoutNotes(2)])));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        const head = await screen.findByTestId("ticket-panel-head");
+        const panel = head.parentElement as HTMLElement;
+        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("90px");
+        await user.click(screen.getByRole("button", { name: "Next" }));
+        await waitFor(() => expect(screen.queryByTestId("ticket-panel-head")).not.toBeInTheDocument());
+        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("");
+        expect(document.getElementById("question-ev-1")!.style.scrollMarginTop).toBe("");
+      });
+    });
+
+    describe("the header", () => {
+      const NAME = "Weekly review 21 Sep 2026 to 29 Nov 2026 (ticket view v3)";
+
+      it("shows a rubric ticket job's name without its trailing (ticket view ...)", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)], {}, NAME)));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        const h1 = await screen.findByRole("heading", { level: 1 });
+        expect(h1).toHaveTextContent(/^Weekly review 21 Sep 2026 to 29 Nov 2026$/);
+        expect(h1).not.toHaveTextContent("ticket view");
+      });
+
+      it("sets that header in the page's own sans-serif at a clear weight, not the display serif", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)], {}, NAME)));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        const h1 = await screen.findByRole("heading", { level: 1 });
+        expect(h1.className).not.toContain(NOORA_DISPLAY);
+        expect(h1).toHaveClass("font-semibold", "noora:font-semibold");
+      });
+
+      it("lets that header wrap on a phone, so the whole name can be read", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)], {}, NAME)));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        const h1 = await screen.findByRole("heading", { level: 1 });
+        expect(h1).not.toHaveClass("truncate");
+        expect(h1).toHaveClass("md:truncate");
+      });
+
+      it("leaves the name and the display face alone on a ticket job without a summary or profile (Safety Review)", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(jobOf([withoutNotes(1)], {}, NAME)));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        const h1 = await screen.findByRole("heading", { level: 1 });
+        expect(h1).toHaveTextContent(NAME);
+        expect(h1.className).toContain(NOORA_DISPLAY);
+        expect(h1).toHaveClass("truncate");
+      });
+
+      it("leaves the name of any other kind of job as it is", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(jobResponse({ task: { uuid: "task-1", name: NAME, type: "llm" } })));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        await screen.findByText("Correctness");
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(NAME);
+      });
+
+      it("does not rename anything it sent or received: the task name in the data is the full one", async () => {
+        const body = jobOf([rubric(1)], {}, NAME);
+        fetchMock.mockResolvedValue(jsonResponse(body));
+        render(<AnnotationJobView token="tok" mode="public" />);
+        await screen.findByRole("heading", { level: 1 });
+        expect((body.task as { name: string }).name).toBe(NAME);
+        expect(fetchMock.mock.calls.every(([, init]) => (init as RequestInit)?.method === "GET")).toBe(true);
+      });
     });
   });
 });
