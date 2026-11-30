@@ -453,11 +453,10 @@ function MessageMedia({ m }: { m: TicketMessage }) {
   const [failed, setFailed] = useState(false);
   const media = m.media;
   if (!media) return null;
+  // Only on an annotator's link (`base`). A file kept in the item itself is shown first; otherwise the media route.
+  const kindOk = media.kind === "image" || media.kind === "audio";
   const playable =
-    base !== null &&
-    media.id !== null &&
-    (media.kind === "image" || media.kind === "audio") &&
-    !failed;
+    base !== null && kindOk && (media.inlineSrc !== null || media.id !== null) && !failed;
   if (!playable) {
     return (
       <p
@@ -468,7 +467,7 @@ function MessageMedia({ m }: { m: TicketMessage }) {
       </p>
     );
   }
-  const src = ticketMediaSrc(base.token, base.itemId, m.turn);
+  const src = media.inlineSrc ?? ticketMediaSrc(base.token, base.itemId, m.turn);
   return media.kind === "image" ? (
     // eslint-disable-next-line @next/next/no-img-element -- a private, per-link file: the optimiser must not copy it
     <img

@@ -10,7 +10,7 @@
  * else is an ordinary conversation and is left to the usual pane.
  */
 
-import { isMediaId } from "@/lib/ticketMedia";
+import { inlineMediaSrc, isMediaId } from "@/lib/ticketMedia";
 
 export type TicketMessage = {
   kind: "message";
@@ -39,6 +39,11 @@ export type TicketMedia = {
   kind: "audio" | "image" | "video" | "document" | "other";
   mime: string;
   id: string | null;
+  /**
+   * Where a picture or voice note kept inside the item can be shown from: a data: address built from the file's
+   * base64 and an allowed type, or null when there is none or it is not safe to show.
+   */
+  inlineSrc: string | null;
 };
 
 /**
@@ -255,7 +260,12 @@ function readMedia(v: unknown): TicketMedia | null {
   const kind = (MEDIA_KINDS as readonly string[]).includes(type)
     ? (type as TicketMedia["kind"])
     : "other";
-  return { kind, mime: str(m.mime), id: isMediaId(m.id) ? m.id : null };
+  return {
+    kind,
+    mime: str(m.mime),
+    id: isMediaId(m.id) ? m.id : null,
+    inlineSrc: inlineMediaSrc(m.mime, m.data),
+  };
 }
 
 /** Whether this item holds a ticket, so the usual conversation pane is not used. */

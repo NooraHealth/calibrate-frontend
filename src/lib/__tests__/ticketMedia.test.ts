@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import {
+  MAX_INLINE_BASE64_CHARS,
+  inlineMediaSrc,
   allowedMediaType,
   isMediaId,
   mediaOfTurn,
@@ -54,6 +56,24 @@ describe("ticket media rules", () => {
 
   it("is a public path, so a rater who is not signed in can load it", () => {
     expect(isPublicPath("/api/ticket-media/tok/item/3")).toBe(true);
+  });
+});
+
+describe("a file kept inside the item", () => {
+  const PNG = "iVBORw0KGgo="; // synthetic bytes, not a real picture
+  it("becomes a data address for each of the five allowed types", () => {
+    expect(inlineMediaSrc("image/png", PNG)).toBe(`data:image/png;base64,${PNG}`);
+    for (const m of ["image/jpeg", "image/webp", "audio/ogg", "audio/mpeg"]) expect(inlineMediaSrc(m, PNG)).toBe(`data:${m};base64,${PNG}`);
+    expect(inlineMediaSrc("audio/ogg; codecs=opus", PNG)).toBe(`data:audio/ogg;base64,${PNG}`);
+  });
+  it("never draws SVG or any other type, and builds the prefix itself", () => {
+    for (const m of ["image/svg+xml", "image/gif", "text/html", "video/mp4", "application/pdf", "", undefined, null]) expect(inlineMediaSrc(m, PNG)).toBeNull();
+    expect(inlineMediaSrc("image/png;base64,AAAA", PNG)).toBe(`data:image/png;base64,${PNG}`); // a smuggled suffix is dropped, not kept
+    expect(inlineMediaSrc("data:image/svg+xml", PNG)).toBeNull();
+  });
+  it("accepts only plain base64 of a sensible size", () => {
+    for (const bad of ["", "abc", "AAAA AAAA", "AAAA\nAAAA", 'AA"AA', "<svg/>AA", "AAA=AAAA", "A".repeat(MAX_INLINE_BASE64_CHARS + 4), 5, null, undefined, {}])
+      expect(inlineMediaSrc("image/png", bad)).toBeNull();
   });
 });
 

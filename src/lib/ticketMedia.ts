@@ -35,6 +35,22 @@ export function allowedMediaType(raw: unknown): AllowedMediaType | null {
     : null;
 }
 
+/** The most base64 text one inline file may carry (about 6 MB of file). A larger one is not drawn. */
+export const MAX_INLINE_BASE64_CHARS = 8 * 1024 * 1024;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * A file kept inside the item itself as base64, turned into a data: address the browser can show.
+ * Only the five allowed types are drawn, never SVG (which can carry script), and only when the text is
+ * plain base64 of a sensible size. The prefix is built here from the allowed type, never taken from the item.
+ */
+export function inlineMediaSrc(mime: unknown, data: unknown): string | null {
+  const type = allowedMediaType(mime);
+  if (!type || typeof data !== "string") return null;
+  if (data.length === 0 || data.length > MAX_INLINE_BASE64_CHARS || data.length % 4 !== 0) return null;
+  return BASE64.test(data) ? `data:${type};base64,${data}` : null;
+}
+
 /** The largest file the route passes on. */
 export const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 

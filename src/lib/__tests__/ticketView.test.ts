@@ -339,10 +339,10 @@ describe("parseTicket", () => {
     )!;
     const media = t.during.map((e) => (e as { media: unknown }).media);
     expect(media).toEqual([
-      { kind: "audio", mime: "audio/ogg; codecs=opus", id: null },
-      { kind: "image", mime: "image/jpeg", id: null },
-      { kind: "other", mime: "image/webp", id: null },
-      { kind: "other", mime: "x", id: null },
+      { kind: "audio", mime: "audio/ogg; codecs=opus", id: null, inlineSrc: null },
+      { kind: "image", mime: "image/jpeg", id: null, inlineSrc: null },
+      { kind: "other", mime: "image/webp", id: null, inlineSrc: null },
+      { kind: "other", mime: "x", id: null, inlineSrc: null },
       null,
       null,
     ]);
