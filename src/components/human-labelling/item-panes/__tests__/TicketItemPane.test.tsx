@@ -446,14 +446,15 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(sections[1].textContent).not.toMatch(/·|\d\d:\d\d/);
   });
 
-  it("is a full-width block on a pale surface with no side, so it is not mistaken for the tinted messages beside it", () => {
+  it("is a wide, left-aligned card on a pale neutral surface with a clear border, so it is not mistaken for the tinted messages beside it", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
     const block = screen.getByTestId("ticket-responses");
     expect(block.className).toContain("w-full");
-    expect(block.className).not.toMatch(/ml-auto|mr-auto|max-w-/);
+    expect(block.className).toContain("mr-auto");
+    expect(block.className).not.toContain("ml-auto");
     const surface = block.querySelector("div.rounded-xl") as HTMLElement;
-    expect(surface.className).toContain("bg-muted/40");
-    expect(surface.className).toContain("noora:bg-secondary-container");
+    expect(surface.className).toContain("bg-[#F8F9FA]");
+    expect(surface.className).toContain("border-[#879099]");
     expect(surface.className).not.toContain("00B9EA");
     // the nurse's message beside it is on the left on the brand-blue chat tint, the user's on the right
     const mse = screen.getByText("MSE").closest('[data-testid="ticket-message"]') as HTMLElement;
@@ -473,37 +474,36 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(block.compareDocumentPosition(mse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows each section's English first with the original beneath, and only the original when the switch is off", async () => {
+  it("switches BOTH responses between English and the original with one block-level control, with no original beneath the English", async () => {
     const user = setupUser();
-    const payloadWithEnglish = {
+    const withEnglish = {
       name: "t1",
+      language: "hindi",
       transcript: [
         turn("user", "User", "message", "Is my baby ok", QUERY),
-        turn("note", "Response 1", "note", "ORIGINAL one", QUERY, 1),
-        turn("note", "Response 2", "note", "ORIGINAL two", QUERY, 2),
-      ].map((t) =>
-        t.label === "Response 1"
-          ? { ...t, versions: { "English translation": "ENGLISH one" } }
-          : t.label === "Response 2"
-            ? { ...t, versions: { "English translation": "ENGLISH two" } }
-            : t,
-      ),
+        { ...turn("note", "Response 1", "note", "ORIGINAL one", QUERY, 1), versions: { "English translation": "ENGLISH one" } },
+        { ...turn("note", "Response 2", "note", "ORIGINAL two", QUERY, 2), versions: { "English translation": "ENGLISH two" } },
+      ],
     };
-    render(<TicketItemPane payload={payloadWithEnglish} metadata={openMeta} />);
-    const [one, two] = within(screen.getByTestId("ticket-responses")).getAllByTestId("ticket-response");
-    for (const [sec, en, orig] of [[one, "ENGLISH one", "ORIGINAL one"], [two, "ENGLISH two", "ORIGINAL two"]] as const) {
-      expect((sec.textContent ?? "").indexOf(en)).toBeGreaterThan(-1);
-      expect((sec.textContent ?? "").indexOf(orig)).toBeGreaterThan((sec.textContent ?? "").indexOf(en));
-    }
-    await user.click(screen.getByRole("switch"));
-    const [off1, off2] = within(screen.getByTestId("ticket-responses")).getAllByTestId("ticket-response");
-    expect(off1.textContent).toContain("ORIGINAL one");
-    expect(off1.textContent).not.toContain("ENGLISH one");
-    expect(off2.textContent).toContain("ORIGINAL two");
-    expect(off2.textContent).not.toContain("ENGLISH two");
+    render(<TicketItemPane payload={withEnglish} metadata={[...openMeta, { key: "Language", value: "hindi" }]} />);
+    const block = screen.getByTestId("ticket-responses");
+    const [one, two] = within(block).getAllByTestId("ticket-response");
+    // English by default, in both, and no original underneath
+    expect(one.textContent).toContain("ENGLISH one");
+    expect(two.textContent).toContain("ENGLISH two");
+    expect(block.textContent).not.toContain("ORIGINAL one");
+    expect(block.textContent).not.toContain("ORIGINAL two");
+    // one control, labelled with the language, switches both together
+    const control = within(block).getByTestId("ticket-responses-language");
+    expect(within(control).getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(control).getByRole("button", { name: "Original (Hindi)" }));
+    expect(within(block).getAllByTestId("ticket-response")[0].textContent).toContain("ORIGINAL one");
+    expect(within(block).getAllByTestId("ticket-response")[1].textContent).toContain("ORIGINAL two");
+    expect(block.textContent).not.toContain("ENGLISH one");
+    expect(within(block).getAllByRole("button", { name: /Original \(Hindi\)/ })[0]).toHaveAttribute("aria-pressed", "true");
     // labels stay
-    expect(within(off1).getByText("Response 1")).toBeInTheDocument();
-    expect(within(off2).getByText("Response 2")).toBeInTheDocument();
+    expect(within(within(block).getAllByTestId("ticket-response")[0]).getByText("Response 1")).toBeInTheDocument();
+    expect(within(within(block).getAllByTestId("ticket-response")[1]).getByText("Response 2")).toBeInTheDocument();
   });
 
   it("says nothing about which side is an AI", () => {

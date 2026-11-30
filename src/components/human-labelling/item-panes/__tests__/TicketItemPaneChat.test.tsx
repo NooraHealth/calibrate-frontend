@@ -77,15 +77,14 @@ describe("a rubric ticket is drawn as a chat", () => {
     }
   });
 
-  it("draws the two responses as one block that is clearly different from the tinted messages", () => {
+  it("draws the two responses as one card that is clearly different from the tinted messages", () => {
     const block = screen.getByTestId("ticket-responses");
     expect(within(block).getAllByTestId("ticket-response")).toHaveLength(2);
     const surface = block.querySelector("div.rounded-xl") as HTMLElement;
-    expect(surface.className).toContain("noora:bg-secondary-container");
+    expect(surface.className).toContain("bg-[#F8F9FA]");
     expect(surface.className).not.toContain("00B9EA");
     expect(block.className).toContain("w-full");
-    expect(block).not.toHaveAttribute("data-side");
-    expect(bubbleOf("AUTOMATED words").className).not.toContain("noora:bg-secondary-container");
+    expect(bubbleOf("AUTOMATED words").className).not.toContain("bg-[#F8F9FA]");
   });
 
   it("says nothing about which side is an AI", () => {

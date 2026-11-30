@@ -5,6 +5,7 @@ import { NOORA_CARD } from "../noora";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
 import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
 import { ticketMediaSrc } from "@/lib/ticketMedia";
+import { ResponsesCard } from "./ResponsesCard";
 import {
   dayAndTime,
   dayHeading,
@@ -28,9 +29,7 @@ const PILL_GREEN =
 const MSE_SURFACE =
   "bg-muted/40 noora:border-transparent noora:bg-secondary-container";
 
-/** Said once, above the first candidate response. It must not say where either response came from. */
-export const RESPONSE_COMPARISON_NOTE =
-  "There are two responses to review for this query.";
+export { RESPONSE_COMPARISON_NOTE } from "./ResponsesCard";
 
 const MEDIA_LABEL = {
   audio: "Audio message",
@@ -81,6 +80,9 @@ const TicketMediaContext = createContext<TicketMediaBase | null>(null);
  * Any other ticket, such as a Safety Review one, keeps the layout it always had.
  */
 const TicketChatContext = createContext(false);
+
+/** The ticket's language in words ("hindi"): the language the candidate responses' originals are in. */
+const TicketLanguageContext = createContext("");
 
 /** Brand blue (#00B9EA) at low opacity, with a matching border. Not the Response bubbles' surface, which is left as it was. */
 const NOORA_SIDE_BUBBLE = "border border-[#00B9EA]/60 bg-[#00B9EA]/20";
@@ -137,6 +139,7 @@ export function TicketItemPane({
   return (
     <TicketMediaContext.Provider value={mediaBase ?? null}>
       <TicketChatContext.Provider value={ticket.landsOnOpened}>
+        <TicketLanguageContext.Provider value={ticket.language}>
       <div
         className={s.root}
         data-testid="ticket-pane"
@@ -202,6 +205,7 @@ export function TicketItemPane({
           />
         </div>
       </div>
+        </TicketLanguageContext.Provider>
       </TicketChatContext.Provider>
     </TicketMediaContext.Provider>
   );
@@ -370,6 +374,7 @@ function Events({
   firstResponse: TicketNote | null;
   s: Spacing;
 }) {
+  const language = useContext(TicketLanguageContext);
   // Both candidate responses are drawn together in one block at the place of the first, so the second takes no place of its own
   // (when the first is in another part of the ticket, it is drawn on its own).
   const hasFirst = firstResponse !== null && events.includes(firstResponse);
@@ -400,11 +405,11 @@ function Events({
                 {` · ${hourMinute(e.atIst)}`}
               </Pill>
             ) : e.kind === "note" && e.variant === "response" ? (
-              <ResponsesBlock
+              <ResponsesCard
                 notes={responseNotes(events, e, firstResponse)}
-                showEnglish={showEnglish}
+                language={language}
                 comparison={e === firstResponse || !events.includes(firstResponse as TicketNote)}
-                s={s}
+                bubbleClass={s.bubble}
               />
             ) : e.kind === "note" ? (
               <div
@@ -431,67 +436,6 @@ function Events({
 function responseNotes(events: TicketEvent[], current: TicketNote, first: TicketNote | null): TicketNote[] {
   if (current !== first) return [current];
   return events.filter((e): e is TicketNote => e.kind === "note" && e.variant === "response");
-}
-
-/**
- * The candidate responses, drawn as ONE bubble: Response 1, a dotted divider, Response 2, each section keeping its own
- * label and, when it has a translation, the English first with the original beneath (the same switch as a message).
- * A neutral line above says what the block is. It spans the full width, on a pale surface with no side, so it cannot be
- * mistaken for the tinted messages around it. It says nothing about where either response came from.
- */
-function ResponsesBlock({
-  notes,
-  showEnglish,
-  comparison,
-  s,
-}: {
-  notes: TicketNote[];
-  showEnglish: boolean;
-  comparison: boolean;
-  s: Spacing;
-}) {
-  return (
-    <div data-testid="ticket-responses" className="w-full">
-      {comparison && (
-        <p
-          data-testid="ticket-response-comparison"
-          className="mb-2 text-xs text-muted-foreground"
-        >
-          {RESPONSE_COMPARISON_NOTE}
-        </p>
-      )}
-      <div
-        className={`rounded-xl border border-border ${s.bubble} ${MSE_SURFACE} noora:rounded-xl noora:border-outline-variant`}
-      >
-        {notes.map((note, i) => {
-          const translated = showEnglish && note.english !== null;
-          const main = translated ? note.english : note.text;
-          return (
-            <section
-              key={`${note.label}-${i}`}
-              data-testid="ticket-response"
-              aria-label={note.label}
-              className={i > 0 ? "mt-3 border-t border-dotted border-muted-foreground/60 pt-3" : ""}
-            >
-              <p className="text-xs">
-                <span className="font-medium text-foreground">{note.label}</span>
-              </p>
-              <p className={`mt-1 ${s.body} whitespace-pre-wrap break-words text-foreground`}>
-                {main}
-              </p>
-              {translated && (
-                <p
-                  className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}
-                >
-                  {note.text}
-                </p>
-              )}
-            </section>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 /**

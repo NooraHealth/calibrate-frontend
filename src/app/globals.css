@@ -9,6 +9,18 @@
 @import "@fontsource/poppins/devanagari-400.css";
 @import "@fontsource/poppins/devanagari-500.css";
 @import "@fontsource/poppins/devanagari-600.css";
+@import "@fontsource/noto-sans/latin-400.css";
+@import "@fontsource/noto-sans/latin-600.css";
+@import "@fontsource/noto-sans-devanagari/devanagari-400.css";
+@import "@fontsource/noto-sans-devanagari/devanagari-600.css";
+@import "@fontsource/noto-sans-kannada/kannada-400.css";
+@import "@fontsource/noto-sans-kannada/kannada-600.css";
+@import "@fontsource/noto-sans-telugu/telugu-400.css";
+@import "@fontsource/noto-sans-telugu/telugu-600.css";
+@import "@fontsource/noto-sans-oriya/oriya-400.css";
+@import "@fontsource/noto-sans-oriya/oriya-600.css";
+@import "@fontsource/noto-sans-gurmukhi/gurmukhi-400.css";
+@import "@fontsource/noto-sans-gurmukhi/gurmukhi-600.css";
 @import "@fontsource/playfair-display/latin-600.css";
 @import "@fontsource/playfair-display/latin-700.css";
 
@@ -497,4 +509,14 @@ body {
 
 .skin-noora .reason-box-appear {
   animation-name: reason-box-appear-noora;
+}
+
+/* The text of a candidate response, for a clinician to read closely. The Noto Sans family leads (the Latin face and one face per
+   Indian script, each fetched only when a page uses it), so Devanagari, Kannada, Telugu, Odia and Gurmukhi are not set in a Poppins
+   fallback that squeezes them. Nirmala UI covers Windows where a face is missing. */
+.response-text {
+  font-family:
+    "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada", "Noto Sans Telugu",
+    "Noto Sans Oriya", "Noto Sans Gurmukhi", "Nirmala UI", system-ui, -apple-system,
+    sans-serif;
 }
