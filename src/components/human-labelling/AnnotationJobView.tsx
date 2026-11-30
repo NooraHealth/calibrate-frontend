@@ -30,7 +30,13 @@ import { LlmGeneralItemPane } from "./item-panes/LlmGeneralItemPane";
 import { Section } from "./item-panes/shared";
 import { ConversationItemPane } from "./item-panes/ConversationItemPane";
 import { TicketItemPane } from "./item-panes/TicketItemPane";
-import { isTicketPayload, ticketRowSummary, ticketTitle } from "@/lib/ticketView";
+import {
+  isTicketPayload,
+  ticketPanelNotes,
+  ticketRowSummary,
+  ticketTitle,
+} from "@/lib/ticketView";
+import { TicketContextCard } from "./TicketContextCard";
 import { TicketCaseList, type CaseRow } from "./TicketCaseList";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import { QuestionHelp } from "./QuestionHelp";
@@ -1869,6 +1875,11 @@ function EvaluatorsPane({
     </div>
   ) : null;
 
+  // A ticket's summary and profile sit above the first question; nothing for any other item.
+  const contextCard = (
+    <TicketContextCard notes={ticketPanelNotes(item.payload, item.metadata)} />
+  );
+
   if (evaluators.length === 0) {
     return (
       <div className="space-y-3">
@@ -1877,6 +1888,7 @@ function EvaluatorsPane({
           payload={item.payload}
           metadata={rightColumnMetadata(item)}
         />
+        {contextCard}
         {commentBlock}
         <div className="border border-border rounded-xl p-4 text-sm text-muted-foreground">
           No evaluators are attached to this task.
@@ -2007,6 +2019,7 @@ function EvaluatorsPane({
         payload={item.payload}
         metadata={rightColumnMetadata(item)}
       />
+      {contextCard}
       {readOnly && commentBlock}
       {forItem.map((ev) => {
         const k = fieldKey(item.uuid, ev.uuid);

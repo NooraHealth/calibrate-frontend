@@ -3270,4 +3270,110 @@ describe("AnnotationJobView support tickets", () => {
       delete TICKET_HELP["Correctness"];
     }
   });
+
+  describe("the summary and profile card, and the candidate responses", () => {
+    const at = "2026-11-16 19:01:00";
+    const withNotes = (labels: [string, string][]) => ({
+      ...ticketItem,
+      payload: {
+        ...ticketItem.payload,
+        transcript: [
+          ...ticketItem.payload.transcript,
+          ...labels.map(([label, content], i) => ({
+            role: "note",
+            label,
+            kind: "note",
+            content,
+            at_ist: at,
+            ts: Date.UTC(2026, 10, 16, 13, 31, 0) + i + 1,
+          })),
+        ],
+      },
+    });
+    const jobWith = (item: unknown) =>
+      jobResponse({
+        task: { uuid: "task-1", name: "Tickets", type: "conversation" },
+        items: [item],
+      });
+
+    it("puts the summary and profile in a card above the first question, and not in the ticket", async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          jobWith(
+            withNotes([
+              ["Summarized query (English)", "Baby has a fever"],
+              ["Response 1", "First candidate text"],
+              ["Response 2", "Second candidate text"],
+              ["Profile summary", "Second pregnancy"],
+            ]),
+          ),
+        ),
+      );
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const card = await screen.findByTestId("ticket-context");
+      expect(within(card).getByText("Summarized query (English)")).toBeInTheDocument();
+      expect(within(card).getByText("Baby has a fever")).toBeInTheDocument();
+      expect(within(card).getByText("Profile summary")).toBeInTheDocument();
+      expect(within(card).getByText("Second pregnancy")).toBeInTheDocument();
+      // Above the first question.
+      expect(
+        card.compareDocumentPosition(screen.getByText("Correctness")) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // Not in the conversation; the two responses are.
+      const pane = screen.getByTestId("ticket-pane");
+      expect(within(pane).queryByText("Baby has a fever")).not.toBeInTheDocument();
+      expect(within(pane).queryByText("Second pregnancy")).not.toBeInTheDocument();
+      expect(within(pane).getAllByTestId("ticket-response")).toHaveLength(2);
+      expect(within(card).queryByTestId("ticket-response")).not.toBeInTheDocument();
+    });
+
+    it("shows the card in the reviewer's own view as well", async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(jobWith(withNotes([["Profile summary", "Second pregnancy"]]))),
+      );
+      render(<AnnotationJobView token="tok" mode="admin" />);
+      expect(await screen.findByTestId("ticket-context")).toHaveTextContent("Second pregnancy");
+    });
+
+    it("draws no card for a ticket with no summary or profile", async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(jobWith(withNotes([["Response 1", "First candidate text"]]))),
+      );
+      render(<AnnotationJobView token="tok" mode="public" />);
+      await screen.findByTestId("ticket-pane");
+      expect(screen.queryByTestId("ticket-context")).not.toBeInTheDocument();
+    });
+
+    it("draws no card on any other kind of job", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(jobResponse()));
+      render(<AnnotationJobView token="tok" mode="public" />);
+      await waitFor(() =>
+        expect(screen.getByText("Correctness")).toBeInTheDocument(),
+      );
+      expect(screen.queryByTestId("ticket-context")).not.toBeInTheDocument();
+    });
+
+    it("leaves a staff note with another label in the conversation, and out of the card", async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(jobWith(withNotes([["NOTE: MSE to MO", "Please look at this"]]))),
+      );
+      render(<AnnotationJobView token="tok" mode="public" />);
+      const pane = await screen.findByTestId("ticket-pane");
+      expect(within(pane).getByText("Please look at this")).toBeInTheDocument();
+      expect(screen.queryByTestId("ticket-context")).not.toBeInTheDocument();
+    });
+
+    it("draws the card above the no-evaluators message too", async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse({
+          ...jobWith(withNotes([["Profile summary", "Second pregnancy"]])),
+          evaluators: [],
+        }),
+      );
+      render(<AnnotationJobView token="tok" mode="public" />);
+      expect(await screen.findByTestId("ticket-context")).toHaveTextContent("Second pregnancy");
+      expect(screen.getByText("No evaluators are attached to this task.")).toBeInTheDocument();
+    });
+  });
 });

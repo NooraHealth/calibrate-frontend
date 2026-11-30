@@ -33,13 +33,42 @@ export type TicketMedia = {
   mime: string;
 };
 
+/**
+ * How a note is drawn. A staff note keeps its amber box. A note labelled exactly
+ * "Response 1" or "Response 2" is drawn as an outgoing message bubble, so two
+ * candidate replies can be read side by side. A note carrying the summary or the
+ * profile is not part of the conversation at all: it moves to the questions panel.
+ */
+export type TicketNoteVariant = "note" | "response" | "panel";
+
 export type TicketNote = {
   kind: "note";
   ts: number;
   atIst: string;
   label: string;
   text: string;
+  variant: TicketNoteVariant;
 };
+
+/** The labels that make a note a candidate response. Exact, case-sensitive. */
+export const RESPONSE_NOTE_LABELS: readonly string[] = ["Response 1", "Response 2"];
+
+/** The labels of notes that move out of the transcript into the questions panel. Exact, case-sensitive. */
+export const PANEL_NOTE_LABELS: readonly string[] = [
+  "Summarized query (English)",
+  "Summarized query",
+  "Profile summary",
+];
+
+export function noteVariant(label: string): TicketNoteVariant {
+  const l = label.trim();
+  if (RESPONSE_NOTE_LABELS.includes(l)) return "response";
+  if (PANEL_NOTE_LABELS.includes(l)) return "panel";
+  return "note";
+}
+
+/** A note shown in the card at the top of the questions panel. */
+export type TicketPanelNote = { label: string; text: string };
 
 export type TicketEscalation = {
   kind: "escalation";
@@ -63,6 +92,8 @@ export type TicketStep = {
 export type Ticket = {
   language: string;
   facts: TicketFact[];
+  /** Summary and profile notes, in the order they were sent, kept out of the timeline. */
+  panel: TicketPanelNote[];
   steps: TicketStep[];
   /** Events before the ticket opened, while it was open, and after it closed. */
   earlier: TicketEvent[];
@@ -151,8 +182,9 @@ function readTurn(turn: unknown): TicketEvent | null {
   const atIst = str(t.at_ist);
   const text = str(t.content).trim();
   if (kind === "note") {
+    const label = str(t.label) || "Note";
     return text
-      ? { kind: "note", ts, atIst, label: str(t.label) || "Note", text }
+      ? { kind: "note", ts, atIst, label, text, variant: noteVariant(label) }
       : null;
   }
   if (kind !== "message") return null;
@@ -219,9 +251,14 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   if (!isTicketPayload(payload)) return null;
   const transcript = asRecord(payload)?.transcript as unknown[];
   const events: TicketEvent[] = [];
+  const panel: TicketPanelNote[] = [];
   for (const turn of transcript) {
     const e = readTurn(turn);
-    if (e) events.push(e);
+    if (!e) continue;
+    // Summary and profile notes are not part of the conversation: they go to the
+    // questions panel and take no place in the timeline, the folds or the counts.
+    if (e.kind === "note" && e.variant === "panel") panel.push({ label: e.label, text: e.text });
+    else events.push(e);
   }
 
   const openedAt = metaValue(metadata, "Opened");
@@ -296,6 +333,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   return {
     language: metaValue(metadata, "Language"),
     facts,
+    panel,
     steps,
     earlier,
     during,
@@ -303,6 +341,11 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     openedAt,
     closedAt,
   };
+}
+
+/** The summary and profile notes of a ticket item, for the card at the top of the questions panel. Empty for anything that is not a ticket. */
+export function ticketPanelNotes(payload: unknown, metadata?: Meta): TicketPanelNote[] {
+  return parseTicket(payload, metadata)?.panel ?? [];
 }
 
 /**

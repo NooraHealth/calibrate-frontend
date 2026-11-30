@@ -5,7 +5,11 @@ import {
   hourMinute,
   isTicketPayload,
   istToMs,
+  noteVariant,
+  PANEL_NOTE_LABELS,
   parseTicket,
+  RESPONSE_NOTE_LABELS,
+  ticketPanelNotes,
   ticketRowSummary,
   ticketTitle,
 } from "../ticketView";
@@ -555,5 +559,161 @@ describe("ticketRowSummary", () => {
       preview: "",
       searchText: "",
     });
+  });
+});
+
+describe("candidate responses and panel notes", () => {
+  const AT = "2026-11-16 19:01:00";
+  const message = (role: string, label: string, content: string, at = AT) => ({
+    role,
+    label,
+    kind: "message",
+    content,
+    at_ist: at,
+    ts: T(at),
+  });
+  // Notes after the query share its second and follow it by whole milliseconds.
+  const note = (label: string, content: string, offset: number) => ({
+    role: "note",
+    label,
+    kind: "note",
+    content,
+    at_ist: AT,
+    ts: T(AT) + offset,
+  });
+  const payload = () => ({
+    name: "x",
+    transcript: [
+      message("user", "User", "Is my baby ok"),
+      note("Summarized query (English)", "Asks if the baby is ok", 1),
+      note("Response 1", "First candidate", 2),
+      note("Response 2", "Second candidate", 3),
+      note("Profile summary", "Second pregnancy", 4),
+    ],
+  });
+  const META_OPEN = [{ key: "Opened", value: "2026-11-16 19:00:00" }];
+
+  it("names the labels that get their own treatment, exactly", () => {
+    expect(RESPONSE_NOTE_LABELS).toEqual(["Response 1", "Response 2"]);
+    expect(PANEL_NOTE_LABELS).toEqual([
+      "Summarized query (English)",
+      "Summarized query",
+      "Profile summary",
+    ]);
+  });
+
+  it("sorts a note by its exact label", () => {
+    expect(noteVariant("Response 1")).toBe("response");
+    expect(noteVariant("Response 2")).toBe("response");
+    expect(noteVariant("Summarized query (English)")).toBe("panel");
+    expect(noteVariant("Summarized query")).toBe("panel");
+    expect(noteVariant("Profile summary")).toBe("panel");
+    expect(noteVariant("  Response 1  ")).toBe("response");
+  });
+
+  it("keeps every other label, however close, as a plain note", () => {
+    for (const label of [
+      "response 1",
+      "Response 3",
+      "Response 1 (edited)",
+      "Summary",
+      "summarized query",
+      "Note",
+      "NOTE: MSE to MO",
+      "NOTE: MO to MSE",
+    ]) {
+      expect(noteVariant(label)).toBe("note");
+    }
+  });
+
+  it("takes the summary and profile notes out of the timeline and returns them in order", () => {
+    const t = parseTicket(payload(), META_OPEN)!;
+    expect(t.panel).toEqual([
+      { label: "Summarized query (English)", text: "Asks if the baby is ok" },
+      { label: "Profile summary", text: "Second pregnancy" },
+    ]);
+    const inTimeline = [...t.earlier, ...t.during, ...t.later];
+    expect(
+      inTimeline.some(
+        (e) => e.kind === "note" && e.label === "Profile summary",
+      ),
+    ).toBe(false);
+    expect(
+      inTimeline.some(
+        (e) => e.kind === "note" && e.label.startsWith("Summarized query"),
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps the two responses in the timeline, after the last message and in order", () => {
+    const t = parseTicket(payload(), META_OPEN)!;
+    expect(t.during.map((e) => (e.kind === "note" ? e.label : e.kind))).toEqual(
+      ["message", "Response 1", "Response 2"],
+    );
+    expect(t.during[1]).toMatchObject({ kind: "note", variant: "response", text: "First candidate" });
+    expect(t.during[2]).toMatchObject({ kind: "note", variant: "response" });
+  });
+
+  it("gives a staff note the plain variant", () => {
+    const t = parseTicket(
+      {
+        name: "x",
+        transcript: [
+          message("user", "User", "Hello"),
+          note("NOTE: MSE to MO", "Please look", 1),
+        ],
+      },
+      META_OPEN,
+    )!;
+    expect(t.during[1]).toMatchObject({ kind: "note", variant: "note" });
+    expect(t.panel).toEqual([]);
+  });
+
+  it("does not let panel notes or responses change the timeline, first reply or probes", () => {
+    const withNotes = parseTicket(payload(), META_OPEN)!;
+    const without = parseTicket(
+      { name: "x", transcript: [message("user", "User", "Is my baby ok")] },
+      META_OPEN,
+    )!;
+    expect(withNotes.steps).toEqual(without.steps);
+    expect(withNotes.facts).toEqual(without.facts);
+  });
+
+  it("does not fold a panel note into the earlier or later groups either", () => {
+    const t = parseTicket(payload(), [
+      { key: "Opened", value: "2026-11-16 19:05:00" },
+      { key: "Closed", value: "2026-11-16 19:00:30" },
+    ])!;
+    expect(t.panel).toHaveLength(2);
+    expect(t.earlier.concat(t.later).every((e) => e.kind !== "note" || e.variant !== "panel")).toBe(true);
+  });
+
+  it("still counts as a ticket when it holds nothing but panel notes", () => {
+    const only = {
+      name: "x",
+      transcript: [note("Profile summary", "Second pregnancy", 0)],
+    };
+    expect(isTicketPayload(only)).toBe(true);
+    expect(parseTicket(only, null)!.panel).toEqual([
+      { label: "Profile summary", text: "Second pregnancy" },
+    ]);
+  });
+
+  it("returns the panel notes for the questions panel, and none for anything else", () => {
+    expect(ticketPanelNotes(payload(), META_OPEN)).toHaveLength(2);
+    expect(ticketPanelNotes({ chat_history: [] }, null)).toEqual([]);
+    expect(ticketPanelNotes(null)).toEqual([]);
+    expect(
+      ticketPanelNotes({
+        name: "x",
+        transcript: [message("user", "User", "Hello")],
+      }),
+    ).toEqual([]);
+  });
+
+  it("leaves the list of cases reading the user's words, not the notes", () => {
+    const r = ticketRowSummary(payload(), META_OPEN);
+    expect(r.preview).toBe("Is my baby ok");
+    expect(r.searchText).not.toContain("second pregnancy");
   });
 });
