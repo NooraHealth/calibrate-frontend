@@ -159,6 +159,29 @@ export function TicketItemPane({
   const landing = ticket?.landsOnOpened ?? false;
   const nameOf = (payload as { name?: unknown } | null)?.name;
   const ticketKey = itemKey ?? (typeof nameOf === "string" ? nameOf : "");
+  // The folded groups open from the "Ticket opened" and "Ticket closed" marks,
+  // from a timeline step or a find that lands inside one, and close from the
+  // button at their far end. Their state lives here because the buttons do not.
+  const [earlierOpen, setEarlierOpen] = useState(false);
+  const [laterOpen, setLaterOpen] = useState(false);
+  const earlierButton = useRef<HTMLButtonElement>(null);
+  const laterButton = useRef<HTMLButtonElement>(null);
+  const [foldTicket, setFoldTicket] = useState(ticketKey);
+  const [openedFor, setOpenedFor] = useState(0);
+  // Both adjusted while drawing, so the message is there by the time the page scrolls to it.
+  if (foldTicket !== ticketKey) {
+    setFoldTicket(ticketKey);
+    // A ticket that opens at its "Ticket opened" section always starts with both folded.
+    if (landing) {
+      setEarlierOpen(false);
+      setLaterOpen(false);
+    }
+  }
+  if (jump && jump.n !== openedFor) {
+    setOpenedFor(jump.n);
+    if (ticket?.earlier.some((e) => e.id === jump.id)) setEarlierOpen(true);
+    if (ticket?.later.some((e) => e.id === jump.id)) setLaterOpen(true);
+  }
   // A ticket with candidate responses always opens with its "Ticket opened"
   // section at the top and the earlier messages folded above it, whatever was
   // scrolled to on the ticket before it or on this one before. Moving to another
@@ -388,10 +411,15 @@ export function TicketItemPane({
       )}
       <div className={s.stack}>
         <FoldedEvents
-          key={landing ? `earlier-${ticketKey}` : undefined}
           events={ticket.earlier}
           word="earlier"
-          openFor={jump}
+          open={earlierOpen}
+          onHide={() => {
+            setEarlierOpen(false);
+            // Bring the mark back into view, so the reader is not left somewhere
+            // further down the ticket than where they were.
+            earlierButton.current?.scrollIntoView?.({ block: "nearest" });
+          }}
           showEnglish={showEnglish}
           find={query}
           firstResponse={firstResponse}
@@ -403,6 +431,13 @@ export function TicketItemPane({
           innerRef={openedRef}
           testId="ticket-opened"
           jumpId="opened"
+          fold={{
+            word: "earlier",
+            count: ticket.earlier.length,
+            open: earlierOpen,
+            onToggle: () => setEarlierOpen((o) => !o),
+            buttonRef: earlierButton,
+          }}
         >
           Ticket opened
           {ticket.openedAt ? ` · ${dayAndTime(ticket.openedAt)} IST` : ""}
@@ -414,15 +449,29 @@ export function TicketItemPane({
           firstResponse={firstResponse}
           s={s}
         />
-        <Pill className={PILL_GREEN} s={s} jumpId="closed">
+        <Pill
+          className={PILL_GREEN}
+          s={s}
+          jumpId="closed"
+          fold={{
+            word: "later",
+            count: ticket.later.length,
+            open: laterOpen,
+            onToggle: () => setLaterOpen((o) => !o),
+            buttonRef: laterButton,
+          }}
+        >
           Ticket closed
           {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
         </Pill>
         <FoldedEvents
-          key={landing ? `later-${ticketKey}` : undefined}
           events={ticket.later}
           word="later"
-          openFor={jump}
+          open={laterOpen}
+          onHide={() => {
+            setLaterOpen(false);
+            laterButton.current?.scrollIntoView?.({ block: "nearest" });
+          }}
           showEnglish={showEnglish}
           find={query}
           firstResponse={firstResponse}
@@ -646,6 +695,7 @@ function Pill({
   innerRef,
   testId,
   jumpId,
+  fold,
 }: {
   className: string;
   s: Spacing;
@@ -654,6 +704,14 @@ function Pill({
   testId?: string;
   /** What a timeline step names to scroll here. */
   jumpId?: string;
+  /** The messages folded away on this side of the mark, and the button that shows them. */
+  fold?: {
+    word: "earlier" | "later";
+    count: number;
+    open: boolean;
+    onToggle: () => void;
+    buttonRef: Ref<HTMLButtonElement>;
+  };
 }) {
   return (
     <div
@@ -666,17 +724,34 @@ function Pill({
         data-ticket-bubble
         className={`inline-flex items-center rounded-full border text-xs font-medium ${s.pill} ${className}`}
       >
-        {children}
+        <span>{children}</span>
+        {fold && fold.count > 0 && (
+          <button
+            ref={fold.buttonRef}
+            type="button"
+            aria-expanded={fold.open}
+            onClick={fold.onToggle}
+            className="-my-1 ml-3 min-h-6 cursor-pointer border-l border-current/25 pl-3 font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-secondary noora:max-md:min-h-11"
+          >
+            {`${fold.open ? "Hide" : "Show"} ${fold.count} ${fold.word} message${fold.count === 1 ? "" : "s"}`}
+          </button>
+        )}
       </span>
     </div>
   );
 }
 
-/** Messages from before the ticket opened or after it closed, kept out of the way until asked for. */
+/**
+ * Messages from before the ticket opened or after it closed, kept out of the way
+ * until the button on the "Ticket opened" or "Ticket closed" mark asks for them.
+ * Once open, one more button at the end of the run, away from the mark, puts
+ * them away again without scrolling back to it.
+ */
 function FoldedEvents({
   events,
   word,
-  openFor,
+  open,
+  onHide,
   showEnglish,
   find,
   firstResponse,
@@ -684,66 +759,36 @@ function FoldedEvents({
 }: {
   events: TicketEvent[];
   word: "earlier" | "later";
-  /** The event a timeline step has just asked for. This fold opens when it holds it. */
-  openFor: { id: string; n: number } | null;
+  open: boolean;
+  onHide: () => void;
   showEnglish: boolean;
   find: string;
   firstResponse: TicketNote | null;
   s: Spacing;
 }) {
-  const [open, setOpen] = useState(false);
-  const topButton = useRef<HTMLButtonElement>(null);
-  // Opened from here, while drawing, so the message is there by the time the page scrolls to it.
-  const [openedFor, setOpenedFor] = useState(0);
-  if (
-    openFor &&
-    openFor.n !== openedFor &&
-    events.some((e) => e.id === openFor.id)
-  ) {
-    setOpenedFor(openFor.n);
-    setOpen(true);
-  }
-  if (events.length === 0) return null;
+  if (!open || events.length === 0) return null;
   const n = events.length;
-  const label = `${open ? "Hide" : "Show"} ${n} ${word} message${n === 1 ? "" : "s"}`;
-  const buttonClass = `w-full noora:min-h-11 noora:md:min-h-0 rounded-xl border border-dashed border-border text-sm text-muted-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:rounded-lg noora:border-outline-variant noora:text-secondary noora:hover:bg-primary-container noora:focus-visible:ring-secondary ${s.fold}`;
+  const hide = (
+    <button
+      type="button"
+      aria-expanded
+      onClick={onHide}
+      className={`w-full noora:min-h-11 noora:md:min-h-0 rounded-xl border border-dashed border-border text-sm text-muted-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:rounded-lg noora:border-outline-variant noora:text-secondary noora:hover:bg-primary-container noora:focus-visible:ring-secondary ${s.fold}`}
+    >
+      {`Hide ${n} ${word} message${n === 1 ? "" : "s"}`}
+    </button>
+  );
   return (
     <div className={s.stack}>
-      <button
-        ref={topButton}
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={buttonClass}
-      >
-        {label}
-      </button>
-      {open && (
-        <>
-          <Events
-            events={events}
-            showEnglish={showEnglish}
-            find={find}
-            firstResponse={firstResponse}
-            s={s}
-          />
-          {/* The same button at the far end, so a long run can be put away
-              without scrolling back up to its start. */}
-          <button
-            type="button"
-            aria-expanded
-            onClick={() => {
-              setOpen(false);
-              // Bring the top button back into view, so the reader is not left
-              // somewhere further down the ticket than where they were.
-              topButton.current?.scrollIntoView?.({ block: "nearest" });
-            }}
-            className={buttonClass}
-          >
-            {label}
-          </button>
-        </>
-      )}
+      {word === "earlier" && hide}
+      <Events
+        events={events}
+        showEnglish={showEnglish}
+        find={find}
+        firstResponse={firstResponse}
+        s={s}
+      />
+      {word === "later" && hide}
     </div>
   );
 }
