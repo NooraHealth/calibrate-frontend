@@ -18,6 +18,7 @@ import {
   hashTarget,
   messageOrder,
   neighbour,
+  shownTexts,
 } from "@/lib/ticketFind";
 import { clearFinds, markFinds } from "@/lib/ticketHighlight";
 import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
@@ -392,6 +393,7 @@ export function TicketItemPane({
           word="earlier"
           openFor={jump}
           showEnglish={showEnglish}
+          find={query}
           firstResponse={firstResponse}
           s={s}
         />
@@ -408,6 +410,7 @@ export function TicketItemPane({
         <Events
           events={ticket.during}
           showEnglish={showEnglish}
+          find={query}
           firstResponse={firstResponse}
           s={s}
         />
@@ -421,6 +424,7 @@ export function TicketItemPane({
           word="later"
           openFor={jump}
           showEnglish={showEnglish}
+          find={query}
           firstResponse={firstResponse}
           s={s}
         />
@@ -674,6 +678,7 @@ function FoldedEvents({
   word,
   openFor,
   showEnglish,
+  find,
   firstResponse,
   s,
 }: {
@@ -682,6 +687,7 @@ function FoldedEvents({
   /** The event a timeline step has just asked for. This fold opens when it holds it. */
   openFor: { id: string; n: number } | null;
   showEnglish: boolean;
+  find: string;
   firstResponse: TicketNote | null;
   s: Spacing;
 }) {
@@ -717,6 +723,7 @@ function FoldedEvents({
           <Events
             events={events}
             showEnglish={showEnglish}
+            find={find}
             firstResponse={firstResponse}
             s={s}
           />
@@ -744,11 +751,14 @@ function FoldedEvents({
 function Events({
   events,
   showEnglish,
+  find,
   firstResponse,
   s,
 }: {
   events: TicketEvent[];
   showEnglish: boolean;
+  /** What the reader is finding; a message holding it is never folded. */
+  find: string;
   firstResponse: TicketNote | null;
   s: Spacing;
 }) {
@@ -801,7 +811,7 @@ function Events({
                 </p>
               </div>
             ) : (
-              <Message m={e} showEnglish={showEnglish} s={s} />
+              <Message m={e} showEnglish={showEnglish} find={find} s={s} />
             )}
           </div>
         );
@@ -862,10 +872,12 @@ const LONG_AUTOMATED_CHARS = 280;
 function Message({
   m,
   showEnglish,
+  find,
   s,
 }: {
   m: TicketMessage;
   showEnglish: boolean;
+  find: string;
   s: Spacing;
 }) {
   // With the translation on it reads first and the original sits underneath;
@@ -878,7 +890,13 @@ function Message({
   const [open, setOpen] = useState(false);
   const foldable =
     m.who === "automated" && (main ?? "").length > LONG_AUTOMATED_CHARS;
-  const folded = foldable && !open;
+  // A hit inside the folded part could not be drawn or scrolled to, so find
+  // keeps any message holding the typed words open.
+  const needle = find.trim().toLowerCase();
+  const holdsFind =
+    needle.length >= MIN_FIND_LENGTH &&
+    shownTexts(m, showEnglish).some((t) => t.toLowerCase().includes(needle));
+  const folded = foldable && !open && !holdsFind;
   // Staff replies sit to the right and the user to the left, but only
   // where there is room: on a phone every bubble takes nearly the full width.
   const align = m.who === "mse" ? "md:ml-auto" : "md:mr-auto";
@@ -927,7 +945,7 @@ function Message({
             {original}
           </p>
         )}
-        {foldable && (
+        {foldable && !holdsFind && (
           <button
             type="button"
             aria-expanded={open}

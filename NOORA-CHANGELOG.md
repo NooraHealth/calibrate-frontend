@@ -11,6 +11,16 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.2.3 (not released)
+
+Slack note: Find in chat now opens a long automated message when the word you typed is inside the part that was folded away, so each "n of N" step takes you to a word you can see.
+
+For the team:
+
+- Cause: find counted words in the folded part of a long automated message (past three lines, or the original language underneath) but that text was not drawn, so the step had nowhere to go and the view stayed put. The next step then looked like a repeat of the last.
+- A message holding the typed words is now never folded while the search is on, and its Read more button is hidden meanwhile. Clearing the search folds it again.
+- Not yet checked: a count that moved from 5 to 6 in the recording. Needs the same ticket to reproduce.
+
 ## v0.2.2 (not released)
 
 Slack note: No change for raters. This fixes a build problem that stopped v0.2.1 from reaching the test page.

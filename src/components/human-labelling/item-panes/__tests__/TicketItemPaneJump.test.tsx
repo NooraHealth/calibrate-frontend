@@ -423,4 +423,42 @@ describe("TicketItemPane keys, find and message links", () => {
     press("j");
     expect(scrolled).toHaveLength(0);
   });
+
+  it("opens a long automated message when the word is past its fold", async () => {
+    const user = setupUser();
+    const long = `${"Stay connected with the service. ".repeat(12)}Look after the mother and baby.`;
+    const withLong = {
+      name: "long1",
+      transcript: [
+        {
+          role: "assistant",
+          label: "Automated",
+          kind: "message",
+          content: long,
+          ...at("2026-11-16 10:10:00"),
+        },
+        {
+          role: "user",
+          label: "User",
+          kind: "message",
+          content: "Thanks",
+          ...at("2026-11-16 10:20:00"),
+        },
+      ],
+    };
+    render(<TicketItemPane payload={withLong} metadata={metadata} />);
+    const readMore = () => screen.queryByRole("button", { name: "Read more" });
+    expect(readMore()).toBeInTheDocument();
+    await user.type(
+      screen.getByRole("searchbox", { name: "Find in chat" }),
+      "mother and baby",
+    );
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(readMore()).not.toBeInTheDocument();
+    expect(screen.getByText(/Look after the mother and baby/)).not.toHaveClass(
+      "line-clamp-3",
+    );
+    await user.clear(screen.getByRole("searchbox", { name: "Find in chat" }));
+    expect(readMore()).toBeInTheDocument();
+  });
 });
