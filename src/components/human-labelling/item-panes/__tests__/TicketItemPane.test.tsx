@@ -133,29 +133,88 @@ describe("TicketItemPane", () => {
     expect(screen.getByText("A later thanks")).toBeInTheDocument();
   });
 
-  it("puts the same hide button at both ends of an opened run of messages", async () => {
+  it("opens and closes the groups from the Ticket opened and Ticket closed marks", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const opened = screen.getByTestId("ticket-opened");
+    expect(opened).toContainElement(
+      screen.getByRole("button", { name: "Show 1 earlier message" }),
+    );
+    const closed = screen.getByText(/Ticket closed/).closest("[data-jump-id]")!;
+    expect(closed).toContainElement(
+      screen.getByRole("button", { name: "Show 1 later message" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Show 1 later message" }));
+    const hides = screen.getAllByRole("button", { name: "Hide 1 later message" });
+    expect(hides.some((h) => closed.contains(h))).toBe(true);
+  });
+
+  it("puts one more hide button at the far end of an opened run, away from its mark", async () => {
     const user = setupUser();
     const scroll = jest.fn();
     Element.prototype.scrollIntoView = scroll;
     render(<TicketItemPane payload={payload} metadata={metadata} />);
 
+    // Earlier messages sit above their mark, so the far end is the top.
     await user.click(screen.getByRole("button", { name: "Show 1 earlier message" }));
     const hides = screen.getAllByRole("button", { name: "Hide 1 earlier message" });
     expect(hides).toHaveLength(2);
-    // One above the messages and one below them.
     const message = screen.getByText("An earlier question");
     expect(hides[0].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hides[1].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByTestId("ticket-opened")).toContainElement(hides[1]);
 
-    // The one at the far end puts the run away and brings the top button back into view.
-    await user.click(hides[1]);
+    // The far one puts the run away and brings the mark's button back into view.
+    await user.click(hides[0]);
     expect(screen.queryByText("An earlier question")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show 1 earlier message" })).toBeInTheDocument();
+    const show = screen.getByRole("button", { name: "Show 1 earlier message" });
     expect(screen.queryByRole("button", { name: /Hide/ })).not.toBeInTheDocument();
     expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(show);
+  });
+
+  it("puts the later messages below their mark, with the far hide button underneath", async () => {
+    const user = setupUser();
+    const scroll = jest.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    await user.click(screen.getByRole("button", { name: "Show 1 later message" }));
+    const hides = screen.getAllByRole("button", { name: "Hide 1 later message" });
+    expect(hides).toHaveLength(2);
+    const message = screen.getByText("A later thanks");
+    expect(hides[0].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hides[1].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    await user.click(hides[1]);
+    expect(screen.queryByText("A later thanks")).not.toBeInTheDocument();
     expect(scroll.mock.contexts[0]).toBe(
-      screen.getByRole("button", { name: "Show 1 earlier message" }),
+      screen.getByRole("button", { name: "Show 1 later message" }),
     );
+  });
+
+  it("draws no button on a mark with nothing folded behind it", () => {
+    const bare = {
+      name: "bare1",
+      transcript: [
+        {
+          role: "user",
+          label: "User",
+          kind: "message",
+          content: "Only message",
+          at_ist: "2026-11-16 10:00:00",
+          ts: istToMs("2026-11-16 10:00:00"),
+        },
+      ],
+    };
+    render(
+      <TicketItemPane
+        payload={bare}
+        metadata={[
+          { key: "Opened", value: "2026-11-16 09:00:00" },
+          { key: "Closed", value: "2026-11-16 12:00:00" },
+        ]}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /earlier message|later message/ })).not.toBeInTheDocument();
   });
 
   it("puts a date heading above each new day", async () => {
@@ -662,11 +721,10 @@ describe("landing on Ticket opened", () => {
     render(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} itemKey="a" />));
     expect(screen.getByRole("button", { name: "Show 1 earlier message" })).toBeInTheDocument();
     expect(screen.queryByText("Earlier A")).not.toBeInTheDocument();
-    // The fold button comes before the Ticket opened section in the page.
-    expect(
-      screen.getByRole("button", { name: "Show 1 earlier message" }).compareDocumentPosition(screen.getByTestId("ticket-opened")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // The button is on the Ticket opened mark itself, which opens the section.
+    expect(screen.getByTestId("ticket-opened")).toContainElement(
+      screen.getByRole("button", { name: "Show 1 earlier message" }),
+    );
   });
 
   it("lands there again on moving to another ticket, whatever the scroller was left at", () => {

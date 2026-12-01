@@ -11,6 +11,17 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.3.1 (not released)
+
+Slack note: The Show and Hide buttons for earlier and later messages now sit on the "Ticket opened" and "Ticket closed" marks. When a group is open, one more Hide button at its far end puts it away without scrolling back. Long automated messages still open and close one at a time with Read more.
+
+For the team:
+
+- Show or Hide N earlier messages is on the Ticket opened mark, and Show or Hide N later messages is on the Ticket closed mark. A mark with nothing folded behind it has no button.
+- An opened group also gets a dashed Hide bar at its far end (above for earlier, below for later). It folds the group and brings the mark back into view.
+- Find in chat and the jump links still open the right group by themselves. Moving to another ticket folds both groups again, unless you arrived at a message inside one.
+- User and nurse messages never fold; only long automated ones do.
+
 ## v0.3.0 (not released)
 
 Slack note: On a ticket you can now fold the list of cases and the questions away with the round arrows on their edges, so the chat has the whole page. Press `[` for the list and `]` for the questions. The list can also be dragged wider or narrower. Your choices are remembered on this browser.
