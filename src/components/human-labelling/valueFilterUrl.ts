@@ -33,6 +33,12 @@ export function readUrlParam(param: string): string | null {
 export function writeUrlParam(param: string, value: string | null): void {
   if (typeof window === "undefined") return;
   const params = new URLSearchParams(window.location.search);
+  // A part after "#" belongs to what is open now, such as a ticket step. It
+  // stays while the value is the one already in the address, which is what
+  // the page does on load, and goes when the value changes, since the step
+  // named there belonged to the item that was left.
+  const unchanged = (params.get(param) ?? null) === (value || null);
+  const hash = unchanged ? window.location.hash : "";
   if (value) {
     params.set(param, value);
   } else {
@@ -42,7 +48,7 @@ export function writeUrlParam(param: string, value: string | null): void {
   window.history.replaceState(
     null,
     "",
-    qs ? `${window.location.pathname}?${qs}` : window.location.pathname,
+    `${window.location.pathname}${qs ? `?${qs}` : ""}${hash}`,
   );
 }
 

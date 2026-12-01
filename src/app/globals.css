@@ -498,3 +498,19 @@ body {
 .skin-noora .reason-box-appear {
   animation-name: reason-box-appear-noora;
 }
+
+/* A message the timeline or j and k has just taken the reader to. The bubble itself gets a crisp ring that holds for a moment and then fades, so the ring follows its own rounded edge. The reader who asks for less motion gets a steady ring instead. */
+@keyframes ticket-jump-flash {
+  0%, 60% { box-shadow: 0 0 0 2px var(--ticket-flash, #00607f); }
+  100% { box-shadow: 0 0 0 2px transparent; }
+}
+[data-ticket-flash="on"] [data-ticket-bubble] {
+  animation: ticket-jump-flash 1.6s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ticket-flash="on"] [data-ticket-bubble] {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--ticket-flash, #00607f);
+  }
+}
+

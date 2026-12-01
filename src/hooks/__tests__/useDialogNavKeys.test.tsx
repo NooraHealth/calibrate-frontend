@@ -132,4 +132,31 @@ describe("useDialogNavKeys", () => {
     expect(onPrev).not.toHaveBeenCalled();
     expect(onNext).not.toHaveBeenCalled();
   });
+
+  it("steps with the left and right arrows too when asked, on a vertical list", () => {
+    const { onPrev, onNext } = setup({ vertical: true, alsoHorizontal: true });
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(onPrev).toHaveBeenCalledTimes(2);
+    expect(onNext).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves left and right alone on a vertical list unless asked", () => {
+    const { onPrev, onNext } = setup({ vertical: true });
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(onPrev).not.toHaveBeenCalled();
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it("ignores an arrow pressed with Alt, Cmd or Ctrl, which the browser uses for Back and Forward", () => {
+    const { onPrev, onNext } = setup();
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    fireEvent.keyDown(window, { key: "ArrowLeft", metaKey: true });
+    fireEvent.keyDown(window, { key: "ArrowRight", ctrlKey: true });
+    expect(onPrev).not.toHaveBeenCalled();
+    expect(onNext).not.toHaveBeenCalled();
+  });
 });

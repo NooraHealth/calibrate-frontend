@@ -12,6 +12,8 @@
 
 export type TicketMessage = {
   kind: "message";
+  /** Stable within one ticket ("ev-0", "ev-1", ...), set once the events are in time order. A jump lands on it. */
+  id: string;
   ts: number;
   atIst: string;
   who: "user" | "mse" | "automated";
@@ -43,6 +45,7 @@ export type TicketNoteVariant = "note" | "response" | "panel";
 
 export type TicketNote = {
   kind: "note";
+  id: string;
   ts: number;
   atIst: string;
   label: string;
@@ -80,6 +83,7 @@ export type TicketPanelNote = { label: string; text: string };
 
 export type TicketEscalation = {
   kind: "escalation";
+  id: string;
   ts: number;
   atIst: string;
   toMedicalOfficer: boolean;
@@ -95,6 +99,8 @@ export type TicketStep = {
   at: string;
   /** A short line under the time, such as how many questions were asked. */
   note?: string;
+  /** What a click on the step scrolls to: "opened" or "closed" for the two markers, otherwise an event id. */
+  targetId?: string;
 };
 
 export type Ticket = {
@@ -199,7 +205,15 @@ function readTurn(turn: unknown): TicketEvent | null {
   if (kind === "note") {
     const label = str(t.label) || "Note";
     return text
-      ? { kind: "note", ts, atIst, label, text, variant: noteVariant(label) }
+      ? {
+          kind: "note",
+          id: "",
+          ts,
+          atIst,
+          label,
+          text,
+          variant: noteVariant(label),
+        }
       : null;
   }
   if (kind !== "message") return null;
@@ -214,6 +228,7 @@ function readTurn(turn: unknown): TicketEvent | null {
         : "automated";
   return {
     kind: "message",
+    id: "",
     ts,
     atIst,
     who,
@@ -296,6 +311,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   if (escalatedAt) {
     events.push({
       kind: "escalation",
+      id: "",
       ts: istToMs(escalatedAt),
       atIst: escalatedAt,
       toMedicalOfficer: metaValue(metadata, "Escalated to") === "Medical Officer",
@@ -303,6 +319,10 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   }
   // Stable, so a note and the escalation it follows keep the order they were sent in.
   events.sort((a, b) => a.ts - b.ts || 0);
+  // Named after the sort, so an id says where an event sits in the ticket and does not change with what is folded.
+  events.forEach((e, i) => {
+    e.id = `ev-${i}`;
+  });
 
   // An event with no readable time is never "before" or "after", so it stays
   // in the ticket rather than disappearing.
@@ -337,18 +357,20 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   // reply or the escalation as it really did.
   const timed: { ts: number; step: TicketStep }[] = [];
   const add = (step: TicketStep) => timed.push({ ts: istToMs(step.at), step });
-  if (openedAt) add({ key: "opened", label: "Opened", at: openedAt });
-  if (escalatedAt) add({ key: "escalated", label: "Escalated", at: escalatedAt });
+  if (openedAt) add({ key: "opened", label: "Opened", at: openedAt, targetId: "opened" });
+  const escalation = events.find((e) => e.kind === "escalation");
+  if (escalatedAt) add({ key: "escalated", label: "Escalated", at: escalatedAt, targetId: escalation?.id });
   if (firstReply)
-    add({ key: "first-reply", label: "First reply", at: firstReply.atIst });
+    add({ key: "first-reply", label: "First reply", at: firstReply.atIst, targetId: firstReply.id });
   if (probes.length > 0)
     add({
       key: "probed",
       label: "Probed",
       at: probes[0].atIst,
       note: probes.length > 1 ? `${probes.length} questions` : undefined,
+      targetId: probes[0].id,
     });
-  if (closedAt) add({ key: "closed", label: "Closed", at: closedAt });
+  if (closedAt) add({ key: "closed", label: "Closed", at: closedAt, targetId: "closed" });
   // Stable, so steps at the same second keep the order they were added in.
   timed.sort((a, b) => a.ts - b.ts || 0);
   const steps = timed.map((t) => t.step);
