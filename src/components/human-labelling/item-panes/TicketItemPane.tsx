@@ -164,8 +164,6 @@ export function TicketItemPane({
   // button at their far end. Their state lives here because the buttons do not.
   const [earlierOpen, setEarlierOpen] = useState(false);
   const [laterOpen, setLaterOpen] = useState(false);
-  const earlierButton = useRef<HTMLButtonElement>(null);
-  const laterButton = useRef<HTMLButtonElement>(null);
   const [foldTicket, setFoldTicket] = useState(ticketKey);
   const [openedFor, setOpenedFor] = useState(0);
   // Both adjusted while drawing, so the message is there by the time the page scrolls to it.
@@ -418,7 +416,7 @@ export function TicketItemPane({
             setEarlierOpen(false);
             // Bring the mark back into view, so the reader is not left somewhere
             // further down the ticket than where they were.
-            earlierButton.current?.scrollIntoView?.({ block: "nearest" });
+            foldButton("earlier")?.scrollIntoView?.({ block: "nearest" });
           }}
           showEnglish={showEnglish}
           find={query}
@@ -436,7 +434,6 @@ export function TicketItemPane({
             count: ticket.earlier.length,
             open: earlierOpen,
             onToggle: () => setEarlierOpen((o) => !o),
-            buttonRef: earlierButton,
           }}
         >
           Ticket opened
@@ -458,7 +455,6 @@ export function TicketItemPane({
             count: ticket.later.length,
             open: laterOpen,
             onToggle: () => setLaterOpen((o) => !o),
-            buttonRef: laterButton,
           }}
         >
           Ticket closed
@@ -470,7 +466,7 @@ export function TicketItemPane({
           open={laterOpen}
           onHide={() => {
             setLaterOpen(false);
-            laterButton.current?.scrollIntoView?.({ block: "nearest" });
+            foldButton("later")?.scrollIntoView?.({ block: "nearest" });
           }}
           showEnglish={showEnglish}
           find={query}
@@ -688,6 +684,11 @@ function TicketSteps({
   );
 }
 
+/** The Show or Hide button on a Ticket opened or Ticket closed mark, found when a far-end Hide bar puts its group away. */
+function foldButton(word: "earlier" | "later"): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-fold-button="${word}"]`);
+}
+
 function Pill({
   className,
   s,
@@ -710,7 +711,6 @@ function Pill({
     count: number;
     open: boolean;
     onToggle: () => void;
-    buttonRef: Ref<HTMLButtonElement>;
   };
 }) {
   return (
@@ -727,7 +727,7 @@ function Pill({
         <span>{children}</span>
         {fold && fold.count > 0 && (
           <button
-            ref={fold.buttonRef}
+            data-fold-button={fold.word}
             type="button"
             aria-expanded={fold.open}
             onClick={fold.onToggle}
