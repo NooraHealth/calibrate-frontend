@@ -18,6 +18,6 @@ Slack note: The timeline at the top of a ticket now works as a set of links. Cli
 For the team:
 
 - Timeline steps are buttons; each scrolls to its message and flashes it (a steady outline for readers who ask for less motion), moves keyboard focus there, and announces the jump to screen readers.
-- `#ticket-step=probed` in the address opens a ticket at that step.
+- `#ticket-step=probed` in the address opens a ticket at that step. The labelling page used to drop everything after `#` when it wrote the open item into the address on load, so a reloaded link never reached the step; it now keeps it while the item is unchanged.
 - Version line at the foot of each ticket; `?debug=1` shows what every step points at; `?noora_view=classic` puts the old plain timeline back.
 - Ratings and their options are unchanged.
