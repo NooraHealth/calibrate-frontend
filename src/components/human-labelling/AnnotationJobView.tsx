@@ -1252,6 +1252,8 @@ function AnnotateView({
   useDialogNavKeys({
     isOpen: pendingNav === null && !introOpen,
     vertical: true,
+    // Ticket jobs only: the other kinds of job keep the arrows they had.
+    alsoHorizontal: hasTickets,
     hasPrev: currentIndex > 0,
     onPrev: () => {
       if (!isTourActive()) navigateTo(currentIndex - 1);

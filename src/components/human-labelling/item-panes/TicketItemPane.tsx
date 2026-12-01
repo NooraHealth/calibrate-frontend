@@ -7,10 +7,18 @@ import {
   useRef,
   useState,
   type Ref,
+  useMemo,
 } from "react";
 import { NOORA_CARD } from "../noora";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
 import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
+import {
+  MIN_FIND_LENGTH,
+  findMatches,
+  hashTarget,
+  messageOrder,
+  neighbour,
+} from "@/lib/ticketFind";
 import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
 import { nooraVersionLabel } from "@/lib/noora/version";
 import {
@@ -79,6 +87,20 @@ const OPENED_TOP_GAP = 8;
 const FLASH_MS = 1200;
 /** The part of the address after "#" that names a timeline step: `#ticket-step=probed`. */
 const HASH_KEY = "ticket-step";
+/** The part of the address after "#" that names one message: `#t=ev-7`. */
+const MESSAGE_HASH_KEY = "t";
+
+/** Whether a key press is meant for a box the reader is typing in. */
+const isTyping = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  return (
+    !!el &&
+    (el.tagName === "INPUT" ||
+      el.tagName === "TEXTAREA" ||
+      el.tagName === "SELECT" ||
+      el.isContentEditable)
+  );
+};
 
 const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -112,15 +134,28 @@ export function TicketItemPane({
   /** Which ticket this is. Moving to another one is what resets the folds and the scroll. Falls back to the ticket's name. */
   itemKey?: string;
 }) {
-  const ticket = parseTicket(payload, metadata);
+  const ticket = useMemo(
+    () => parseTicket(payload, metadata),
+    [payload, metadata],
+  );
   const [showEnglish, setShowEnglish] = useState(true);
   const openedRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const flags = useTicketViewFlags();
   // Which timeline step was last asked for. A fold that holds its message opens itself.
-  const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
+  const [jump, setJump] = useState<{
+    id: string;
+    n: number;
+    /** False when the reader is typing in the find box, so focus stays there. */
+    focus: boolean;
+  } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const hashRead = useRef(false);
+  // Where the reader last went on this ticket, for j and k to step on from.
+  const currentId = useRef<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const findRef = useRef<HTMLInputElement>(null);
   const landing = ticket?.landsOnOpened ?? false;
   const nameOf = (payload as { name?: unknown } | null)?.name;
   const ticketKey = itemKey ?? (typeof nameOf === "string" ? nameOf : "");
@@ -133,23 +168,87 @@ export function TicketItemPane({
     scrollToTopOfParent(openedRef.current, OPENED_TOP_GAP);
   }, [landing, ticketKey]);
   const steps = ticket?.steps;
-  const goToStep = useCallback((step: TicketStep) => {
-    if (!step.targetId) return;
-    setJump((j) => ({ id: step.targetId as string, n: (j?.n ?? 0) + 1 }));
-    setAnnouncement(
-      `Jumped to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`,
-    );
-    // The address names the step, so a link to this view can be shared or reloaded onto it.
-    try {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}#${HASH_KEY}=${step.key}`,
+  const order = useMemo(() => (ticket ? messageOrder(ticket) : []), [ticket]);
+  const jumpTo = useCallback(
+    (id: string, fragment: string, said: string, focus = true) => {
+      currentId.current = id;
+      setJump((j) => ({ id, n: (j?.n ?? 0) + 1, focus }));
+      setAnnouncement(said);
+      // The address names the place, so a link to this view can be shared or reloaded onto it.
+      try {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}#${fragment}`,
+        );
+      } catch {
+        /* a page that cannot change its address still jumps */
+      }
+    },
+    [],
+  );
+  const goToStep = useCallback(
+    (step: TicketStep) => {
+      if (!step.targetId) return;
+      jumpTo(
+        step.targetId,
+        `${HASH_KEY}=${step.key}`,
+        `Jumped to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`,
       );
-    } catch {
-      /* a page that cannot change its address still jumps */
-    }
-  }, []);
+    },
+    [jumpTo],
+  );
+  const goToMessage = useCallback(
+    (id: string, focus = true, prefix = "Message") => {
+      const marks = order.filter((o) => o !== "opened" && o !== "closed");
+      const n = marks.indexOf(id) + 1;
+      const said =
+        id === "opened"
+          ? "Ticket opened"
+          : id === "closed"
+            ? "Ticket closed"
+            : `${prefix} ${n} of ${marks.length}`;
+      jumpTo(id, `${MESSAGE_HASH_KEY}=${id}`, said, focus);
+    },
+    [jumpTo, order],
+  );
+  // j and k step through the messages, f goes to the find box.
+  const classic = flags.classic;
+  useEffect(() => {
+    if (classic || order.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      if (e.key === "j" || e.key === "k") {
+        const next = neighbour(
+          order,
+          currentId.current,
+          e.key === "j" ? 1 : -1,
+        );
+        e.preventDefault();
+        if (next) goToMessage(next);
+      } else if (e.key === "f") {
+        e.preventDefault();
+        findRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [classic, order, goToMessage]);
+  const matches = useMemo(
+    () => (ticket ? findMatches(ticket, query) : []),
+    [ticket, query],
+  );
+  const goToMatch = (list: string[], at: number) => {
+    if (list.length === 0) return;
+    const i = ((at % list.length) + list.length) % list.length;
+    setCursor(i);
+    goToMessage(list[i], false, "Match");
+  };
+  const typeQuery = (value: string) => {
+    setQuery(value);
+    setCursor(0);
+    if (ticket) goToMatch(findMatches(ticket, value), 0);
+  };
   // Scroll to it, light it, and hand focus to it so a screen reader reads where it landed.
   useEffect(() => {
     if (!jump) return;
@@ -157,33 +256,37 @@ export function TicketItemPane({
     const el = findJumpTarget(rootRef.current, jump.id);
     if (!el) return;
     el.scrollIntoView?.({
-      block: jump.id === "closed" ? "end" : "start",
+      block: !jump.focus ? "center" : jump.id === "closed" ? "end" : "start",
       behavior: reducedMotion() ? "auto" : "smooth",
     });
     el.tabIndex = -1;
-    el.focus({ preventScroll: true });
+    if (jump.focus) el.focus({ preventScroll: true });
     el.dataset.ticketFlash = "on";
     const timer = setTimeout(() => {
       delete el.dataset.ticketFlash;
     }, FLASH_MS);
     return () => clearTimeout(timer);
   }, [jump]);
-  // A link ending in #ticket-step=probed opens on that step, once, when the page first draws.
+  // A link ending in #ticket-step=probed or #t=ev-7 opens on that place, once, when the page first draws.
   useEffect(() => {
     if (hashRead.current || !steps) return;
-    const m = new RegExp(`${HASH_KEY}=([a-z-]+)`).exec(window.location.hash);
-    const step = m ? steps.find((t) => t.key === m[1]) : undefined;
-    if (!step) {
+    const target = hashTarget(window.location.hash, order, steps);
+    if (!target) {
       hashRead.current = true;
       return;
     }
     // On the next frame, once the ticket is on the screen.
     const frame = requestAnimationFrame(() => {
       hashRead.current = true;
-      goToStep(step);
+      if (target.stepKey) {
+        const step = steps.find((t) => t.key === target.stepKey);
+        if (step) goToStep(step);
+      } else {
+        goToMessage(target.id);
+      }
     });
     return () => cancelAnimationFrame(frame);
-  }, [steps, goToStep]);
+  }, [steps, order, goToStep, goToMessage]);
   if (!ticket) return null;
   const s = SPACING[density];
 
@@ -214,6 +317,17 @@ export function TicketItemPane({
         s={s}
         onJump={flags.classic ? undefined : goToStep}
       />
+      {!flags.classic && (
+        <FindBar
+          inputRef={findRef}
+          query={query}
+          count={matches.length}
+          cursor={cursor}
+          onType={typeQuery}
+          onStep={(d) => goToMatch(matches, cursor + d)}
+          onClear={() => typeQuery("")}
+        />
+      )}
       {hasTranslation && (
         <div className="flex justify-end">
           <button
@@ -280,6 +394,15 @@ export function TicketItemPane({
       >
         Ticket view {nooraVersionLabel()}
       </p>
+      {!flags.classic && (
+        <p
+          data-testid="ticket-keys"
+          className="-mt-1 pb-2 text-center text-[11px] text-muted-foreground"
+        >
+          j and k move between messages, f finds in the chat, the arrow keys
+          change the case
+        </p>
+      )}
       {flags.debug && (
         <dl
           data-testid="ticket-debug"
@@ -301,6 +424,83 @@ export function TicketItemPane({
           </dd>
         </dl>
       )}
+    </div>
+  );
+}
+
+/** The box that finds words in the chat, with the count and the steps between matches. */
+function FindBar({
+  inputRef,
+  query,
+  count,
+  cursor,
+  onType,
+  onStep,
+  onClear,
+}: {
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  query: string;
+  count: number;
+  cursor: number;
+  onType: (value: string) => void;
+  onStep: (direction: 1 | -1) => void;
+  onClear: () => void;
+}) {
+  const searching = query.trim().length >= MIN_FIND_LENGTH;
+  const stepClass =
+    "rounded-lg border border-border bg-background px-2.5 py-1 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:border-outline-variant noora:focus-visible:ring-secondary";
+  return (
+    <div
+      role="search"
+      aria-label="Find in chat"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <input
+        ref={inputRef}
+        type="search"
+        value={query}
+        aria-label="Find in chat"
+        placeholder="Find in chat (f)"
+        onChange={(e) => onType(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onStep(e.shiftKey ? -1 : 1);
+          } else if (e.key === "Escape" && query) {
+            e.preventDefault();
+            onClear();
+          }
+        }}
+        className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:border-outline-variant noora:bg-surface-lowest noora:focus-visible:ring-secondary"
+      />
+      <span
+        aria-live="polite"
+        className="min-w-[4.5rem] text-sm text-muted-foreground"
+      >
+        {searching
+          ? count === 0
+            ? "No matches"
+            : `${cursor + 1} of ${count}`
+          : ""}
+      </span>
+      <button
+        type="button"
+        aria-label="Previous match"
+        disabled={count === 0}
+        onClick={() => onStep(-1)}
+        className={stepClass}
+      >
+        ↑
+      </button>
+      <button
+        type="button"
+        aria-label="Next match"
+        disabled={count === 0}
+        onClick={() => onStep(1)}
+        className={stepClass}
+      >
+        ↓
+      </button>
     </div>
   );
 }

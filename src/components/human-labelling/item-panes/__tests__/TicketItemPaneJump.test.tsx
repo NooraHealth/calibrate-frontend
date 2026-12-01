@@ -246,3 +246,134 @@ describe("TicketItemPane version and switches", () => {
     );
   });
 });
+
+describe("TicketItemPane keys, find and message links", () => {
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(document.body, { key, ...init });
+  const announced = () => screen.getByRole("status").textContent;
+
+  it("moves to the next and previous message with j and k, from the opened mark", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    press("j");
+    expect(lastScrolled().el).toHaveTextContent("My baby is unwell");
+    press("j");
+    expect(lastScrolled().el).toHaveTextContent("Does the baby have a fever?");
+    expect(announced()).toMatch(/^Message \d+ of \d+$/);
+    press("k");
+    expect(lastScrolled().el).toHaveTextContent("My baby is unwell");
+    expect(window.location.hash).toMatch(/^#t=ev-\d+$/);
+  });
+
+  it("opens a fold when k walks back into the earlier messages", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(screen.queryByText("Before the ticket")).not.toBeInTheDocument();
+    press("k");
+    expect(screen.getByText("Before the ticket")).toBeInTheDocument();
+  });
+
+  it("stays where it is at the end of the ticket", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    fireEvent.click(screen.getByTestId("ticket-step-closed"));
+    const before = scrolled.length;
+    press("j");
+    press("j");
+    // One step to the last later message at most, then nothing more.
+    expect(scrolled.length).toBeLessThanOrEqual(before + 1);
+  });
+
+  it("does not take j, k or f while the reader is typing, or with a modifier held", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    box.focus();
+    fireEvent.keyDown(box, { key: "j" });
+    expect(scrolled).toHaveLength(0);
+    press("j", { metaKey: true });
+    press("k", { ctrlKey: true });
+    expect(scrolled).toHaveLength(0);
+  });
+
+  it("puts the cursor in the find box with f", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    press("f");
+    expect(
+      screen.getByRole("searchbox", { name: "Find in chat" }),
+    ).toHaveFocus();
+  });
+
+  it("finds words, counts the matches and steps between them with Enter", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    await user.type(box, "ticket");
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    // The match is in a folded run, which opens, and the cursor stays in the box.
+    expect(lastScrolled().el).toHaveTextContent("Before the ticket");
+    expect(lastScrolled().arg.block).toBe("center");
+    expect(box).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    expect(lastScrolled().el).toHaveTextContent("After the ticket");
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+  });
+
+  it("steps with the arrow buttons and says when nothing matches", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
+    await user.type(box, "ticket");
+    await user.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous match" }));
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, "zzzz");
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
+  });
+
+  it("clears the search with Escape and says nothing for one letter", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    await user.type(box, "t");
+    expect(screen.queryByText(/of \d/)).not.toBeInTheDocument();
+    await user.type(box, "icket");
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(box).toHaveValue("");
+    expect(screen.queryByText(/of 2/)).not.toBeInTheDocument();
+  });
+
+  it("opens on the message named in the address when the page first draws", async () => {
+    window.history.replaceState(null, "", "/#t=closed");
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    await waitFor(() => expect(scrolled.length).toBeGreaterThan(0));
+    expect(lastScrolled().el).toHaveTextContent("Ticket closed");
+  });
+
+  it("ignores a message link this ticket does not have", () => {
+    window.history.replaceState(null, "", "/#t=ev-999");
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(scrolled).toHaveLength(0);
+  });
+
+  it("shows the key hints under the ticket", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(screen.getByTestId("ticket-keys")).toHaveTextContent("j and k");
+  });
+
+  it("has no find box and does not take j in the classic view", () => {
+    window.history.replaceState(null, "", "/?noora_view=classic");
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(
+      screen.queryByRole("searchbox", { name: "Find in chat" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-keys")).not.toBeInTheDocument();
+    press("j");
+    expect(scrolled).toHaveLength(0);
+  });
+});

@@ -20,6 +20,7 @@ export function useDialogNavKeys({
   hasNext,
   onNext,
   vertical = false,
+  alsoHorizontal = false,
 }: {
   isOpen: boolean;
   onClose?: () => void;
@@ -29,6 +30,8 @@ export function useDialogNavKeys({
   onNext?: () => void;
   /** Steps with the up and down arrows, for a list that runs down the page. */
   vertical?: boolean;
+  /** With `vertical`, the left and right arrows step too, so both pairs work. */
+  alsoHorizontal?: boolean;
 }) {
   useEffect(() => {
     if (!isOpen) return;
@@ -37,6 +40,8 @@ export function useDialogNavKeys({
         if (onClose) onClose();
         return;
       }
+      // Alt and Cmd with an arrow are the browser's own Back and Forward.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target) {
         const tag = target.tagName;
@@ -49,17 +54,34 @@ export function useDialogNavKeys({
           return;
         }
       }
-      const prevKey = vertical ? "ArrowUp" : "ArrowLeft";
-      const nextKey = vertical ? "ArrowDown" : "ArrowRight";
-      if (e.key === prevKey && hasPrev && onPrev) {
+      const prevKeys = vertical
+        ? alsoHorizontal
+          ? ["ArrowUp", "ArrowLeft"]
+          : ["ArrowUp"]
+        : ["ArrowLeft"];
+      const nextKeys = vertical
+        ? alsoHorizontal
+          ? ["ArrowDown", "ArrowRight"]
+          : ["ArrowDown"]
+        : ["ArrowRight"];
+      if (prevKeys.includes(e.key) && hasPrev && onPrev) {
         e.preventDefault();
         onPrev();
-      } else if (e.key === nextKey && hasNext && onNext) {
+      } else if (nextKeys.includes(e.key) && hasNext && onNext) {
         e.preventDefault();
         onNext();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [isOpen, onClose, hasPrev, hasNext, onPrev, onNext, vertical]);
+  }, [
+    isOpen,
+    onClose,
+    hasPrev,
+    hasNext,
+    onPrev,
+    onNext,
+    vertical,
+    alsoHorizontal,
+  ]);
 }
