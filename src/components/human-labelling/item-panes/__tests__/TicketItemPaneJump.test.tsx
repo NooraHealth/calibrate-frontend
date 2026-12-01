@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { render, screen, setupUser } from "@/test-utils";
 import { istToMs } from "@/lib/ticketView";
 import { NOORA_VERSION } from "@/lib/noora/version";
@@ -155,9 +155,10 @@ describe("TicketItemPane timeline jumps", () => {
     ).toBeInTheDocument();
   });
 
-  it("jumps by itself to the step named in the address when the page first draws", () => {
+  it("jumps by itself to the step named in the address when the page first draws", async () => {
     window.history.replaceState(null, "", "/#ticket-step=probed");
     render(<TicketItemPane payload={payload} metadata={metadata} />);
+    await waitFor(() => expect(scrolled.length).toBeGreaterThan(0));
     expect(lastScrolled().el).toHaveTextContent("Does the baby have a fever?");
   });
 

@@ -40,13 +40,16 @@ describe("ItemPane picks the pane by task type first", () => {
   it("draws a next-reply tool-call item as a conversation", () => {
     render(
       <ItemPane
-        item={item({
-          chat_history: [{ role: "user", content: "Book me a slot" }],
-          agent_response: "",
-          actual_tool_calls: [
-            { tool: "book_appointment", arguments: { city: "Bengaluru" } },
-          ],
-        }, true)}
+        item={item(
+          {
+            chat_history: [{ role: "user", content: "Book me a slot" }],
+            agent_response: "",
+            actual_tool_calls: [
+              { tool: "book_appointment", arguments: { city: "Bengaluru" } },
+            ],
+          },
+          true,
+        )}
         taskType="llm"
       />,
     );

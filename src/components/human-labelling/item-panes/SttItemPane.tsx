@@ -1,10 +1,6 @@
 import { Section } from "./shared";
 
-export function SttItemPane({
-  payload,
-}: {
-  payload: Record<string, unknown>;
-}) {
+export function SttItemPane({ payload }: { payload: Record<string, unknown> }) {
   // Name is shown by the surrounding dialog / job header — don't repeat it.
   const reference =
     typeof payload.reference_transcript === "string"

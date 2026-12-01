@@ -171,10 +171,18 @@ export function TicketItemPane({
   // A link ending in #ticket-step=probed opens on that step, once, when the page first draws.
   useEffect(() => {
     if (hashRead.current || !steps) return;
-    hashRead.current = true;
     const m = new RegExp(`${HASH_KEY}=([a-z-]+)`).exec(window.location.hash);
     const step = m ? steps.find((t) => t.key === m[1]) : undefined;
-    if (step) goToStep(step);
+    if (!step) {
+      hashRead.current = true;
+      return;
+    }
+    // On the next frame, once the ticket is on the screen.
+    const frame = requestAnimationFrame(() => {
+      hashRead.current = true;
+      goToStep(step);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [steps, goToStep]);
   if (!ticket) return null;
   const s = SPACING[density];
