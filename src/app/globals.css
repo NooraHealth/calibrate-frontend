@@ -498,3 +498,19 @@ body {
 .skin-noora .reason-box-appear {
   animation-name: reason-box-appear-noora;
 }
+
+/* A message the timeline has just scrolled to. It is lit for a moment and then settles. The reader who asks for less motion gets a steady outline instead. */
+@keyframes ticket-jump-flash {
+  0% { box-shadow: 0 0 0 3px var(--ticket-flash, rgba(55, 183, 230, 0.55)); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+[data-ticket-flash="on"] {
+  animation: ticket-jump-flash 1.2s ease-out;
+  border-radius: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ticket-flash="on"] {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--ticket-flash, rgba(55, 183, 230, 0.55));
+  }
+}

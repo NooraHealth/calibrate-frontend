@@ -1,9 +1,18 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { NOORA_CARD } from "../noora";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
 import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
+import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
+import { nooraVersionLabel } from "@/lib/noora/version";
 import {
   dayAndTime,
   dayHeading,
@@ -13,6 +22,7 @@ import {
   type TicketEvent,
   type TicketMessage,
   type TicketNote,
+  type TicketStep,
 } from "@/lib/ticketView";
 
 const PILL_AMBER =
@@ -65,6 +75,30 @@ type Spacing = (typeof SPACING)[TicketDensity];
 /** How far below the top edge the "Ticket opened" section lands, so it does not touch it. */
 const OPENED_TOP_GAP = 8;
 
+/** How long a message the timeline has scrolled to stays lit. */
+const FLASH_MS = 1200;
+/** The part of the address after "#" that names a timeline step: `#ticket-step=probed`. */
+const HASH_KEY = "ticket-step";
+
+const reducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The element a timeline step points at, among the ones drawn right now. */
+function findJumpTarget(
+  root: HTMLElement | null,
+  id: string,
+): HTMLElement | null {
+  if (!root) return null;
+  for (const el of Array.from(
+    root.querySelectorAll<HTMLElement>("[data-jump-id]"),
+  )) {
+    if (el.dataset.jumpId === id) return el;
+  }
+  return null;
+}
+
 /** A support ticket: who it is about, how it went, and the messages and staff notes in order. */
 export function TicketItemPane({
   payload,
@@ -81,6 +115,12 @@ export function TicketItemPane({
   const ticket = parseTicket(payload, metadata);
   const [showEnglish, setShowEnglish] = useState(true);
   const openedRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const flags = useTicketViewFlags();
+  // Which timeline step was last asked for. A fold that holds its message opens itself.
+  const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const hashRead = useRef(false);
   const landing = ticket?.landsOnOpened ?? false;
   const nameOf = (payload as { name?: unknown } | null)?.name;
   const ticketKey = itemKey ?? (typeof nameOf === "string" ? nameOf : "");
@@ -92,6 +132,50 @@ export function TicketItemPane({
     if (!landing || !openedRef.current) return;
     scrollToTopOfParent(openedRef.current, OPENED_TOP_GAP);
   }, [landing, ticketKey]);
+  const steps = ticket?.steps;
+  const goToStep = useCallback((step: TicketStep) => {
+    if (!step.targetId) return;
+    setJump((j) => ({ id: step.targetId as string, n: (j?.n ?? 0) + 1 }));
+    setAnnouncement(
+      `Jumped to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`,
+    );
+    // The address names the step, so a link to this view can be shared or reloaded onto it.
+    try {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}#${HASH_KEY}=${step.key}`,
+      );
+    } catch {
+      /* a page that cannot change its address still jumps */
+    }
+  }, []);
+  // Scroll to it, light it, and hand focus to it so a screen reader reads where it landed.
+  useEffect(() => {
+    if (!jump) return;
+    // A fold that holds the message was opened while drawing, so it is here by now.
+    const el = findJumpTarget(rootRef.current, jump.id);
+    if (!el) return;
+    el.scrollIntoView?.({
+      block: jump.id === "closed" ? "end" : "start",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    el.dataset.ticketFlash = "on";
+    const timer = setTimeout(() => {
+      delete el.dataset.ticketFlash;
+    }, FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [jump]);
+  // A link ending in #ticket-step=probed opens on that step, once, when the page first draws.
+  useEffect(() => {
+    if (hashRead.current || !steps) return;
+    hashRead.current = true;
+    const m = new RegExp(`${HASH_KEY}=([a-z-]+)`).exec(window.location.hash);
+    const step = m ? steps.find((t) => t.key === m[1]) : undefined;
+    if (step) goToStep(step);
+  }, [steps, goToStep]);
   if (!ticket) return null;
   const s = SPACING[density];
 
@@ -108,12 +192,20 @@ export function TicketItemPane({
 
   return (
     <div
+      ref={rootRef}
       className={s.root}
       data-testid="ticket-pane"
       data-density={density}
     >
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <TicketFacts ticket={ticket} s={s} />
-      <TicketSteps ticket={ticket} s={s} />
+      <TicketSteps
+        ticket={ticket}
+        s={s}
+        onJump={flags.classic ? undefined : goToStep}
+      />
       {hasTranslation && (
         <div className="flex justify-end">
           <button
@@ -139,6 +231,7 @@ export function TicketItemPane({
           key={landing ? `earlier-${ticketKey}` : undefined}
           events={ticket.earlier}
           word="earlier"
+          openFor={jump}
           showEnglish={showEnglish}
           firstResponse={firstResponse}
           s={s}
@@ -148,6 +241,7 @@ export function TicketItemPane({
           s={s}
           innerRef={openedRef}
           testId="ticket-opened"
+          jumpId="opened"
         >
           Ticket opened
           {ticket.openedAt ? ` · ${dayAndTime(ticket.openedAt)} IST` : ""}
@@ -158,7 +252,7 @@ export function TicketItemPane({
           firstResponse={firstResponse}
           s={s}
         />
-        <Pill className={PILL_GREEN} s={s}>
+        <Pill className={PILL_GREEN} s={s} jumpId="closed">
           Ticket closed
           {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
         </Pill>
@@ -166,11 +260,39 @@ export function TicketItemPane({
           key={landing ? `later-${ticketKey}` : undefined}
           events={ticket.later}
           word="later"
+          openFor={jump}
           showEnglish={showEnglish}
           firstResponse={firstResponse}
           s={s}
         />
       </div>
+      <p
+        data-testid="ticket-version"
+        className="pb-2 text-center text-[11px] text-muted-foreground"
+      >
+        Ticket view {nooraVersionLabel()}
+      </p>
+      {flags.debug && (
+        <dl
+          data-testid="ticket-debug"
+          className="rounded-lg border border-dashed border-border p-2 text-[11px] text-muted-foreground"
+        >
+          <dt className="font-medium">Ticket</dt>
+          <dd>{ticketKey || "(no key)"}</dd>
+          <dt className="mt-1 font-medium">
+            Timeline steps and what they point at
+          </dt>
+          {ticket.steps.map((t) => (
+            <dd key={t.key}>
+              {t.key} → {t.targetId ?? "nothing"}
+            </dd>
+          ))}
+          <dd className="mt-1">
+            View:{" "}
+            {flags.classic ? "classic (steps do not jump)" : "interactive"}
+          </dd>
+        </dl>
+      )}
     </div>
   );
 }
@@ -204,7 +326,16 @@ function TicketFacts({ ticket, s }: { ticket: Ticket; s: Spacing }) {
   );
 }
 
-function TicketSteps({ ticket, s }: { ticket: Ticket; s: Spacing }) {
+function TicketSteps({
+  ticket,
+  s,
+  onJump,
+}: {
+  ticket: Ticket;
+  s: Spacing;
+  /** Absent in the classic view, where the steps are plain text. */
+  onJump?: (step: TicketStep) => void;
+}) {
   if (ticket.steps.length === 0) return null;
   return (
     <section
@@ -217,19 +348,35 @@ function TicketSteps({ ticket, s }: { ticket: Ticket; s: Spacing }) {
       <ol className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-3">
         {ticket.steps.map((step, i) => (
           <li key={step.key} className="flex items-center gap-2">
-            <span>
-              <span className="block text-xs text-muted-foreground">
-                {step.label}
-              </span>
-              <span className="block text-sm font-medium text-foreground">
-                {dayAndTime(step.at)}
-              </span>
-              {step.note && (
-                <span className="block text-xs text-muted-foreground">
-                  {step.note}
-                </span>
-              )}
-            </span>
+            {(() => {
+              const body = (
+                <>
+                  <span className="block text-xs text-muted-foreground">
+                    {step.label}
+                  </span>
+                  <span className="block text-sm font-medium text-foreground">
+                    {dayAndTime(step.at)}
+                  </span>
+                  {step.note && (
+                    <span className="block text-xs text-muted-foreground">
+                      {step.note}
+                    </span>
+                  )}
+                </>
+              );
+              if (!onJump || !step.targetId) return <span>{body}</span>;
+              return (
+                <button
+                  type="button"
+                  data-testid={`ticket-step-${step.key}`}
+                  aria-label={`Jump to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`}
+                  onClick={() => onJump(step)}
+                  className="cursor-pointer rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:hover:bg-primary-container noora:focus-visible:ring-secondary"
+                >
+                  {body}
+                </button>
+              );
+            })()}
             {/* The arrow belongs to the step before it, so a wrapped line never starts with one. */}
             {i < ticket.steps.length - 1 && (
               <span aria-hidden className="text-muted-foreground">
@@ -249,15 +396,23 @@ function Pill({
   children,
   innerRef,
   testId,
+  jumpId,
 }: {
   className: string;
   s: Spacing;
   children: React.ReactNode;
   innerRef?: Ref<HTMLDivElement>;
   testId?: string;
+  /** What a timeline step names to scroll here. */
+  jumpId?: string;
 }) {
   return (
-    <div ref={innerRef} data-testid={testId} className="flex justify-center">
+    <div
+      ref={innerRef}
+      data-testid={testId}
+      data-jump-id={jumpId}
+      className="flex scroll-mt-20 justify-center rounded-xl"
+    >
       <span
         className={`inline-flex items-center rounded-full border text-xs font-medium ${s.pill} ${className}`}
       >
@@ -271,18 +426,31 @@ function Pill({
 function FoldedEvents({
   events,
   word,
+  openFor,
   showEnglish,
   firstResponse,
   s,
 }: {
   events: TicketEvent[];
   word: "earlier" | "later";
+  /** The event a timeline step has just asked for. This fold opens when it holds it. */
+  openFor: { id: string; n: number } | null;
   showEnglish: boolean;
   firstResponse: TicketNote | null;
   s: Spacing;
 }) {
   const [open, setOpen] = useState(false);
   const topButton = useRef<HTMLButtonElement>(null);
+  // Opened from here, while drawing, so the message is there by the time the page scrolls to it.
+  const [openedFor, setOpenedFor] = useState(0);
+  if (
+    openFor &&
+    openFor.n !== openedFor &&
+    events.some((e) => e.id === openFor.id)
+  ) {
+    setOpenedFor(openFor.n);
+    setOpen(true);
+  }
   if (events.length === 0) return null;
   const n = events.length;
   const label = `${open ? "Hide" : "Show"} ${n} ${word} message${n === 1 ? "" : "s"}`;
@@ -354,33 +522,37 @@ function Events({
         return (
           <div key={`${e.kind}-${e.ts}-${i}`} className={s.stack}>
             {heading}
-            {e.kind === "escalation" ? (
-              <Pill className={PILL_AMBER} s={s}>
-                {e.toMedicalOfficer
-                  ? "Escalated to a Medical Officer (internal)"
-                  : "Escalated (internal)"}
-                {` · ${hourMinute(e.atIst)}`}
-              </Pill>
-            ) : e.kind === "note" && e.variant === "response" ? (
-              <ResponseBubble
-                note={e}
-                comparison={e === firstResponse}
-                s={s}
-              />
-            ) : e.kind === "note" ? (
-              <div
-                className={`rounded-xl border ${s.bubble} ${PILL_AMBER} bg-amber-50 dark:bg-amber-500/10 noora:rounded-xl`}
-              >
-                <p className={`${s.body} font-semibold`}>
-                  {e.label} · {hourMinute(e.atIst)}
-                </p>
-                <p className={`mt-1 ${s.body} whitespace-pre-wrap break-words`}>
-                  {e.text}
-                </p>
-              </div>
-            ) : (
-              <Message m={e} showEnglish={showEnglish} s={s} />
-            )}
+            <div data-jump-id={e.id} className="scroll-mt-20 rounded-xl">
+              {e.kind === "escalation" ? (
+                <Pill className={PILL_AMBER} s={s}>
+                  {e.toMedicalOfficer
+                    ? "Escalated to a Medical Officer (internal)"
+                    : "Escalated (internal)"}
+                  {` · ${hourMinute(e.atIst)}`}
+                </Pill>
+              ) : e.kind === "note" && e.variant === "response" ? (
+                <ResponseBubble
+                  note={e}
+                  comparison={e === firstResponse}
+                  s={s}
+                />
+              ) : e.kind === "note" ? (
+                <div
+                  className={`rounded-xl border ${s.bubble} ${PILL_AMBER} bg-amber-50 dark:bg-amber-500/10 noora:rounded-xl`}
+                >
+                  <p className={`${s.body} font-semibold`}>
+                    {e.label} · {hourMinute(e.atIst)}
+                  </p>
+                  <p
+                    className={`mt-1 ${s.body} whitespace-pre-wrap break-words`}
+                  >
+                    {e.text}
+                  </p>
+                </div>
+              ) : (
+                <Message m={e} showEnglish={showEnglish} s={s} />
+              )}
+            </div>
           </div>
         );
       })}
