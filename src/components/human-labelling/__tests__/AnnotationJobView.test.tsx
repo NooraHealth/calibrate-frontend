@@ -3091,6 +3091,39 @@ describe("AnnotationJobView support tickets", () => {
     );
   });
 
+  it("folds the list of cases and the questions with their arrows, and remembers it", async () => {
+    window.localStorage.removeItem("calibrate:ticket-cases-folded");
+    window.localStorage.removeItem("calibrate:ticket-questions-folded");
+    const user = setupUser();
+    fetchMock.mockResolvedValue(jsonResponse(ticketJob()));
+    render(<AnnotationJobView token="tok" mode="public" />);
+    await waitFor(() =>
+      expect(screen.getByTestId("ticket-pane")).toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: "Hide the case list" }));
+    expect(screen.getByRole("button", { name: "Show the case list" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("calibrate:ticket-cases-folded")).toBe("1");
+    await user.click(screen.getByRole("button", { name: "Hide the questions" }));
+    expect(screen.getByRole("button", { name: "Show the questions" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("calibrate:ticket-questions-folded")).toBe("1");
+    // The chat stays.
+    expect(screen.getByTestId("ticket-pane")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show the questions" }));
+    expect(screen.getByRole("button", { name: "Hide the questions" })).toBeInTheDocument();
+    window.localStorage.removeItem("calibrate:ticket-cases-folded");
+    window.localStorage.removeItem("calibrate:ticket-questions-folded");
+  });
+
+  it("offers no pane arrows on a job that holds no tickets", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(jobResponse()));
+    render(<AnnotationJobView token="tok" mode="public" />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "How this works" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "Hide the questions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide the case list" })).not.toBeInTheDocument();
+  });
+
   it("has no Settings for a job that holds no tickets", async () => {
     fetchMock.mockResolvedValue(jsonResponse(jobResponse()));
     render(<AnnotationJobView token="tok" mode="public" />);
