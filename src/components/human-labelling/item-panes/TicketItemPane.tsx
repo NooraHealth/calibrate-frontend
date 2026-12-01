@@ -14,11 +14,12 @@ import type { TicketDensity } from "@/hooks/useTicketDensity";
 import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
 import {
   MIN_FIND_LENGTH,
-  findMatches,
+  findOccurrences,
   hashTarget,
   messageOrder,
   neighbour,
 } from "@/lib/ticketFind";
+import { clearFinds, markFinds } from "@/lib/ticketHighlight";
 import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
 import { nooraVersionLabel } from "@/lib/noora/version";
 import {
@@ -87,8 +88,6 @@ const OPENED_TOP_GAP = 8;
 const FLASH_MS = 1200;
 /** The part of the address after "#" that names a timeline step: `#ticket-step=probed`. */
 const HASH_KEY = "ticket-step";
-/** The part of the address after "#" that names one message: `#t=ev-7`. */
-const MESSAGE_HASH_KEY = "t";
 
 /** Whether a key press is meant for a box the reader is typing in. */
 const isTyping = (t: EventTarget | null) => {
@@ -146,8 +145,8 @@ export function TicketItemPane({
   const [jump, setJump] = useState<{
     id: string;
     n: number;
-    /** False when the reader is typing in the find box, so focus stays there. */
-    focus: boolean;
+    /** "find" only opens a fold that holds the words; the page scrolls to the words themselves. */
+    kind: "go" | "find";
   } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const hashRead = useRef(false);
@@ -170,11 +169,17 @@ export function TicketItemPane({
   const steps = ticket?.steps;
   const order = useMemo(() => (ticket ? messageOrder(ticket) : []), [ticket]);
   const jumpTo = useCallback(
-    (id: string, fragment: string, said: string, focus = true) => {
+    (
+      id: string,
+      fragment: string | null,
+      said: string,
+      kind: "go" | "find" = "go",
+    ) => {
       currentId.current = id;
-      setJump((j) => ({ id, n: (j?.n ?? 0) + 1, focus }));
+      setJump((j) => ({ id, n: (j?.n ?? 0) + 1, kind }));
       setAnnouncement(said);
-      // The address names the place, so a link to this view can be shared or reloaded onto it.
+      // A timeline step names itself in the address, so a link to it can be shared or reloaded onto it.
+      if (fragment === null) return;
       try {
         window.history.replaceState(
           null,
@@ -198,8 +203,9 @@ export function TicketItemPane({
     },
     [jumpTo],
   );
+  // j and k move through the messages without touching the address.
   const goToMessage = useCallback(
-    (id: string, focus = true, prefix = "Message") => {
+    (id: string) => {
       const marks = order.filter((o) => o !== "opened" && o !== "closed");
       const n = marks.indexOf(id) + 1;
       const said =
@@ -207,8 +213,8 @@ export function TicketItemPane({
           ? "Ticket opened"
           : id === "closed"
             ? "Ticket closed"
-            : `${prefix} ${n} of ${marks.length}`;
-      jumpTo(id, `${MESSAGE_HASH_KEY}=${id}`, said, focus);
+            : `Message ${n} of ${marks.length}`;
+      jumpTo(id, null, said);
     },
     [jumpTo, order],
   );
@@ -234,59 +240,90 @@ export function TicketItemPane({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [classic, order, goToMessage]);
-  const matches = useMemo(
-    () => (ticket ? findMatches(ticket, query) : []),
-    [ticket, query],
+  // Every place the words appear, one entry each, so a message holding them twice is two stops.
+  const hits = useMemo(
+    () => (ticket ? findOccurrences(ticket, query, showEnglish) : []),
+    [ticket, query, showEnglish],
   );
-  const goToMatch = (list: string[], at: number) => {
+  const scrollToHit = useRef(false);
+  const goToHit = (list: typeof hits, at: number) => {
     if (list.length === 0) return;
     const i = ((at % list.length) + list.length) % list.length;
     setCursor(i);
-    goToMessage(list[i], false, "Match");
+    scrollToHit.current = true;
+    jumpTo(list[i].id, null, `Match ${i + 1} of ${list.length}`, "find");
   };
   const typeQuery = (value: string) => {
     setQuery(value);
     setCursor(0);
-    if (ticket) goToMatch(findMatches(ticket, value), 0);
+    // Clearing the box also clears what the screen reader last said about it.
+    if (value.trim().length < MIN_FIND_LENGTH) setAnnouncement("");
+    if (ticket) goToHit(findOccurrences(ticket, value, showEnglish), 0);
   };
+  // Mark the words, and scroll to the one the reader is on when they have just moved to it.
+  // The page is watched while a search is open, so words in a fold opened later are marked too.
+  const current = hits[Math.min(cursor, hits.length - 1)] ?? null;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const mark = () => {
+      const el = markFinds(root, query, current);
+      if (el && scrollToHit.current) {
+        scrollToHit.current = false;
+        el.scrollIntoView?.({
+          block: "center",
+          behavior: reducedMotion() ? "auto" : "smooth",
+        });
+      }
+    };
+    const frame = requestAnimationFrame(mark);
+    if (query.trim().length < MIN_FIND_LENGTH)
+      return () => cancelAnimationFrame(frame);
+    const watcher = new MutationObserver(() => requestAnimationFrame(mark));
+    watcher.observe(root, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      watcher.disconnect();
+    };
+  }, [query, current?.id, current?.nth, jump?.n, showEnglish]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => clearFinds, []);
   // Scroll to it, light it, and hand focus to it so a screen reader reads where it landed.
   useEffect(() => {
     if (!jump) return;
     // A fold that holds the message was opened while drawing, so it is here by now.
     const el = findJumpTarget(rootRef.current, jump.id);
     if (!el) return;
+    // A find only opened the fold; the words themselves are scrolled to and marked.
+    if (jump.kind === "find") return;
     el.scrollIntoView?.({
-      block: !jump.focus ? "center" : jump.id === "closed" ? "end" : "start",
+      block: jump.id === "closed" ? "end" : "start",
       behavior: reducedMotion() ? "auto" : "smooth",
     });
     el.tabIndex = -1;
-    if (jump.focus) el.focus({ preventScroll: true });
+    el.focus({ preventScroll: true });
     el.dataset.ticketFlash = "on";
     const timer = setTimeout(() => {
       delete el.dataset.ticketFlash;
     }, FLASH_MS);
     return () => clearTimeout(timer);
   }, [jump]);
-  // A link ending in #ticket-step=probed or #t=ev-7 opens on that place, once, when the page first draws.
+  // A link ending in #ticket-step=probed opens on that step, once, when the page first draws.
   useEffect(() => {
     if (hashRead.current || !steps) return;
-    const target = hashTarget(window.location.hash, order, steps);
-    if (!target) {
+    const step = steps.find(
+      (t) => t.key === hashTarget(window.location.hash, steps)?.stepKey,
+    );
+    if (!step) {
       hashRead.current = true;
       return;
     }
     // On the next frame, once the ticket is on the screen.
     const frame = requestAnimationFrame(() => {
       hashRead.current = true;
-      if (target.stepKey) {
-        const step = steps.find((t) => t.key === target.stepKey);
-        if (step) goToStep(step);
-      } else {
-        goToMessage(target.id);
-      }
+      goToStep(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, [steps, order, goToStep, goToMessage]);
+  }, [steps, goToStep]);
   if (!ticket) return null;
   const s = SPACING[density];
 
@@ -321,10 +358,10 @@ export function TicketItemPane({
         <FindBar
           inputRef={findRef}
           query={query}
-          count={matches.length}
-          cursor={cursor}
+          count={hits.length}
+          cursor={Math.min(cursor, Math.max(hits.length - 1, 0))}
           onType={typeQuery}
-          onStep={(d) => goToMatch(matches, cursor + d)}
+          onStep={(d) => goToHit(hits, cursor + d)}
           onClear={() => typeQuery("")}
         />
       )}
@@ -453,7 +490,7 @@ function FindBar({
     <div
       role="search"
       aria-label="Find in chat"
-      className="flex flex-wrap items-center gap-2"
+      className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-background py-2 shadow-[0_1px_0_0_var(--border)]"
     >
       <input
         ref={inputRef}
@@ -622,6 +659,7 @@ function Pill({
       className="flex scroll-mt-20 justify-center rounded-xl"
     >
       <span
+        data-ticket-bubble
         className={`inline-flex items-center rounded-full border text-xs font-medium ${s.pill} ${className}`}
       >
         {children}
@@ -749,12 +787,16 @@ function Events({
               />
             ) : e.kind === "note" ? (
               <div
+                data-ticket-bubble
                 className={`rounded-xl border ${s.bubble} ${PILL_AMBER} bg-amber-50 dark:bg-amber-500/10 noora:rounded-xl`}
               >
                 <p className={`${s.body} font-semibold`}>
                   {e.label} · {hourMinute(e.atIst)}
                 </p>
-                <p className={`mt-1 ${s.body} whitespace-pre-wrap break-words`}>
+                <p
+                  data-find-text
+                  className={`mt-1 ${s.body} whitespace-pre-wrap break-words`}
+                >
                   {e.text}
                 </p>
               </div>
@@ -797,12 +839,14 @@ function ResponseBubble({
         </p>
       )}
       <div
+        data-ticket-bubble
         className={`rounded-xl border border-border ${s.bubble} ${MSE_SURFACE} noora:rounded-xl noora:border-outline-variant`}
       >
         <p className="text-xs">
           <span className="font-medium text-foreground">{note.label}</span>
         </p>
         <p
+          data-find-text
           className={`mt-1 ${s.body} whitespace-pre-wrap break-words text-foreground`}
         >
           {note.text}
@@ -849,6 +893,7 @@ function Message({
   return (
     <div className={`max-w-full md:max-w-[88%] ${align}`}>
       <div
+        data-ticket-bubble
         className={`rounded-xl border border-border ${s.bubble} ${surface} noora:rounded-xl noora:border-outline-variant`}
       >
         <p className="text-xs text-muted-foreground">
@@ -858,6 +903,7 @@ function Message({
         {/* A file with no words of its own is drawn as the note below, not as "[Audio message]". */}
         {!(m.media && m.placeholder) && (
           <p
+            data-find-text
             className={`mt-1 ${s.body} whitespace-pre-wrap break-words ${
               m.placeholder ? "italic text-muted-foreground" : "text-foreground"
             } ${folded ? "line-clamp-3" : ""}`}
@@ -875,6 +921,7 @@ function Message({
         )}
         {original && !folded && (
           <p
+            data-find-text
             className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}
           >
             {original}

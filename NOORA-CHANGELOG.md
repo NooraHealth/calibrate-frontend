@@ -11,15 +11,25 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.2.1 (not released)
+
+Slack note: Find in chat is easier to use. The box stays at the top of the chat while you scroll. It now marks the words themselves and counts every time a word appears, so the arrows (or Enter) take you through each one, even when a single message has it twice. The lit-up flash on a message is now a clean outline that follows the edge of the bubble.
+
+For the team:
+
+- The find bar is pinned to the top of the chat. Matches are marked in the text (orange, with the current one stronger) and each appearance is its own stop, counted over the text that is drawn (the translation and the original, or the original alone when the translation is off).
+- Finding or pressing j or k no longer writes anything into the address. Only a click on a timeline step does, as in v0.1.0. The `#t=` message links from v0.2.0 are gone.
+- The flash is a ring on the bubble itself, so it follows rounded edges, and it holds for a moment before it fades. A steady ring is used for readers who ask for less motion.
+- Left and right arrows change the case on ticket jobs, as up and down do. On a Mac, Cmd with the left arrow is the browser's Back, and it is left alone.
+
 ## v0.2.0 (not released)
 
-Slack note: You can now find words in a ticket's chat and move around it from the keyboard. Type in the new "Find in chat" box (or press f) to see how many messages match and step between them with Enter. Press j for the next message and k for the previous one. The left and right arrow keys now change the case, like the up and down ones. A link ending in #t=... opens a ticket on one message, so you can send a colleague the exact spot.
+Slack note: You can now find words in a ticket's chat and move around it from the keyboard. Type in the new "Find in chat" box (or press f) to see how many messages match and step between them with Enter. Press j for the next message and k for the previous one. The left and right arrow keys now change the case, like the up and down ones.
 
 For the team:
 
 - Find in chat: needs two letters, reads the original text and the English translation, centres each match and lights it, opens a folded run when the match is in it, and leaves the cursor in the box. Enter and the arrow buttons step on, Shift+Enter steps back, Escape clears.
 - `j` and `k` move through every message in time order, starting from the "Ticket opened" mark. `f` goes to the find box. None of them act while typing in a box or with Cmd, Ctrl or Alt held.
-- Each move writes `#t=<message>` into the address, and a reload with it opens on that message. The timeline links from v0.1.0 still work.
 - Left and right arrows change the case on ticket jobs, as up and down already did. The arrows are now ignored with Cmd, Ctrl or Alt held, so the browser's Back and Forward keep working. Other kinds of job keep their arrows as before.
 - Version line and the key hints sit under each ticket; `?noora_view=classic` hides the find box and the keys.
 - Ratings and their options are unchanged.

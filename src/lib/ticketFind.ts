@@ -20,26 +20,61 @@ export function messageOrder(ticket: Ticket): string[] {
 export const MIN_FIND_LENGTH = 2;
 
 /**
- * The messages and notes whose text holds what was typed, in the order they
- * happen. The original text and the English translation are both read, so a
- * word is found whichever one is on screen.
+ * The pieces of an event's words the page draws, in the order it draws them.
+ * With the translation on it comes first and the original sits underneath.
+ * A file with no words of its own draws none.
  */
-export function findMatches(ticket: Ticket, query: string): string[] {
+export function shownTexts(e: TicketEvent, showEnglish: boolean): string[] {
+  if (e.kind === "note") return [e.text];
+  if (e.kind !== "message") return [];
+  if (e.media && e.placeholder) return [];
+  const translated = showEnglish && !e.placeholder && e.english !== null;
+  return translated ? [e.english as string, e.text] : [e.text];
+}
+
+/** Where each non-overlapping, case-insensitive hit of `needle` starts in `text`. */
+export function occurrenceStarts(text: string, needle: string): number[] {
+  const hay = text.toLowerCase();
+  const out: number[] = [];
+  for (
+    let at = hay.indexOf(needle);
+    at >= 0;
+    at = hay.indexOf(needle, at + needle.length)
+  ) {
+    out.push(at);
+  }
+  return out;
+}
+
+export type FindHit = {
+  /** The event the words are in. */
+  id: string;
+  /** Which hit it is within that event, counting through the pieces in the order they are drawn. */
+  nth: number;
+};
+
+/**
+ * Every place the typed words appear, one entry per appearance, in the order
+ * they happen on the ticket. A message holding the word twice gives two hits,
+ * so the reader can step through each.
+ */
+export function findOccurrences(
+  ticket: Ticket,
+  query: string,
+  showEnglish: boolean,
+): FindHit[] {
   const q = query.trim().toLowerCase();
   if (q.length < MIN_FIND_LENGTH) return [];
-  const hit = (e: TicketEvent) => {
-    if (e.kind === "message") {
-      return (
-        e.text.toLowerCase().includes(q) ||
-        (e.english ?? "").toLowerCase().includes(q)
-      );
+  const hits: FindHit[] = [];
+  for (const e of [...ticket.earlier, ...ticket.during, ...ticket.later]) {
+    let nth = 0;
+    for (const text of shownTexts(e, showEnglish)) {
+      for (let k = occurrenceStarts(text, q).length; k > 0; k--) {
+        hits.push({ id: e.id, nth: nth++ });
+      }
     }
-    if (e.kind === "note") return e.text.toLowerCase().includes(q);
-    return false;
-  };
-  return [...ticket.earlier, ...ticket.during, ...ticket.later]
-    .filter(hit)
-    .map((e) => e.id);
+  }
+  return hits;
 }
 
 /** The id one step before or after `current` in the order, or null at either end. */
@@ -55,18 +90,13 @@ export function neighbour(
 }
 
 /**
- * What an address ending in `#t=<id>` or `#ticket-step=<key>` points at, or
- * null when it names nothing on this ticket.
+ * What an address ending in `#ticket-step=<key>` points at, or null when it
+ * names no step this ticket has.
  */
 export function hashTarget(
   hash: string,
-  order: string[],
   steps: TicketStep[],
-): { id: string; stepKey: string | null } | null {
-  const message = /(?:^|[#&])t=([A-Za-z0-9_-]+)/.exec(hash);
-  if (message && order.includes(message[1])) {
-    return { id: message[1], stepKey: null };
-  }
+): { id: string; stepKey: string } | null {
   const step = /ticket-step=([a-z-]+)/.exec(hash);
   const found = step ? steps.find((t) => t.key === step[1]) : undefined;
   return found?.targetId ? { id: found.targetId, stepKey: found.key } : null;
