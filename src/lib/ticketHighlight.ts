@@ -7,6 +7,25 @@ type HighlightRegistry = {
 };
 type HighlightCtor = new (...ranges: Range[]) => unknown;
 
+const STYLE_ID = "ticket-find-styles";
+
+/**
+ * The colours of the marked words. They are added from here and not written in
+ * the stylesheet, because the build's CSS parser does not know `::highlight`
+ * and stops on it.
+ */
+export function ensureFindStyles(): void {
+  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent =
+    "::highlight(ticket-find){background-color:rgba(250,163,27,0.35);color:inherit}" +
+    "::highlight(ticket-find-current){background-color:#faa31b;color:#383838}";
+  document.head.appendChild(style);
+}
+
 /** Every hit of the typed words in one event, in the order the page draws them. */
 function rangesIn(eventEl: Element, needle: string): Range[] {
   const ranges: Range[] = [];
@@ -61,6 +80,7 @@ export function markFinds(
     }
   });
   if (registry && Ctor) {
+    ensureFindStyles();
     registry.set("ticket-find", new Ctor(...all));
     if (now) registry.set("ticket-find-current", new Ctor(now));
     else registry.delete("ticket-find-current");

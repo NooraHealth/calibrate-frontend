@@ -1,4 +1,4 @@
-import { clearFinds, markFinds } from "../ticketHighlight";
+import { clearFinds, ensureFindStyles, markFinds } from "../ticketHighlight";
 
 class FakeHighlight {
   ranges: Range[];
@@ -103,5 +103,22 @@ describe("clearFinds", () => {
     registry.set("ticket-find-current", new FakeHighlight());
     clearFinds(registry);
     expect(registry.map.size).toBe(0);
+  });
+});
+
+describe("ensureFindStyles", () => {
+  it("adds the colours of the marked words once", () => {
+    document.head.innerHTML = "";
+    ensureFindStyles();
+    ensureFindStyles();
+    const styles = document.querySelectorAll("#ticket-find-styles");
+    expect(styles).toHaveLength(1);
+    expect(styles[0].textContent).toContain("::highlight(ticket-find-current)");
+  });
+
+  it("is added when the words are first marked", () => {
+    document.head.innerHTML = "";
+    markFinds(page(), "fever", null, fakeRegistry(), FakeHighlight);
+    expect(document.getElementById("ticket-find-styles")).not.toBeNull();
   });
 });

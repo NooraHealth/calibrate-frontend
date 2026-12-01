@@ -514,13 +514,3 @@ body {
   }
 }
 
-/* The words a find in chat matched, and the one the reader is on. */
-::highlight(ticket-find) {
-  background-color: rgba(250, 163, 27, 0.35);
-  color: inherit;
-}
-::highlight(ticket-find-current) {
-  background-color: #faa31b;
-  color: #383838;
-}
-

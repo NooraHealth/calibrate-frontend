@@ -11,6 +11,14 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.2.2 (not released)
+
+Slack note: No change for raters. This fixes a build problem that stopped v0.2.1 from reaching the test page.
+
+For the team:
+
+- The colours of the marked words in find in chat are now added from code, because the build stopped on the `::highlight` rule in `globals.css`.
+
 ## v0.2.1 (not released)
 
 Slack note: Find in chat is easier to use. The box stays at the top of the chat while you scroll. It now marks the words themselves and counts every time a word appears, so the arrows (or Enter) take you through each one, even when a single message has it twice. The lit-up flash on a message is now a clean outline that follows the edge of the bubble.
