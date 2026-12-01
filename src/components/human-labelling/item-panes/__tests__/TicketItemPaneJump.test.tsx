@@ -246,3 +246,219 @@ describe("TicketItemPane version and switches", () => {
     );
   });
 });
+
+describe("TicketItemPane keys, find and message links", () => {
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(document.body, { key, ...init });
+  const announced = () => screen.getByRole("status").textContent;
+
+  it("moves to the next and previous message with j and k, from the opened mark, leaving the address alone", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    press("j");
+    expect(lastScrolled().el).toHaveTextContent("My baby is unwell");
+    press("j");
+    expect(lastScrolled().el).toHaveTextContent("Does the baby have a fever?");
+    expect(announced()).toMatch(/^Message \d+ of \d+$/);
+    press("k");
+    expect(lastScrolled().el).toHaveTextContent("My baby is unwell");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("opens a fold when k walks back into the earlier messages", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(screen.queryByText("Before the ticket")).not.toBeInTheDocument();
+    press("k");
+    expect(screen.getByText("Before the ticket")).toBeInTheDocument();
+  });
+
+  it("stays where it is at the end of the ticket", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    fireEvent.click(screen.getByTestId("ticket-step-closed"));
+    const before = scrolled.length;
+    press("j");
+    press("j");
+    // One step to the last later message at most, then nothing more.
+    expect(scrolled.length).toBeLessThanOrEqual(before + 1);
+  });
+
+  it("does not take j, k or f while the reader is typing, or with a modifier held", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    box.focus();
+    fireEvent.keyDown(box, { key: "j" });
+    expect(scrolled).toHaveLength(0);
+    press("j", { metaKey: true });
+    press("k", { ctrlKey: true });
+    expect(scrolled).toHaveLength(0);
+  });
+
+  it("puts the cursor in the find box with f", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    press("f");
+    expect(
+      screen.getByRole("searchbox", { name: "Find in chat" }),
+    ).toHaveFocus();
+  });
+
+  it("finds words, counts the matches and steps between them with Enter", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    await user.type(box, "ticket");
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    // The match is in a folded run, which opens, and the page scrolls to the words themselves.
+    await waitFor(() =>
+      expect(lastScrolled().el).toHaveTextContent("Before the ticket"),
+    );
+    expect(lastScrolled().arg.block).toBe("center");
+    expect(box).toHaveFocus();
+    expect(window.location.hash).toBe("");
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(lastScrolled().el).toHaveTextContent("After the ticket"),
+    );
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+  });
+
+  it("makes each appearance of a word a stop of its own, even within one message", async () => {
+    const user = setupUser();
+    const twice = {
+      name: "twice",
+      transcript: [
+        {
+          role: "user",
+          label: "User",
+          kind: "message",
+          content: "Fever today, fever again",
+          ...at("2026-11-16 10:10:00"),
+        },
+        {
+          role: "assistant",
+          label: "MSE",
+          kind: "message",
+          content: "Any other fever?",
+          ...at("2026-11-16 10:30:00"),
+        },
+      ],
+    };
+    render(<TicketItemPane payload={twice} metadata={metadata} />);
+    await user.type(
+      screen.getByRole("searchbox", { name: "Find in chat" }),
+      "fever",
+    );
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(lastScrolled().el).toHaveTextContent("Fever today, fever again"),
+    );
+    await user.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByText("3 of 3")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(lastScrolled().el).toHaveTextContent("Any other fever?"),
+    );
+    await user.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+  });
+
+  it("keeps the find box pinned to the top while the chat scrolls", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(screen.getByRole("search", { name: "Find in chat" })).toHaveClass(
+      "sticky",
+      "top-0",
+    );
+  });
+
+  it("steps with the arrow buttons and says when nothing matches", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
+    await user.type(box, "ticket");
+    await user.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous match" }));
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, "zzzz");
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
+  });
+
+  it("clears the search with Escape and says nothing for one letter", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    await user.type(box, "t");
+    expect(screen.queryByText(/ of \d/)).not.toBeInTheDocument();
+    await user.type(box, "icket");
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(box).toHaveValue("");
+    expect(screen.queryByText(/ of 2/)).not.toBeInTheDocument();
+  });
+
+  it("ignores a message link in the address, which nothing writes any more", () => {
+    window.history.replaceState(null, "", "/#t=closed");
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(scrolled).toHaveLength(0);
+  });
+
+  it("shows the key hints under the ticket", () => {
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(screen.getByTestId("ticket-keys")).toHaveTextContent("j and k");
+  });
+
+  it("has no find box and does not take j in the classic view", () => {
+    window.history.replaceState(null, "", "/?noora_view=classic");
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    expect(
+      screen.queryByRole("searchbox", { name: "Find in chat" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-keys")).not.toBeInTheDocument();
+    press("j");
+    expect(scrolled).toHaveLength(0);
+  });
+
+  it("opens a long automated message when the word is past its fold", async () => {
+    const user = setupUser();
+    const long = `${"Stay connected with the service. ".repeat(12)}Look after the mother and baby.`;
+    const withLong = {
+      name: "long1",
+      transcript: [
+        {
+          role: "assistant",
+          label: "Automated",
+          kind: "message",
+          content: long,
+          ...at("2026-11-16 10:10:00"),
+        },
+        {
+          role: "user",
+          label: "User",
+          kind: "message",
+          content: "Thanks",
+          ...at("2026-11-16 10:20:00"),
+        },
+      ],
+    };
+    render(<TicketItemPane payload={withLong} metadata={metadata} />);
+    const readMore = () => screen.queryByRole("button", { name: "Read more" });
+    expect(readMore()).toBeInTheDocument();
+    await user.type(
+      screen.getByRole("searchbox", { name: "Find in chat" }),
+      "mother and baby",
+    );
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(readMore()).not.toBeInTheDocument();
+    expect(screen.getByText(/Look after the mother and baby/)).not.toHaveClass(
+      "line-clamp-3",
+    );
+    await user.clear(screen.getByRole("searchbox", { name: "Find in chat" }));
+    expect(readMore()).toBeInTheDocument();
+  });
+});

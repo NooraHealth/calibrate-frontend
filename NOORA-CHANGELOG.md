@@ -11,6 +11,47 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.2.3 (not released)
+
+Slack note: Find in chat now opens a long automated message when the word you typed is inside the part that was folded away, so each "n of N" step takes you to a word you can see.
+
+For the team:
+
+- Cause: find counted words in the folded part of a long automated message (past three lines, or the original language underneath) but that text was not drawn, so the step had nowhere to go and the view stayed put. The next step then looked like a repeat of the last.
+- A message holding the typed words is now never folded while the search is on, and its Read more button is hidden meanwhile. Clearing the search folds it again.
+- Not yet checked: a count that moved from 5 to 6 in the recording. Needs the same ticket to reproduce.
+
+## v0.2.2 (not released)
+
+Slack note: No change for raters. This fixes a build problem that stopped v0.2.1 from reaching the test page.
+
+For the team:
+
+- The colours of the marked words in find in chat are now added from code, because the build stopped on the `::highlight` rule in `globals.css`.
+
+## v0.2.1 (not released)
+
+Slack note: Find in chat is easier to use. The box stays at the top of the chat while you scroll. It now marks the words themselves and counts every time a word appears, so the arrows (or Enter) take you through each one, even when a single message has it twice. The lit-up flash on a message is now a clean outline that follows the edge of the bubble.
+
+For the team:
+
+- The find bar is pinned to the top of the chat. Matches are marked in the text (orange, with the current one stronger) and each appearance is its own stop, counted over the text that is drawn (the translation and the original, or the original alone when the translation is off).
+- Finding or pressing j or k no longer writes anything into the address. Only a click on a timeline step does, as in v0.1.0. The `#t=` message links from v0.2.0 are gone.
+- The flash is a ring on the bubble itself, so it follows rounded edges, and it holds for a moment before it fades. A steady ring is used for readers who ask for less motion.
+- Left and right arrows change the case on ticket jobs, as up and down do. On a Mac, Cmd with the left arrow is the browser's Back, and it is left alone.
+
+## v0.2.0 (not released)
+
+Slack note: You can now find words in a ticket's chat and move around it from the keyboard. Type in the new "Find in chat" box (or press f) to see how many messages match and step between them with Enter. Press j for the next message and k for the previous one. The left and right arrow keys now change the case, like the up and down ones.
+
+For the team:
+
+- Find in chat: needs two letters, reads the original text and the English translation, centres each match and lights it, opens a folded run when the match is in it, and leaves the cursor in the box. Enter and the arrow buttons step on, Shift+Enter steps back, Escape clears.
+- `j` and `k` move through every message in time order, starting from the "Ticket opened" mark. `f` goes to the find box. None of them act while typing in a box or with Cmd, Ctrl or Alt held.
+- Left and right arrows change the case on ticket jobs, as up and down already did. The arrows are now ignored with Cmd, Ctrl or Alt held, so the browser's Back and Forward keep working. Other kinds of job keep their arrows as before.
+- Version line and the key hints sit under each ticket; `?noora_view=classic` hides the find box and the keys.
+- Ratings and their options are unchanged.
+
 ## v0.1.0 (not released)
 
 Slack note: The timeline at the top of a ticket now works as a set of links. Click Opened, First reply, Probed, Escalated or Closed and the chat scrolls to that message and lights it for a moment. The address updates to match, so a link can be sent to a colleague. If the message is hidden in a folded run, it opens.
