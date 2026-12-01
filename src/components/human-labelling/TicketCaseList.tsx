@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Tooltip } from "@/components/Tooltip";
+import type { CSSProperties } from "react";
+import { ResizeHandle } from "@/components/test-results/shared";
+import { useSavedColumnWidth } from "@/hooks/useSavedColumnWidth";
+import { typingInto } from "@/lib/typingInto";
+import { PaneFoldButton } from "./PaneFoldButton";
+
+const WIDTH_KEY = "calibrate:ticket-case-list-width";
+const MIN_PERCENT = 14;
+const MAX_PERCENT = 40;
 
 export type CaseStatus = "completed" | "in progress" | null;
 
@@ -48,35 +56,36 @@ function StatusIcon({ status }: { status: CaseStatus }) {
   );
 }
 
-/** Whether a key press happened while someone was typing somewhere. */
-function typingInto(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el) return false;
-  return (
-    el.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)
-  );
-}
-
 /**
  * The list of cases on the left of a ticket job, in the style of the standalone
  * safety viewer: one row per ticket with what the user first wrote, when it
  * opened and how long it stayed open, and its state. It can be searched (press
- * `/`), narrowed to the cases still to do, and folded away. On a phone it sits
+ * `/`), narrowed to the cases still to do, folded away with the arrow on its
+ * edge, and made wider or narrower by dragging that edge. On a phone it sits
  * above the ticket behind an "All cases" button.
  */
 export function TicketCaseList({
   rows,
   currentUuid,
   onSelect,
+  folded,
+  onFoldedChange,
 }: {
   rows: CaseRow[];
   currentUuid: string | null;
   onSelect: (uuid: string) => void;
+  folded: boolean;
+  onFoldedChange: (folded: boolean) => void;
 }) {
+  const { percent, startDrag } = useSavedColumnWidth(
+    WIDTH_KEY,
+    22,
+    MIN_PERCENT,
+    MAX_PERCENT,
+    "left",
+  );
   const [query, setQuery] = useState("");
   const [unfinishedOnly, setUnfinishedOnly] = useState(false);
-  const [folded, setFolded] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -99,13 +108,13 @@ export function TicketCaseList({
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (typingInto(e.target)) return;
       e.preventDefault();
-      setFolded(false);
+      onFoldedChange(false);
       setPhoneOpen(true);
       searchRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [onFoldedChange]);
 
   // Keep the case being read in view. Moves only the list, never the page.
   useEffect(() => {
@@ -121,11 +130,17 @@ export function TicketCaseList({
   // Written out in full so Tailwind can see every class.
   const panelClass = `${phoneOpen ? "flex" : "hidden"} ${folded ? "md:hidden" : "md:flex"}`;
   return (
+    <>
     <nav
       aria-label="List of cases"
       data-testid="ticket-case-list"
-      className={`shrink-0 border-b md:border-b-0 md:border-r border-border bg-surface-low md:flex md:flex-col md:min-h-0 ${
-        folded ? "md:w-12" : "md:w-72 lg:w-80"
+      style={
+        folded
+          ? undefined
+          : ({ "--case-list-width": `${percent}%` } as CSSProperties)
+      }
+      className={`relative shrink-0 border-b md:border-b-0 md:border-r border-border bg-surface-low md:flex md:flex-col md:min-h-0 ${
+        folded ? "md:w-9" : "md:w-[var(--case-list-width)]"
       }`}
     >
       {/* Phone: one button opens the list above the ticket. */}
@@ -141,18 +156,14 @@ export function TicketCaseList({
         </span>
       </button>
 
-      {/* Desktop, folded away: one button brings it back. */}
+      {/* Desktop, folded away: one arrow brings it back. */}
       {folded && (
-        <Tooltip content="Show the list of cases" position="right" className="hidden md:block">
-          <button
-            type="button"
-            aria-label="Show the list of cases"
-            onClick={() => setFolded(false)}
-            className="hidden md:flex h-10 w-12 cursor-pointer items-center justify-center text-on-surface-variant hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-          >
-            »
-          </button>
-        </Tooltip>
+        <PaneFoldButton
+          pane="cases"
+          folded
+          onClick={() => onFoldedChange(false)}
+          className="left-1.5"
+        />
       )}
 
       <div
@@ -175,16 +186,6 @@ export function TicketCaseList({
               placeholder="Search cases ( / )"
               className="h-11 md:h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-surface-container px-3 text-sm text-foreground outline-none placeholder:text-on-surface-variant focus-visible:ring-2 focus-visible:ring-secondary"
             />
-            <Tooltip content="Fold away the list" position="bottom" className="hidden md:block">
-              <button
-                type="button"
-                aria-label="Fold away the list of cases"
-                onClick={() => setFolded(true)}
-                className="hidden md:flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg bg-surface-container text-foreground hover:bg-surface-high outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-              >
-                «
-              </button>
-            </Tooltip>
           </div>
           <label className="flex min-h-11 md:min-h-8 cursor-pointer items-center gap-2 text-sm text-foreground">
             <input
@@ -243,5 +244,20 @@ export function TicketCaseList({
         )}
       </div>
     </nav>
+    {!folded && (
+      <>
+        <ResizeHandle
+          onMouseDown={startDrag}
+          label="Resize the list of cases"
+        />
+        <PaneFoldButton
+          pane="cases"
+          folded={false}
+          onClick={() => onFoldedChange(true)}
+          style={{ left: `calc(${percent}% - 12px)` }}
+        />
+      </>
+    )}
+    </>
   );
 }

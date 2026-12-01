@@ -19,6 +19,7 @@ import {
 } from "@/lib/onboarding/tours/labellingJob";
 import { ArrowDownIcon } from "@/components/icons";
 import { useDialogNavKeys } from "@/hooks/useDialogNavKeys";
+import { usePaneFolds } from "@/hooks/usePaneFolds";
 import { JobItemColumns } from "./JobItemColumns";
 import {
   getBinaryColor,
@@ -1267,6 +1268,14 @@ function AnnotateView({
   // A job of support tickets wears the Noora Health look; any other job, and the
   // reviewer's own view inside the app, look as they always did.
   const skin = hasTickets && !isAdmin;
+  const folds = usePaneFolds(skin);
+  // A question left unanswered is shown by scrolling to it, so it cannot stay folded away.
+  useEffect(() => {
+    if (missingAnswerKeys.size > 0 || missingReasoningKeys.size > 0) {
+      folds.setQuestionsFolded(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingAnswerKeys, missingReasoningKeys]);
   const wrapperClass = `${
     fillViewport
       ? "h-screen bg-background text-foreground flex flex-col overflow-hidden"
@@ -1520,7 +1529,7 @@ function AnnotateView({
           <ErrorNote className="mx-4 md:mx-6 mt-3">{topError}</ErrorNote>
         )}
 
-        <div className="flex-1 flex flex-col md:flex-row min-h-0">
+        <div className="relative flex-1 flex flex-col md:flex-row min-h-0">
           {skin ? (
             <TicketCaseList
               rows={caseRows}
@@ -1528,6 +1537,8 @@ function AnnotateView({
               onSelect={(uuid) =>
                 navigateTo(items.findIndex((it) => it.uuid === uuid))
               }
+              folded={folds.casesFolded}
+              onFoldedChange={folds.setCasesFolded}
             />
           ) : (
             <>
@@ -1620,7 +1631,7 @@ function AnnotateView({
             </>
           )}
 
-          <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden scroll-pt-28 noora:max-md:pb-24">
+          <div className="relative flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden scroll-pt-28 noora:max-md:pb-24">
             {!currentItem ? (
               <div className="flex items-center justify-center h-full p-8 text-sm text-muted-foreground w-full">
                 {filterActive
@@ -1633,6 +1644,12 @@ function AnnotateView({
                 canResize={!isAdmin}
                 leftHasOwnPadding={itemPaneHasOwnPadding(data.task.type)}
                 rightRef={evaluatorsPaneRef}
+                rightFolded={folds.questionsFolded}
+                onToggleRightFolded={
+                  skin
+                    ? () => folds.setQuestionsFolded(!folds.questionsFolded)
+                    : undefined
+                }
                 left={
                   <ItemPane
                     item={currentItem}

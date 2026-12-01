@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, setupUser, within } from "@/test-utils";
 import { fireEvent } from "@testing-library/react";
 import { TicketCaseList, type CaseRow } from "../TicketCaseList";
@@ -8,14 +9,38 @@ const rows: CaseRow[] = [
   { uuid: "c", position: 3, title: "Ticket cccc", status: "completed", preview: "", searchText: "ticket cccc" },
 ];
 
-function setup(currentUuid: string | null = "a") {
+/** Holds the fold the way the labelling page does, so the arrows can be clicked. */
+function Held({
+  currentUuid,
+  onSelect,
+  startFolded = false,
+}: {
+  currentUuid: string | null;
+  onSelect: (uuid: string) => void;
+  startFolded?: boolean;
+}) {
+  const [folded, setFolded] = useState(startFolded);
+  return (
+    <TicketCaseList
+      rows={rows}
+      currentUuid={currentUuid}
+      onSelect={onSelect}
+      folded={folded}
+      onFoldedChange={setFolded}
+    />
+  );
+}
+
+function setup(currentUuid: string | null = "a", startFolded = false) {
   const onSelect = jest.fn();
   const user = setupUser();
-  render(<TicketCaseList rows={rows} currentUuid={currentUuid} onSelect={onSelect} />);
+  render(<Held currentUuid={currentUuid} onSelect={onSelect} startFolded={startFolded} />);
   return { onSelect, user };
 }
 
 describe("TicketCaseList", () => {
+  beforeEach(() => window.localStorage.clear());
+
   it("shows each case with what the user wrote, its timing and its state", () => {
     setup();
     expect(screen.getByText("Fever since yesterday")).toBeInTheDocument();
@@ -82,13 +107,38 @@ describe("TicketCaseList", () => {
     expect(box).not.toHaveFocus();
   });
 
-  it("folds the list away and brings it back", async () => {
+  it("folds the list away with the arrow on its edge and brings it back", async () => {
     const { user } = setup();
-    await user.click(screen.getByRole("button", { name: "Fold away the list of cases" }));
     const list = screen.getByTestId("ticket-case-list");
-    expect(list.className).toContain("md:w-12");
-    await user.click(screen.getByRole("button", { name: "Show the list of cases" }));
-    expect(list.className).toContain("md:w-72");
+    expect(list.className).toContain("md:w-[var(--case-list-width)]");
+    await user.click(screen.getByRole("button", { name: "Hide the case list" }));
+    expect(list.className).toContain("md:w-9");
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show the case list" }));
+    expect(list.className).toContain("md:w-[var(--case-list-width)]");
+    expect(screen.getByRole("separator", { name: "Resize the list of cases" })).toBeInTheDocument();
+  });
+
+  it("opens a folded list when / is pressed to search", () => {
+    setup("a", true);
+    expect(screen.getByRole("button", { name: "Show the case list" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(screen.getByRole("button", { name: "Hide the case list" })).toBeInTheDocument();
+  });
+
+  it("starts at about a fifth of the row, and is wider once dragged and saved", () => {
+    window.localStorage.clear();
+    setup();
+    const list = screen.getByTestId("ticket-case-list");
+    expect(list.style.getPropertyValue("--case-list-width")).toBe("22%");
+    const handle = screen.getByRole("separator", { name: "Resize the list of cases" });
+    handle.parentElement!.getBoundingClientRect = () =>
+      ({ left: 0, width: 1000 }) as DOMRect;
+    fireEvent.mouseDown(handle);
+    fireEvent.mouseMove(document, { clientX: 300 });
+    fireEvent.mouseUp(document);
+    expect(list.style.getPropertyValue("--case-list-width")).toBe("30%");
+    expect(window.localStorage.getItem("calibrate:ticket-case-list-width")).toBe("30");
   });
 
   it("opens behind an All cases button on a phone, and closes once a case is picked", async () => {
@@ -105,18 +155,18 @@ describe("TicketCaseList", () => {
 
   it("keeps the case being read in view as the list scrolls", () => {
     const { rerender } = render(
-      <TicketCaseList rows={rows} currentUuid="a" onSelect={jest.fn()} />,
+      <TicketCaseList rows={rows} currentUuid="a" onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />,
     );
     const list = screen.getByRole("list");
     Object.defineProperty(list, "clientHeight", { configurable: true, value: 100 });
     const rowB = screen.getByRole("button", { name: "Case 2, in progress" });
     Object.defineProperty(rowB, "offsetTop", { configurable: true, value: 300 });
     Object.defineProperty(rowB, "offsetHeight", { configurable: true, value: 50 });
-    rerender(<TicketCaseList rows={rows} currentUuid="b" onSelect={jest.fn()} />);
+    rerender(<TicketCaseList rows={rows} currentUuid="b" onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />);
     expect(list.scrollTop).toBe(250);
     list.scrollTop = 600;
-    rerender(<TicketCaseList rows={rows} currentUuid={null} onSelect={jest.fn()} />);
-    rerender(<TicketCaseList rows={rows} currentUuid="b" onSelect={jest.fn()} />);
+    rerender(<TicketCaseList rows={rows} currentUuid={null} onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />);
+    rerender(<TicketCaseList rows={rows} currentUuid="b" onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />);
     expect(list.scrollTop).toBe(300);
   });
 });

@@ -11,6 +11,19 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.3.0 (not released)
+
+Slack note: On a ticket you can now fold the list of cases and the questions away with the round arrows on their edges, so the chat has the whole page. Press `[` for the list and `]` for the questions. The list can also be dragged wider or narrower. Your choices are remembered on this browser.
+
+For the team:
+
+- Two arrows, one on the edge of the case list and one on the edge of the questions. The chat is never folded, so there is always something to read. Folded panes leave a slim strip with the arrow to bring them back.
+- The questions stay drawn while folded, so nothing typed is lost. If Submit finds a question still to answer, the questions open again.
+- The case list width is a share of the page (14% to 40%, starting at 22%), remembered for every job. The chat and questions divider was already draggable and is unchanged.
+- The old « button in the case list's search row is replaced by the left arrow. `/` still opens a folded list to search.
+- Only ticket jobs get this. Other jobs and the reviewer's own view look as they did.
+- Not in this version: a separate focus key and the folds for earlier and later messages (v0.3.1).
+
 ## v0.2.3 (not released)
 
 Slack note: Find in chat now opens a long automated message when the word you typed is inside the part that was folded away, so each "n of N" step takes you to a word you can see.
