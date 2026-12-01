@@ -54,10 +54,7 @@ export type TicketNote = {
 };
 
 /** The labels that make a note a candidate response. Exact, case-sensitive. */
-export const RESPONSE_NOTE_LABELS: readonly string[] = [
-  "Response 1",
-  "Response 2",
-];
+export const RESPONSE_NOTE_LABELS: readonly string[] = ["Response 1", "Response 2"];
 
 /** The labels of notes that move out of the transcript into the questions panel. Exact, case-sensitive. */
 export const PANEL_NOTE_LABELS: readonly string[] = [
@@ -250,10 +247,12 @@ function readTurn(turn: unknown): TicketEvent | null {
 
 /** Ends with a question mark, ignoring trailing spaces, emoji and WhatsApp's *bold* or _italic_ marks. */
 export function endsWithQuestion(text: string): boolean {
-  return /[?？][\s\p{Extended_Pictographic}️‍*_~"'”’)\]]*$/u.test(text.trim());
+  return /[?？][\s\p{Extended_Pictographic}️‍*_~"'”’)\]]*$/u.test(
+    text.trim(),
+  );
 }
 
-const MEDIA_KINDS = ["audio", "image", "video", "document"] as const;
+const MEDIA_KINDS =["audio", "image", "video", "document"] as const;
 
 function readMedia(v: unknown): TicketMedia | null {
   const m = asRecord(v);
@@ -288,8 +287,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     if (!e) continue;
     // Summary and profile notes are not part of the conversation: they go to the
     // questions panel and take no place in the timeline, the folds or the counts.
-    if (e.kind === "note" && e.variant === "panel")
-      panel.push({ label: e.label, text: e.text });
+    if (e.kind === "note" && e.variant === "panel") panel.push({ label: e.label, text: e.text });
     else read.push(e);
   }
   const landsOnOpened =
@@ -316,8 +314,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
       id: "",
       ts: istToMs(escalatedAt),
       atIst: escalatedAt,
-      toMedicalOfficer:
-        metaValue(metadata, "Escalated to") === "Medical Officer",
+      toMedicalOfficer: metaValue(metadata, "Escalated to") === "Medical Officer",
     });
   }
   // Stable, so a note and the escalation it follows keep the order they were sent in.
@@ -360,23 +357,11 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   // reply or the escalation as it really did.
   const timed: { ts: number; step: TicketStep }[] = [];
   const add = (step: TicketStep) => timed.push({ ts: istToMs(step.at), step });
-  if (openedAt)
-    add({ key: "opened", label: "Opened", at: openedAt, targetId: "opened" });
+  if (openedAt) add({ key: "opened", label: "Opened", at: openedAt, targetId: "opened" });
   const escalation = events.find((e) => e.kind === "escalation");
-  if (escalatedAt)
-    add({
-      key: "escalated",
-      label: "Escalated",
-      at: escalatedAt,
-      targetId: escalation?.id,
-    });
+  if (escalatedAt) add({ key: "escalated", label: "Escalated", at: escalatedAt, targetId: escalation?.id });
   if (firstReply)
-    add({
-      key: "first-reply",
-      label: "First reply",
-      at: firstReply.atIst,
-      targetId: firstReply.id,
-    });
+    add({ key: "first-reply", label: "First reply", at: firstReply.atIst, targetId: firstReply.id });
   if (probes.length > 0)
     add({
       key: "probed",
@@ -385,8 +370,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
       note: probes.length > 1 ? `${probes.length} questions` : undefined,
       targetId: probes[0].id,
     });
-  if (closedAt)
-    add({ key: "closed", label: "Closed", at: closedAt, targetId: "closed" });
+  if (closedAt) add({ key: "closed", label: "Closed", at: closedAt, targetId: "closed" });
   // Stable, so steps at the same second keep the order they were added in.
   timed.sort((a, b) => a.ts - b.ts || 0);
   const steps = timed.map((t) => t.step);
@@ -412,10 +396,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
 }
 
 /** Whether a ticket opens at its "Ticket opened" section on every switch. False for anything that is not such a ticket. */
-export function ticketLandsOnOpened(
-  payload: unknown,
-  metadata?: Meta,
-): boolean {
+export function ticketLandsOnOpened(payload: unknown, metadata?: Meta): boolean {
   return parseTicket(payload, metadata)?.landsOnOpened ?? false;
 }
 
@@ -430,10 +411,7 @@ export function rubricTaskTitle(name: string): string {
 }
 
 /** The summary and profile notes of a ticket item, for the card at the top of the questions panel. Empty for anything that is not a ticket. */
-export function ticketPanelNotes(
-  payload: unknown,
-  metadata?: Meta,
-): TicketPanelNote[] {
+export function ticketPanelNotes(payload: unknown, metadata?: Meta): TicketPanelNote[] {
   return parseTicket(payload, metadata)?.panel ?? [];
 }
 
@@ -445,9 +423,7 @@ export function ticketPanelNotes(
  */
 export function ticketTitle(name: string): string {
   const id = name.trim();
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)
-    ? `Ticket ${id.slice(0, 8)}`
-    : id;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? `Ticket ${id.slice(0, 8)}` : id;
 }
 
 /** What a ticket looks like as one row of the list of cases. */
@@ -475,21 +451,15 @@ export function ticketRowSummary(
   metadata: Meta,
 ): TicketRowSummary {
   const ticket = parseTicket(payload, metadata);
-  const events = ticket
-    ? [...ticket.earlier, ...ticket.during, ...ticket.later]
-    : [];
-  const messages = events.filter(
-    (e): e is TicketMessage => e.kind === "message",
-  );
+  const events = ticket ? [...ticket.earlier, ...ticket.during, ...ticket.later] : [];
+  const messages = events.filter((e): e is TicketMessage => e.kind === "message");
   const readable = (m: TicketMessage) => (m.english ?? m.text).trim();
   // The first thing the user wrote while the ticket was open; the chat's older
   // history is a fallback, then anything at all.
   const first =
     ticket?.during.find(
       (e): e is TicketMessage =>
-        e.kind === "message" &&
-        e.who === "user" &&
-        (!!readable(e) || !!e.media),
+        e.kind === "message" && e.who === "user" && (!!readable(e) || !!e.media),
     ) ??
     messages.find((m) => m.who === "user" && (!!readable(m) || !!m.media)) ??
     null;

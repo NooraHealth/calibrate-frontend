@@ -173,16 +173,8 @@ describe("LlmGeneralItemPane name pills", () => {
     render(
       <LlmGeneralItemPane
         payload={{
-          input: {
-            content: "hi",
-            label: "Caller",
-            versions: { Hindi: "नमस्ते" },
-          },
-          output: {
-            content: "ok",
-            label: "AI draft",
-            versions: { Nurse: "fine" },
-          },
+          input: { content: "hi", label: "Caller", versions: { Hindi: "नमस्ते" } },
+          output: { content: "ok", label: "AI draft", versions: { Nurse: "fine" } },
         }}
       />,
     );
@@ -197,9 +189,7 @@ describe("LlmGeneralItemPane name pills", () => {
   it("still draws the expected answer when input and output are empty", () => {
     render(
       <LlmGeneralItemPane
-        payload={{
-          expected_tool_calls: [{ tool: "book_train", arguments: {} }],
-        }}
+        payload={{ expected_tool_calls: [{ tool: "book_train", arguments: {} }] }}
       />,
     );
     expect(screen.getByText("Expected answer")).toBeInTheDocument();

@@ -82,15 +82,12 @@ describe("normaliseHistoryItem", () => {
       "tool",
       { role: "tool", content: "ok", tool_call_id: "call-1", ...extras },
     ],
-  ])(
-    "drops label and versions on a %s turn, which never shows them",
-    (_name, raw) => {
-      const turn = normaliseHistoryItem(raw);
-      expect(turn).not.toBeNull();
-      expect(turn).not.toHaveProperty("label");
-      expect(turn).not.toHaveProperty("versions");
-    },
-  );
+  ])("drops label and versions on a %s turn, which never shows them", (_name, raw) => {
+    const turn = normaliseHistoryItem(raw);
+    expect(turn).not.toBeNull();
+    expect(turn).not.toHaveProperty("label");
+    expect(turn).not.toHaveProperty("versions");
+  });
 
   it.each([
     ["user", { role: "user", content: "Hi" }],

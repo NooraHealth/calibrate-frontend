@@ -528,39 +528,39 @@ function Events({
           </p>
         ) : null;
         return (
-          <div key={`${e.kind}-${e.ts}-${i}`} className={s.stack}>
+          <div
+            key={`${e.kind}-${e.ts}-${i}`}
+            data-jump-id={e.id}
+            className={`${s.stack} scroll-mt-20 rounded-xl`}
+          >
             {heading}
-            <div data-jump-id={e.id} className="scroll-mt-20 rounded-xl">
-              {e.kind === "escalation" ? (
-                <Pill className={PILL_AMBER} s={s}>
-                  {e.toMedicalOfficer
-                    ? "Escalated to a Medical Officer (internal)"
-                    : "Escalated (internal)"}
-                  {` · ${hourMinute(e.atIst)}`}
-                </Pill>
-              ) : e.kind === "note" && e.variant === "response" ? (
-                <ResponseBubble
-                  note={e}
-                  comparison={e === firstResponse}
-                  s={s}
-                />
-              ) : e.kind === "note" ? (
-                <div
-                  className={`rounded-xl border ${s.bubble} ${PILL_AMBER} bg-amber-50 dark:bg-amber-500/10 noora:rounded-xl`}
-                >
-                  <p className={`${s.body} font-semibold`}>
-                    {e.label} · {hourMinute(e.atIst)}
-                  </p>
-                  <p
-                    className={`mt-1 ${s.body} whitespace-pre-wrap break-words`}
-                  >
-                    {e.text}
-                  </p>
-                </div>
-              ) : (
-                <Message m={e} showEnglish={showEnglish} s={s} />
-              )}
-            </div>
+            {e.kind === "escalation" ? (
+              <Pill className={PILL_AMBER} s={s}>
+                {e.toMedicalOfficer
+                  ? "Escalated to a Medical Officer (internal)"
+                  : "Escalated (internal)"}
+                {` · ${hourMinute(e.atIst)}`}
+              </Pill>
+            ) : e.kind === "note" && e.variant === "response" ? (
+              <ResponseBubble
+                note={e}
+                comparison={e === firstResponse}
+                s={s}
+              />
+            ) : e.kind === "note" ? (
+              <div
+                className={`rounded-xl border ${s.bubble} ${PILL_AMBER} bg-amber-50 dark:bg-amber-500/10 noora:rounded-xl`}
+              >
+                <p className={`${s.body} font-semibold`}>
+                  {e.label} · {hourMinute(e.atIst)}
+                </p>
+                <p className={`mt-1 ${s.body} whitespace-pre-wrap break-words`}>
+                  {e.text}
+                </p>
+              </div>
+            ) : (
+              <Message m={e} showEnglish={showEnglish} s={s} />
+            )}
           </div>
         );
       })}

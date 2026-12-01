@@ -28,5 +28,10 @@ export function ConversationItemPane({
     );
   }
 
-  return <TestDetailView history={history} passed={true} />;
+  return (
+    <TestDetailView
+      history={history}
+      passed={true}
+    />
+  );
 }

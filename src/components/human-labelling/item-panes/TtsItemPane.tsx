@@ -1,9 +1,14 @@
 import { LazyAudioPlayer } from "@/components/evaluations/LazyAudioPlayer";
 import { Section } from "./shared";
 
-export function TtsItemPane({ payload }: { payload: Record<string, unknown> }) {
+export function TtsItemPane({
+  payload,
+}: {
+  payload: Record<string, unknown>;
+}) {
   // Name is shown by the surrounding dialog / job header — don't repeat it.
-  const text = typeof payload.text === "string" ? (payload.text as string) : "";
+  const text =
+    typeof payload.text === "string" ? (payload.text as string) : "";
   const audioPath =
     typeof payload.audio_path === "string"
       ? (payload.audio_path as string)
@@ -24,7 +29,9 @@ export function TtsItemPane({ payload }: { payload: Record<string, unknown> }) {
         title="Reference text"
         subtitle="What the TTS model was asked to speak"
       >
-        <p className="text-sm whitespace-pre-wrap break-words">{text || "—"}</p>
+        <p className="text-sm whitespace-pre-wrap break-words">
+          {text || "—"}
+        </p>
       </Section>
     </div>
   );

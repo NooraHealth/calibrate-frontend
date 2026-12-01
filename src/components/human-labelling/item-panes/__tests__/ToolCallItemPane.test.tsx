@@ -202,9 +202,7 @@ describe("ToolCallItemPane", () => {
   it("still draws the expected answer when the agent's side is empty", () => {
     render(
       <ToolCallItemPane
-        payload={{
-          expected_tool_calls: [{ tool: "book_train", arguments: {} }],
-        }}
+        payload={{ expected_tool_calls: [{ tool: "book_train", arguments: {} }] }}
       />,
     );
     expect(screen.getByText("Expected answer")).toBeInTheDocument();
