@@ -157,11 +157,11 @@ describe("TicketBand", () => {
 });
 
 describe("the messages", () => {
-  it("marks an emergency and a question with a faded ring, and tags with a robot or a stethoscope", () => {
+  it("draws no ! or ? mark on a message, and tags with a robot or a stethoscope", () => {
     render(<TicketItemPane payload={{ ...payload, transcript: payload.transcript.map((t) => ({ ...t })) }} metadata={meta} />);
     const chat = within(screen.getByTestId("ticket-messages"));
-    expect(chat.getByTestId("marker-emergency")).toHaveAttribute("aria-label", "Marked as an emergency");
-    expect(chat.getByTestId("marker-probe")).toHaveAttribute("aria-label", "The MSE asked a question");
+    expect(chat.queryByTestId("marker-emergency")).not.toBeInTheDocument();
+    expect(chat.queryByTestId("marker-probe")).not.toBeInTheDocument();
     // Chats that are not rubric tickets keep every tag.
     expect(chat.getByText("ai-Medical").querySelector("[data-tag-icon=ai]")).not.toBeNull();
     expect(chat.getByText("is-medical").querySelector("[data-tag-icon=person]")).not.toBeNull();
