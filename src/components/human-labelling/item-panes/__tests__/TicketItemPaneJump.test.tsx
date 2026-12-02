@@ -1,9 +1,15 @@
 import React from "react";
 import { act, fireEvent, waitFor } from "@testing-library/react";
-import { render, screen, setupUser } from "@/test-utils";
+import { render, screen, setupUser, within } from "@/test-utils";
 import { istToMs } from "@/lib/ticketView";
 import { NOORA_VERSION } from "@/lib/noora/version";
 import { TicketItemPane } from "../TicketItemPane";
+
+/** Opens the find field in the band, as a reader does with the Find button. */
+const openFind = async (user: ReturnType<typeof setupUser>) => {
+  await user.click(screen.getByRole("button", { name: "Find in chat" }));
+  return screen.getByRole("searchbox", { name: "Find in chat" });
+};
 
 const at = (s: string) => ({ at_ist: s, ts: istToMs(s) });
 
@@ -216,7 +222,9 @@ describe("TicketItemPane version and switches", () => {
   it("draws the steps as plain text in the classic view", () => {
     window.history.replaceState(null, "", "/?noora_view=classic");
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    expect(screen.getByText("Probed")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Ticket timeline" })).getByText("Probed"),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("ticket-step-probed")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /^Jump to/ }),
@@ -281,9 +289,10 @@ describe("TicketItemPane keys, find and message links", () => {
     expect(scrolled.length).toBeLessThanOrEqual(before + 1);
   });
 
-  it("does not take j, k or f while the reader is typing, or with a modifier held", () => {
+  it("does not take j, k or f while the reader is typing, or with a modifier held", async () => {
+    const user = setupUser();
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    const box = await openFind(user);
     box.focus();
     fireEvent.keyDown(box, { key: "j" });
     expect(scrolled).toHaveLength(0);
@@ -303,7 +312,7 @@ describe("TicketItemPane keys, find and message links", () => {
   it("finds words, counts the matches and steps between them with Enter", async () => {
     const user = setupUser();
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    const box = await openFind(user);
     await user.type(box, "ticket");
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
     // The match is in a folded run, which opens, and the page scrolls to the words themselves.
@@ -347,7 +356,7 @@ describe("TicketItemPane keys, find and message links", () => {
     };
     render(<TicketItemPane payload={twice} metadata={metadata} />);
     await user.type(
-      screen.getByRole("searchbox", { name: "Find in chat" }),
+      await openFind(user),
       "fever",
     );
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
@@ -365,18 +374,31 @@ describe("TicketItemPane keys, find and message links", () => {
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
   });
 
-  it("keeps the find box pinned to the top while the chat scrolls", () => {
+  it("keeps the band, with the find button in it, at the top while the chat scrolls", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    expect(screen.getByRole("search", { name: "Find in chat" })).toHaveClass(
-      "sticky",
-      "top-0",
-    );
+    const band = screen.getByTestId("ticket-band");
+    expect(band).toHaveClass("md:sticky", "md:top-0");
+    expect(within(band).getByRole("button", { name: "Find in chat" })).toBeInTheDocument();
+  });
+
+  it("opens the find field in place of the empty space, and puts it away with its close button", async () => {
+    const user = setupUser();
+    render(<TicketItemPane payload={payload} metadata={metadata} />);
+    const box = await openFind(user);
+    expect(box).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Find in chat" })).not.toBeInTheDocument();
+    await user.type(box, "ticket");
+    await user.click(screen.getByRole("button", { name: "Close find" }));
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Find in chat" })).toBeInTheDocument();
+    // Closing clears the words, so reopening starts fresh.
+    expect(await openFind(user)).toHaveValue("");
   });
 
   it("steps with the arrow buttons and says when nothing matches", async () => {
     const user = setupUser();
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    const box = await openFind(user);
     expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
     await user.type(box, "ticket");
     await user.click(screen.getByRole("button", { name: "Next match" }));
@@ -392,7 +414,7 @@ describe("TicketItemPane keys, find and message links", () => {
   it("clears the search with Escape and says nothing for one letter", async () => {
     const user = setupUser();
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    const box = await openFind(user);
     await user.type(box, "t");
     expect(screen.queryByText(/ of \d/)).not.toBeInTheDocument();
     await user.type(box, "icket");
@@ -419,6 +441,7 @@ describe("TicketItemPane keys, find and message links", () => {
     expect(
       screen.queryByRole("searchbox", { name: "Find in chat" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Find in chat" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("ticket-keys")).not.toBeInTheDocument();
     press("j");
     expect(scrolled).toHaveLength(0);
@@ -450,7 +473,7 @@ describe("TicketItemPane keys, find and message links", () => {
     const readMore = () => screen.queryByRole("button", { name: "Read more" });
     expect(readMore()).toBeInTheDocument();
     await user.type(
-      screen.getByRole("searchbox", { name: "Find in chat" }),
+      await openFind(user),
       "mother and baby",
     );
     expect(screen.getByText("1 of 1")).toBeInTheDocument();

@@ -6,6 +6,9 @@ import { TICKET_HELP } from "@/lib/ticketHelp";
 import { ItemPane, rightColumnMetadata } from "../../AnnotationJobView";
 import type { Item } from "../../AnnotationJobView";
 
+/** The chat only: the band above it repeats the first thing the user wrote as the ticket's title. */
+const chat = () => within(screen.getByTestId("ticket-messages"));
+
 const at = (s: string) => ({ at_ist: s, ts: istToMs(s) });
 
 const payload = {
@@ -65,11 +68,11 @@ const metadata = [
 describe("TicketItemPane", () => {
   it("draws the case details and the timeline", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    expect(screen.getByText("Case details")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Case details" })).toBeInTheDocument();
     expect(screen.getByText("Area")).toBeInTheDocument();
     expect(screen.getByText("anc edd")).toBeInTheDocument();
     expect(screen.getByText("hindi")).toBeInTheDocument();
-    expect(screen.getByText("Ticket timeline")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Ticket timeline" })).toBeInTheDocument();
     expect(screen.getByText("Escalated")).toBeInTheDocument();
     expect(screen.getByText("First reply")).toBeInTheDocument();
   });
@@ -87,7 +90,7 @@ describe("TicketItemPane", () => {
   it("shows the translation first with the original under it, and can switch it off", async () => {
     const user = setupUser();
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    expect(screen.getByText("So is everything normal?")).toBeInTheDocument();
+    expect(chat().getByText("So is everything normal?")).toBeInTheDocument();
     expect(screen.getByText("Kya phir sab normal hay")).toBeInTheDocument();
 
     const toggle = screen.getByRole("switch", { name: /English translation/ });
@@ -95,7 +98,7 @@ describe("TicketItemPane", () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(
-      screen.queryByText("So is everything normal?"),
+      chat().queryByText("So is everything normal?"),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Kya phir sab normal hay")).toBeInTheDocument();
   });
@@ -103,14 +106,14 @@ describe("TicketItemPane", () => {
   it("shows the escalation, the staff note and the message flags", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(
-      screen.getByText("Escalated to a Medical Officer (internal) · 19:46"),
+      screen.getByText("Escalated to a Medical Officer · 19:46"),
     ).toBeInTheDocument();
     expect(screen.getByText("NOTE: MSE to MO · 19:46")).toBeInTheDocument();
     expect(
       screen.getByText("QUERY-I had my checkup today"),
     ).toBeInTheDocument();
     expect(screen.getByText("ai-Medical")).toBeInTheDocument();
-    expect(screen.getByText("Marked as emergency")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Marked as an emergency" })).toBeInTheDocument();
     expect(screen.getByText("[Audio message]")).toBeInTheDocument();
   });
 
@@ -244,10 +247,10 @@ describe("TicketItemPane", () => {
       />,
     );
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
-    expect(screen.getByText("Hello")).toBeInTheDocument();
-    expect(screen.queryByText("Case details")).not.toBeInTheDocument();
+    expect(chat().getByText("Hello")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Case details" })).not.toBeInTheDocument();
     // No opening, closing or reply time to put on a timeline.
-    expect(screen.queryByText("Ticket timeline")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Ticket timeline" })).not.toBeInTheDocument();
   });
 
   it("says plainly when the escalation is not to a Medical Officer", () => {
@@ -260,7 +263,7 @@ describe("TicketItemPane", () => {
         ]}
       />,
     );
-    expect(screen.getByText("Escalated (internal) · 19:46")).toBeInTheDocument();
+    expect(chat().getByText("Escalated · 19:46")).toBeInTheDocument();
   });
 
   it("marks a file with no words as one that cannot be played, in place of its placeholder", () => {
@@ -304,7 +307,7 @@ describe("TicketItemPane", () => {
         metadata={[]}
       />,
     );
-    expect(screen.getByText("This is the powder")).toBeInTheDocument();
+    expect(chat().getByText("This is the powder")).toBeInTheDocument();
     expect(screen.getByTestId("ticket-media")).toHaveTextContent(
       "Image · cannot be played here",
     );
@@ -346,7 +349,9 @@ describe("TicketItemPane", () => {
     );
     const pane = screen.getByTestId("ticket-pane");
     expect(pane).toHaveAttribute("data-density", "comfortable");
-    expect(pane.className).toContain("space-y-4");
+    expect(screen.getByTestId("ticket-messages").className).toContain(
+      "space-y-4",
+    );
     const spacious = screen.getByText("QUERY-I had my checkup today").parentElement!;
     expect(spacious.className).toContain("px-4 py-3");
 
@@ -355,12 +360,13 @@ describe("TicketItemPane", () => {
     );
     const compact = screen.getByTestId("ticket-pane");
     expect(compact).toHaveAttribute("data-density", "compact");
-    expect(compact.className).toContain("space-y-2");
-    expect(compact.className).not.toContain("space-y-4");
+    const messages = screen.getByTestId("ticket-messages");
+    expect(messages.className).toContain("space-y-2");
+    expect(messages.className).not.toContain("space-y-4");
     const tight = screen.getByText("QUERY-I had my checkup today").parentElement!;
     expect(tight.className).toContain("px-3 py-1.5");
     // The same words are on screen either way.
-    expect(screen.getByText("So is everything normal?")).toBeInTheDocument();
+    expect(chat().getByText("So is everything normal?")).toBeInTheDocument();
   });
 
   it("draws nothing for an item that is not a ticket", () => {
@@ -494,7 +500,7 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(within(bubbles[1]).getByText("Response 2")).toBeInTheDocument();
     expect(within(bubbles[1]).getByText("Second candidate text")).toBeInTheDocument();
     for (const b of bubbles) {
-      expect(b.className).toContain("md:max-w-[75%]");
+      expect(b.className).toContain("md:max-w-[78%]");
       expect(b.className).toContain("md:ml-auto");
       expect(b.innerHTML).not.toMatch(/amber/);
       expect(b.textContent).not.toMatch(/·|\d\d:\d\d/);
@@ -503,25 +509,24 @@ describe("candidate responses and panel notes in the pane", () => {
 
   it("sits on the same side, and in the same colour, as an MSE message", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    const mse = screen.getByText("MSE").closest("div.max-w-full") as HTMLElement;
+    const mse = chat().getByText("MSE").closest("div.max-w-full") as HTMLElement;
     expect(mse.className).toContain("md:ml-auto");
     const mseSurface = mse.firstElementChild as HTMLElement;
     for (const b of screen.getAllByTestId("ticket-response")) {
-      const surface = b.querySelector("div.rounded-xl") as HTMLElement;
-      expect(surface.className).toContain("bg-muted/40");
-      expect(surface.className).toContain("noora:bg-secondary-container");
-      expect(mseSurface.className).toContain("bg-muted/40");
+      const surface = b.querySelector("div[data-ticket-bubble]") as HTMLElement;
+      expect(surface.className).toContain("bg-[#E3F4FB]");
+      expect(mseSurface.className).toContain("bg-[#E3F4FB]");
     }
     // A user's message is on the other side.
-    const user = screen.getByText("Is my baby ok").closest("div.max-w-full") as HTMLElement;
+    const user = chat().getByText("Is my baby ok").closest("div.max-w-full") as HTMLElement;
     expect(user.className).not.toContain("md:ml-auto");
   });
 
-  it("takes the full width on a phone: the 75% only applies from the medium breakpoint", () => {
+  it("takes the full width on a phone: the 78% only applies from the medium breakpoint", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
     for (const b of screen.getAllByTestId("ticket-response")) {
       expect(b.className).toContain("max-w-full");
-      expect(b.className).not.toMatch(/(^|\s)max-w-\[75%\]/);
+      expect(b.className).not.toMatch(/(^|\s)max-w-\[78%\]/);
     }
   });
 
@@ -616,7 +621,7 @@ describe("candidate responses and panel notes in the pane", () => {
         .filter((b) => b.hasAttribute("aria-expanded")),
     ).toHaveLength(2);
     // Between Opened and Closed the messages and the responses are open.
-    expect(screen.getByText("Is my baby ok")).toBeInTheDocument();
+    expect(chat().getByText("Is my baby ok")).toBeInTheDocument();
     expect(screen.getAllByTestId("ticket-response")).toHaveLength(2);
     // Before and after stay folded until asked for.
     expect(screen.queryByText("Long before")).not.toBeInTheDocument();
@@ -644,7 +649,7 @@ describe("candidate responses and panel notes in the pane", () => {
 
   it("is open on load with no Opened or Closed time at all", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={null} />);
-    expect(screen.getByText("Is my baby ok")).toBeInTheDocument();
+    expect(chat().getByText("Is my baby ok")).toBeInTheDocument();
     expect(screen.getAllByTestId("ticket-response")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /earlier|later/ })).not.toBeInTheDocument();
   });
@@ -659,7 +664,7 @@ describe("candidate responses and panel notes in the pane", () => {
     );
     const surface = screen
       .getAllByTestId("ticket-response")[0]
-      .querySelector("div.rounded-xl") as HTMLElement;
+      .querySelector("div[data-ticket-bubble]") as HTMLElement;
     expect(surface.className).toContain("px-3");
     expect(surface.className).toContain("py-1.5");
   });
@@ -898,7 +903,7 @@ describe("what a rater is not told about the responses", () => {
     expect(screen.queryByText("AI-Date")).not.toBeInTheDocument();
     expect(screen.getByText("Probed")).toBeInTheDocument();
     expect(screen.getByText("is-medical")).toBeInTheDocument();
-    expect(screen.getByText("Marked as emergency")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Marked as an emergency" })).toBeInTheDocument();
   });
 
   it("draws no empty row of tags when every tag was the pipeline's", () => {
@@ -907,7 +912,7 @@ describe("what a rater is not told about the responses", () => {
       transcript: [{ ...rubric.transcript[0], tags: ["ai-Medical"], emergency_tag: false }, ...rubric.transcript.slice(1)],
     };
     const { container } = render(<TicketItemPane payload={only} metadata={openMeta} />);
-    expect(container.querySelector(".gap-1\\.5")).toBeNull();
+    expect(container.querySelector("[aria-label=Tags]")).toBeNull();
   });
 
   it("still shows every tag on a ticket without candidate responses, as a Safety Review ticket does", () => {

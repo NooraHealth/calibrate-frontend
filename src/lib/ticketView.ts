@@ -103,7 +103,20 @@ export type TicketStep = {
   targetId?: string;
 };
 
+/** What a rater needs to see at a glance, drawn as chips under the title. */
+export type TicketFlags = {
+  /** Some message on the ticket carries the emergency tag. */
+  emergency: boolean;
+  /** When and to whom the ticket was escalated, or null when it was not. */
+  escalated: { at: string; toMedicalOfficer: boolean } | null;
+  /** The nurse asked the user a question while the ticket was open. */
+  probed: boolean;
+};
+
 export type Ticket = {
+  /** What the user first wrote (in English when there is a translation), which names the ticket. Empty when there is nothing readable. */
+  title: string;
+  flags: TicketFlags;
   language: string;
   facts: TicketFact[];
   /** Summary and profile notes, in the order they were sent, kept out of the timeline. */
@@ -130,6 +143,7 @@ export const ENGLISH_VERSION = "English translation";
 /** The case details shown in the strip, in order, by the key they are stored under. */
 const FACT_KEYS = [
   "Condition area",
+  "State",
   "Language",
   "Expected due date",
   "Time until due",
@@ -252,6 +266,33 @@ export function endsWithQuestion(text: string): boolean {
   );
 }
 
+/** A nurse's message that asks the user something: the question mark ends the text or its translation. */
+export function isProbeMessage(m: TicketMessage): boolean {
+  return (
+    m.who === "mse" &&
+    !m.placeholder &&
+    (endsWithQuestion(m.text) ||
+      (m.english !== null && endsWithQuestion(m.english)))
+  );
+}
+
+/** What a message says, in English when there is a translation. A file's "[Audio message]" stand-in is not words. */
+function words(m: TicketMessage): string {
+  return m.placeholder ? "" : (m.english ?? m.text).trim();
+}
+
+/** The first thing the user wrote while the ticket was open (older history is a fallback), in English when there is a translation. */
+function firstUserMessage(
+  during: TicketEvent[],
+  all: TicketEvent[],
+): TicketMessage | null {
+  const wrote = (e: TicketEvent): e is TicketMessage =>
+    e.kind === "message" &&
+    e.who === "user" &&
+    (!!words(e) || !!e.media);
+  return during.find(wrote) ?? all.find(wrote) ?? null;
+}
+
 const MEDIA_KINDS =["audio", "image", "video", "document"] as const;
 
 function readMedia(v: unknown): TicketMedia | null {
@@ -263,6 +304,14 @@ function readMedia(v: unknown): TicketMedia | null {
     : "other";
   return { kind, mime: str(m.mime) };
 }
+
+const MEDIA_NAME = {
+  audio: "Audio message",
+  image: "Image",
+  video: "Video",
+  document: "Document",
+  other: "Attachment",
+} as const;
 
 /** Whether this item holds a ticket, so the usual conversation pane is not used. */
 export function isTicketPayload(payload: unknown): boolean {
@@ -345,12 +394,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   // question mark: the nurse asking the user for more. The user's own questions
   // and automated messages do not count.
   const probes = during.filter(
-    (e): e is TicketMessage =>
-      e.kind === "message" &&
-      e.who === "mse" &&
-      !e.placeholder &&
-      (endsWithQuestion(e.text) ||
-        (e.english !== null && endsWithQuestion(e.english))),
+    (e): e is TicketMessage => e.kind === "message" && isProbeMessage(e),
   );
 
   // In the order they happened, so a probe sits before or after the first
@@ -381,7 +425,24 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     if (value) facts.push({ label, value });
   }
 
+  const first = firstUserMessage(during, events);
+  const title = first
+    ? words(first) || (first.media ? MEDIA_NAME[first.media.kind] : "")
+    : "";
+
   return {
+    title,
+    flags: {
+      emergency: events.some((e) => e.kind === "message" && e.emergencyTag),
+      escalated: escalatedAt
+        ? {
+            at: escalatedAt,
+            toMedicalOfficer:
+              metaValue(metadata, "Escalated to") === "Medical Officer",
+          }
+        : null,
+      probed: probes.length > 0,
+    },
     language: metaValue(metadata, "Language"),
     facts,
     panel,
@@ -434,14 +495,6 @@ export type TicketRowSummary = {
   searchText: string;
 };
 
-const MEDIA_NAME = {
-  audio: "Audio message",
-  image: "Image",
-  video: "Video",
-  document: "Document",
-  other: "Attachment",
-} as const;
-
 /**
  * Reads the line a ticket gets in the list of cases: what the user first wrote,
  * plus the text a search looks through.
@@ -453,19 +506,7 @@ export function ticketRowSummary(
   const ticket = parseTicket(payload, metadata);
   const events = ticket ? [...ticket.earlier, ...ticket.during, ...ticket.later] : [];
   const messages = events.filter((e): e is TicketMessage => e.kind === "message");
-  const readable = (m: TicketMessage) => (m.english ?? m.text).trim();
-  // The first thing the user wrote while the ticket was open; the chat's older
-  // history is a fallback, then anything at all.
-  const first =
-    ticket?.during.find(
-      (e): e is TicketMessage =>
-        e.kind === "message" && e.who === "user" && (!!readable(e) || !!e.media),
-    ) ??
-    messages.find((m) => m.who === "user" && (!!readable(m) || !!m.media)) ??
-    null;
-  const preview = first
-    ? readable(first) || (first.media ? MEDIA_NAME[first.media.kind] : "")
-    : "";
+  const preview = ticket?.title ?? "";
 
   const id = ticketTitle(str(asRecord(payload)?.name));
   return {

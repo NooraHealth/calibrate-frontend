@@ -9,7 +9,7 @@ import {
   type Ref,
   useMemo,
 } from "react";
-import { NOORA_CARD } from "../noora";
+import { TicketBand, useBandHeight, type TicketNav } from "./TicketBand";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
 import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
 import {
@@ -21,14 +21,16 @@ import {
   shownTexts,
 } from "@/lib/ticketFind";
 import { clearFinds, markFinds } from "@/lib/ticketHighlight";
+import { Tooltip } from "@/components/Tooltip";
 import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
 import { nooraVersionLabel } from "@/lib/noora/version";
 import {
   dayAndTime,
   dayHeading,
   hourMinute,
+  isAiTag,
+  isProbeMessage,
   parseTicket,
-  type Ticket,
   type TicketEvent,
   type TicketMessage,
   type TicketNote,
@@ -44,7 +46,7 @@ const PILL_GREEN =
 
 /** What a nurse's reply sits on. Shared by the MSE message bubble and the candidate responses, so the two always look alike. */
 const MSE_SURFACE =
-  "bg-muted/40 noora:border-transparent noora:bg-secondary-container";
+  "rounded-2xl rounded-br-md border-[#00607F]/25 bg-[#E3F4FB] noora:bg-[#E3F4FB] noora:border-[#00607F]/30";
 
 /** Said once, above the first candidate response. It must not say where either response came from. */
 export const RESPONSE_COMPARISON_NOTE =
@@ -62,7 +64,7 @@ const MEDIA_LABEL = {
  *  compact fits more of the ticket on the screen. The one place both are written. */
 const SPACING = {
   comfortable: {
-    root: "space-y-4 pt-4 md:pt-6",
+    root: "space-y-4 pt-4",
     stack: "space-y-3",
     box: "px-4 py-3",
     bubble: "px-4 py-3",
@@ -71,7 +73,7 @@ const SPACING = {
     body: "text-sm",
   },
   compact: {
-    root: "space-y-2 pt-2 md:pt-3",
+    root: "space-y-2 pt-2",
     stack: "space-y-1.5",
     box: "px-3 py-2",
     bubble: "px-3 py-1.5",
@@ -127,12 +129,15 @@ export function TicketItemPane({
   metadata,
   density = "comfortable",
   itemKey,
+  nav,
 }: {
   payload: unknown;
   metadata?: { key: string; value: string }[] | null;
   density?: TicketDensity;
   /** Which ticket this is. Moving to another one is what resets the folds and the scroll. Falls back to the ticket's name. */
   itemKey?: string;
+  /** Previous and Next with the position in the job, drawn in the band. Left out where the page header has them. */
+  nav?: TicketNav;
 }) {
   const ticket = useMemo(
     () => parseTicket(payload, metadata),
@@ -156,6 +161,7 @@ export function TicketItemPane({
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const findRef = useRef<HTMLInputElement>(null);
+  const [findOpen, setFindOpen] = useState(false);
   const landing = ticket?.landsOnOpened ?? false;
   const nameOf = (payload as { name?: unknown } | null)?.name;
   const ticketKey = itemKey ?? (typeof nameOf === "string" ? nameOf : "");
@@ -186,8 +192,17 @@ export function TicketItemPane({
   // ticket is the only thing that does it again, never a re-draw of the same one.
   useLayoutEffect(() => {
     if (!landing || !openedRef.current) return;
-    scrollToTopOfParent(openedRef.current, OPENED_TOP_GAP);
+    // On a wide screen the band stays at the top, so the section lands below it.
+    const band = rootRef.current?.querySelector<HTMLElement>(
+      "[data-testid=ticket-band]",
+    );
+    const sticky =
+      band && getComputedStyle(band).position === "sticky"
+        ? band.offsetHeight
+        : 0;
+    scrollToTopOfParent(openedRef.current, OPENED_TOP_GAP + sticky);
   }, [landing, ticketKey]);
+  useBandHeight(rootRef, "--band-h", ticket !== null);
   const steps = ticket?.steps;
   const order = useMemo(() => (ticket ? messageOrder(ticket) : []), [ticket]);
   const jumpTo = useCallback(
@@ -256,12 +271,14 @@ export function TicketItemPane({
         if (next) goToMessage(next);
       } else if (e.key === "f") {
         e.preventDefault();
-        findRef.current?.focus();
+        // Already open: the field only needs the keyboard back.
+        if (findOpen) findRef.current?.focus();
+        else setFindOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [classic, order, goToMessage]);
+  }, [classic, order, goToMessage, findOpen]);
   // Every place the words appear, one entry each, so a message holding them twice is two stops.
   const hits = useMemo(
     () => (ticket ? findOccurrences(ticket, query, showEnglish) : []),
@@ -363,116 +380,129 @@ export function TicketItemPane({
   return (
     <div
       ref={rootRef}
-      className={s.root}
       data-testid="ticket-pane"
       data-density={density}
     >
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <TicketFacts ticket={ticket} s={s} />
-      <TicketSteps
+      <TicketBand
         ticket={ticket}
-        s={s}
+        ticketId={typeof nameOf === "string" ? nameOf : ""}
+        nav={nav}
         onJump={flags.classic ? undefined : goToStep}
+        find={
+          flags.classic
+            ? undefined
+            : {
+                inputRef: findRef,
+                open: findOpen,
+                query,
+                count: hits.length,
+                cursor: Math.min(cursor, Math.max(hits.length - 1, 0)),
+                searching: query.trim().length >= MIN_FIND_LENGTH,
+                onOpen: () => setFindOpen(true),
+                onClose: () => {
+                  typeQuery("");
+                  setFindOpen(false);
+                },
+                onType: typeQuery,
+                onStep: (d) => goToHit(hits, cursor + d),
+              }
+        }
       />
-      {!flags.classic && (
-        <FindBar
-          inputRef={findRef}
-          query={query}
-          count={hits.length}
-          cursor={Math.min(cursor, Math.max(hits.length - 1, 0))}
-          onType={typeQuery}
-          onStep={(d) => goToHit(hits, cursor + d)}
-          onClear={() => typeQuery("")}
-        />
-      )}
-      {hasTranslation && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showEnglish}
-            onClick={() => setShowEnglish((v) => !v)}
-            className={`inline-flex items-center gap-2 rounded-full noora:rounded-lg noora:min-h-11 noora:md:min-h-0 border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:border-outline-variant noora:focus-visible:ring-secondary ${
-              showEnglish
-                ? "noora:border-transparent noora:bg-primary-container noora:text-on-primary-container"
-                : "noora:bg-surface-lowest"
-            }`}
+      {/* What scrolls: the chat, on a quieter ground than the band above it. */}
+      <div
+        data-testid="ticket-messages"
+        className={`-mx-4 bg-[#EFEDE9]/60 px-4 pb-4 md:-mx-6 md:px-6 md:pb-6 noora:bg-[#EFEDE9] ${s.root}`}
+      >
+        {hasTranslation && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showEnglish}
+              onClick={() => setShowEnglish((v) => !v)}
+              className={`inline-flex items-center gap-2 rounded-full noora:rounded-lg noora:min-h-11 noora:md:min-h-0 border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:border-outline-variant noora:focus-visible:ring-secondary ${
+                showEnglish
+                  ? "noora:border-transparent noora:bg-primary-container noora:text-on-primary-container"
+                  : "noora:bg-surface-lowest"
+              }`}
+            >
+              English translation
+              <span className="font-medium text-muted-foreground noora:text-current">
+                {showEnglish ? "On" : "Off"}
+              </span>
+            </button>
+          </div>
+        )}
+        <div className={s.stack}>
+          <FoldedEvents
+            events={ticket.earlier}
+            word="earlier"
+            open={earlierOpen}
+            onHide={() => {
+              setEarlierOpen(false);
+              // Bring the mark back into view, so the reader is not left somewhere
+              // further down the ticket than where they were.
+              foldButton("earlier")?.scrollIntoView?.({ block: "nearest" });
+            }}
+            showEnglish={showEnglish}
+            find={query}
+            firstResponse={firstResponse}
+            s={s}
+          />
+          <Pill
+            className={PILL_BLUE}
+            s={s}
+            innerRef={openedRef}
+            testId="ticket-opened"
+            jumpId="opened"
+            fold={{
+              word: "earlier",
+              count: ticket.earlier.length,
+              open: earlierOpen,
+              onToggle: () => setEarlierOpen((o) => !o),
+            }}
           >
-            English translation
-            <span className="font-medium text-muted-foreground noora:text-current">
-              {showEnglish ? "On" : "Off"}
-            </span>
-          </button>
+            Ticket opened
+            {ticket.openedAt ? ` · ${dayAndTime(ticket.openedAt)} IST` : ""}
+          </Pill>
+          <Events
+            events={ticket.during}
+            showEnglish={showEnglish}
+            find={query}
+            firstResponse={firstResponse}
+            s={s}
+          />
+          <Pill
+            className={PILL_GREEN}
+            s={s}
+            jumpId="closed"
+            fold={{
+              word: "later",
+              count: ticket.later.length,
+              open: laterOpen,
+              onToggle: () => setLaterOpen((o) => !o),
+            }}
+          >
+            Ticket closed
+            {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
+          </Pill>
+          <FoldedEvents
+            events={ticket.later}
+            word="later"
+            open={laterOpen}
+            onHide={() => {
+              setLaterOpen(false);
+              foldButton("later")?.scrollIntoView?.({ block: "nearest" });
+            }}
+            showEnglish={showEnglish}
+            find={query}
+            firstResponse={firstResponse}
+            s={s}
+          />
         </div>
-      )}
-      <div className={s.stack}>
-        <FoldedEvents
-          events={ticket.earlier}
-          word="earlier"
-          open={earlierOpen}
-          onHide={() => {
-            setEarlierOpen(false);
-            // Bring the mark back into view, so the reader is not left somewhere
-            // further down the ticket than where they were.
-            foldButton("earlier")?.scrollIntoView?.({ block: "nearest" });
-          }}
-          showEnglish={showEnglish}
-          find={query}
-          firstResponse={firstResponse}
-          s={s}
-        />
-        <Pill
-          className={PILL_BLUE}
-          s={s}
-          innerRef={openedRef}
-          testId="ticket-opened"
-          jumpId="opened"
-          fold={{
-            word: "earlier",
-            count: ticket.earlier.length,
-            open: earlierOpen,
-            onToggle: () => setEarlierOpen((o) => !o),
-          }}
-        >
-          Ticket opened
-          {ticket.openedAt ? ` · ${dayAndTime(ticket.openedAt)} IST` : ""}
-        </Pill>
-        <Events
-          events={ticket.during}
-          showEnglish={showEnglish}
-          find={query}
-          firstResponse={firstResponse}
-          s={s}
-        />
-        <Pill
-          className={PILL_GREEN}
-          s={s}
-          jumpId="closed"
-          fold={{
-            word: "later",
-            count: ticket.later.length,
-            open: laterOpen,
-            onToggle: () => setLaterOpen((o) => !o),
-          }}
-        >
-          Ticket closed
-          {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
-        </Pill>
-        <FoldedEvents
-          events={ticket.later}
-          word="later"
-          open={laterOpen}
-          onHide={() => {
-            setLaterOpen(false);
-            foldButton("later")?.scrollIntoView?.({ block: "nearest" });
-          }}
-          showEnglish={showEnglish}
-          find={query}
-          firstResponse={firstResponse}
-          s={s}
-        />
       </div>
       <p
         data-testid="ticket-version"
@@ -486,7 +516,7 @@ export function TicketItemPane({
           className="-mt-1 pb-2 text-center text-[11px] text-muted-foreground"
         >
           j and k move between messages, f finds in the chat, the arrow keys
-          change the case
+          change the ticket
         </p>
       )}
       {flags.debug && (
@@ -511,176 +541,6 @@ export function TicketItemPane({
         </dl>
       )}
     </div>
-  );
-}
-
-/** The box that finds words in the chat, with the count and the steps between matches. */
-function FindBar({
-  inputRef,
-  query,
-  count,
-  cursor,
-  onType,
-  onStep,
-  onClear,
-}: {
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  query: string;
-  count: number;
-  cursor: number;
-  onType: (value: string) => void;
-  onStep: (direction: 1 | -1) => void;
-  onClear: () => void;
-}) {
-  const searching = query.trim().length >= MIN_FIND_LENGTH;
-  const stepClass =
-    "rounded-lg border border-border bg-background px-2.5 py-1 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:border-outline-variant noora:focus-visible:ring-secondary";
-  return (
-    <div
-      role="search"
-      aria-label="Find in chat"
-      className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-background py-2 shadow-[0_1px_0_0_var(--border)]"
-    >
-      <input
-        ref={inputRef}
-        type="search"
-        value={query}
-        aria-label="Find in chat"
-        placeholder="Find in chat (f)"
-        onChange={(e) => onType(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            onStep(e.shiftKey ? -1 : 1);
-          } else if (e.key === "Escape" && query) {
-            e.preventDefault();
-            onClear();
-          }
-        }}
-        className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:border-outline-variant noora:bg-surface-lowest noora:focus-visible:ring-secondary"
-      />
-      <span
-        aria-live="polite"
-        className="min-w-[4.5rem] text-sm text-muted-foreground"
-      >
-        {searching
-          ? count === 0
-            ? "No matches"
-            : `${cursor + 1} of ${count}`
-          : ""}
-      </span>
-      <button
-        type="button"
-        aria-label="Previous match"
-        disabled={count === 0}
-        onClick={() => onStep(-1)}
-        className={stepClass}
-      >
-        ↑
-      </button>
-      <button
-        type="button"
-        aria-label="Next match"
-        disabled={count === 0}
-        onClick={() => onStep(1)}
-        className={stepClass}
-      >
-        ↓
-      </button>
-    </div>
-  );
-}
-
-function TicketFacts({ ticket, s }: { ticket: Ticket; s: Spacing }) {
-  if (ticket.facts.length === 0) return null;
-  return (
-    <section
-      aria-label="Case details"
-      data-tutorial="item-details"
-      className={`rounded-xl border border-border bg-muted/20 ${s.box} ${NOORA_CARD} noora:bg-surface-low`}
-    >
-      <h3 className={`text-sm font-semibold text-foreground noora:text-[15px]`}>
-        Case details
-      </h3>
-      <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-        {ticket.facts.map((f) => (
-          <div key={f.label}>
-            <dt className="text-xs text-muted-foreground">
-              {f.label === "Condition area" ? "Area" : f.label}
-            </dt>
-            <dd className="text-sm font-medium text-foreground">
-              {f.label === "Condition area"
-                ? f.value.replace(/_/g, " ")
-                : f.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-function TicketSteps({
-  ticket,
-  s,
-  onJump,
-}: {
-  ticket: Ticket;
-  s: Spacing;
-  /** Absent in the classic view, where the steps are plain text. */
-  onJump?: (step: TicketStep) => void;
-}) {
-  if (ticket.steps.length === 0) return null;
-  return (
-    <section
-      aria-label="Ticket timeline"
-      className={`rounded-xl border border-border bg-muted/20 ${s.box} ${NOORA_CARD} noora:bg-surface-low`}
-    >
-      <h3 className={`text-sm font-semibold text-foreground noora:text-[15px]`}>
-        Ticket timeline
-      </h3>
-      <ol className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-3">
-        {ticket.steps.map((step, i) => (
-          <li key={step.key} className="flex items-center gap-2">
-            {(() => {
-              const body = (
-                <>
-                  <span className="block text-xs text-muted-foreground">
-                    {step.label}
-                  </span>
-                  <span className="block text-sm font-medium text-foreground">
-                    {dayAndTime(step.at)}
-                  </span>
-                  {step.note && (
-                    <span className="block text-xs text-muted-foreground">
-                      {step.note}
-                    </span>
-                  )}
-                </>
-              );
-              if (!onJump || !step.targetId) return <span>{body}</span>;
-              return (
-                <button
-                  type="button"
-                  data-testid={`ticket-step-${step.key}`}
-                  aria-label={`Jump to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`}
-                  onClick={() => onJump(step)}
-                  className="cursor-pointer rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:hover:bg-primary-container noora:focus-visible:ring-secondary"
-                >
-                  {body}
-                </button>
-              );
-            })()}
-            {/* The arrow belongs to the step before it, so a wrapped line never starts with one. */}
-            {i < ticket.steps.length - 1 && (
-              <span aria-hidden className="text-muted-foreground">
-                ›
-              </span>
-            )}
-          </li>
-        ))}
-      </ol>
-    </section>
   );
 }
 
@@ -718,7 +578,7 @@ function Pill({
       ref={innerRef}
       data-testid={testId}
       data-jump-id={jumpId}
-      className="flex scroll-mt-20 justify-center rounded-xl"
+      className="flex scroll-mt-20 md:scroll-mt-[calc(var(--band-h,10rem)+0.75rem)] justify-center rounded-xl"
     >
       <span
         data-ticket-bubble
@@ -824,14 +684,14 @@ function Events({
           <div
             key={`${e.kind}-${e.ts}-${i}`}
             data-jump-id={e.id}
-            className={`${s.stack} scroll-mt-20 rounded-xl`}
+            className={`${s.stack} scroll-mt-20 md:scroll-mt-[calc(var(--band-h,10rem)+0.75rem)] rounded-xl`}
           >
             {heading}
             {e.kind === "escalation" ? (
               <Pill className={PILL_AMBER} s={s}>
                 {e.toMedicalOfficer
-                  ? "Escalated to a Medical Officer (internal)"
-                  : "Escalated (internal)"}
+                  ? "Escalated to a Medical Officer"
+                  : "Escalated"}
                 {` · ${hourMinute(e.atIst)}`}
               </Pill>
             ) : e.kind === "note" && e.variant === "response" ? (
@@ -843,7 +703,7 @@ function Events({
             ) : e.kind === "note" ? (
               <div
                 data-ticket-bubble
-                className={`rounded-xl border ${s.bubble} ${PILL_AMBER} bg-amber-50 dark:bg-amber-500/10 noora:rounded-xl`}
+                className={`rounded-xl border ${s.bubble} ${PILL_AMBER} bg-amber-50 dark:bg-amber-500/10 noora:rounded-xl noora:border-[#F3D9A0] noora:bg-[#FEF1D8] noora:text-[#7A4B00]`}
               >
                 <p className={`${s.body} font-semibold`}>
                   {e.label} · {hourMinute(e.atIst)}
@@ -883,7 +743,7 @@ function ResponseBubble({
   return (
     <div
       data-testid="ticket-response"
-      className="max-w-full md:max-w-[75%] md:ml-auto"
+      className="max-w-full md:max-w-[78%] md:ml-auto"
     >
       {comparison && (
         <p
@@ -895,7 +755,7 @@ function ResponseBubble({
       )}
       <div
         data-ticket-bubble
-        className={`rounded-xl border border-border ${s.bubble} ${MSE_SURFACE} noora:rounded-xl noora:border-outline-variant`}
+        className={`border ${s.bubble} ${MSE_SURFACE}`}
       >
         <p className="text-xs">
           <span className="font-medium text-foreground">{note.label}</span>
@@ -942,26 +802,40 @@ function Message({
     needle.length >= MIN_FIND_LENGTH &&
     shownTexts(m, showEnglish).some((t) => t.toLowerCase().includes(needle));
   const folded = foldable && !open && !holdsFind;
-  // Staff replies sit to the right and the user to the left, but only
-  // where there is room: on a phone every bubble takes nearly the full width.
-  const align = m.who === "mse" ? "md:ml-auto" : "md:mr-auto";
-  // Material 3 chat roles: what the user wrote on a clean surface, the nurse's
-  // reply on a brand-blue container, and automated messages on a neutral one.
+  // Staff replies and automated messages sit to the right and the user to the
+  // left, all the same width, but only where there is room: on a phone every
+  // bubble takes nearly the full width.
+  const align = m.who === "user" ? "md:mr-auto" : "md:ml-auto";
+  // Chat-style corners: the one nearest the sender is squarer. The user's message
+  // and the nurse's reply carry an equally faint outline; an automated message is
+  // only dashed, so it reads as the system talking rather than a person.
   const surface =
     m.who === "user"
-      ? "bg-background noora:bg-surface-lowest"
+      ? "rounded-2xl rounded-bl-md border-border bg-[#F8F6F2] noora:bg-[#F8F6F2] noora:border-[#383838]/15"
       : m.who === "mse"
         ? MSE_SURFACE
-        : "bg-muted/20 noora:bg-surface-lowest";
+        : "rounded-2xl rounded-br-md border-dashed border-[#C9C3BB] bg-transparent noora:bg-transparent noora:border-[#C9C3BB]";
+  const probe = isProbeMessage(m);
   return (
-    <div className={`max-w-full md:max-w-[88%] ${align}`}>
-      <div
-        data-ticket-bubble
-        className={`rounded-xl border border-border ${s.bubble} ${surface} noora:rounded-xl noora:border-outline-variant`}
-      >
-        <p className="text-xs text-muted-foreground">
+    <div className={`max-w-full md:max-w-[78%] ${align}`}>
+      <div data-ticket-bubble className={`border ${s.bubble} ${surface}`}>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{m.label}</span>
           {m.atIst ? ` · ${hourMinute(m.atIst)}` : ""}
+          {m.emergencyTag && (
+            <Marker
+              mark="!"
+              label="Marked as an emergency"
+              tone="rgba(179,18,90"
+            />
+          )}
+          {probe && (
+            <Marker
+              mark="?"
+              label="The MSE asked a question"
+              tone="rgba(0,96,127"
+            />
+          )}
         </p>
         {/* A file with no words of its own is drawn as the note below, not as "[Audio message]". */}
         {!(m.media && m.placeholder) && (
@@ -1001,25 +875,73 @@ function Message({
           </button>
         )}
       </div>
-      {(m.tags.length > 0 || m.emergencyTag) && (
-        <div className="mt-1 flex flex-wrap gap-1.5">
+      {m.tags.length > 0 && (
+        <ul
+          aria-label="Tags"
+          className={`mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground ${
+            m.who === "user" ? "" : "justify-end"
+          }`}
+        >
           {m.tags.map((t) => (
-            <span
-              key={t}
-              className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-            >
+            <li key={t} className="inline-flex items-center gap-1">
+              <TagIcon ai={isAiTag(t)} />
               {t}
-            </span>
+            </li>
           ))}
-          {m.emergencyTag && (
-            <span
-              className={`rounded-full border px-2 py-0.5 text-xs ${PILL_AMBER} noora:bg-[#FDE8F0] noora:font-medium noora:text-[#B3125A]`}
-            >
-              Marked as emergency
-            </span>
-          )}
-        </div>
+        </ul>
       )}
     </div>
+  );
+}
+
+/** A faded ring with one mark in it, beside the time: "!" for an emergency, "?" for a question. `tone` is an rgba prefix. */
+function Marker({
+  mark,
+  label,
+  tone,
+}: {
+  mark: string;
+  label: string;
+  tone: string;
+}) {
+  return (
+    <Tooltip content={label} position="top">
+      <span
+        role="img"
+        aria-label={label}
+        data-testid={mark === "!" ? "marker-emergency" : "marker-probe"}
+        className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[11px] font-medium leading-none"
+        style={{
+          boxShadow: `0 0 0 1px ${tone},0.35)`,
+          color: `${tone},0.6)`,
+        }}
+      >
+        {mark}
+      </span>
+    </Tooltip>
+  );
+}
+
+/** A robot for a tag the pipeline added, a stethoscope for one a person added. */
+function TagIcon({ ai }: { ai: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      data-tag-icon={ai ? "ai" : "person"}
+      className="h-3.5 w-3.5 shrink-0 fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.8]"
+    >
+      {ai ? (
+        <>
+          <rect x="5" y="8" width="14" height="10" rx="3" />
+          <path d="M12 4v4M9 13h.01M15 13h.01" />
+        </>
+      ) : (
+        <>
+          <path d="M6 3v6a4 4 0 0 0 8 0V3M10 13v3a4 4 0 0 0 8 0v-2" />
+          <circle cx="18" cy="12" r="2" />
+        </>
+      )}
+    </svg>
   );
 }
