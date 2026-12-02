@@ -70,7 +70,7 @@ export function noteVariant(label: string): TicketNoteVariant {
   return "note";
 }
 
-/** The tags the pipeline adds to a message start with this. A rater is not shown them on a rubric ticket. */
+/** The tags the pipeline adds to a message start with this. They are drawn with a robot icon. */
 export const AI_TAG_PREFIX = "ai-";
 
 /** Whether a message tag is one the pipeline added: "ai-" in front, in any case. */
@@ -342,17 +342,9 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   const landsOnOpened =
     panel.length > 0 ||
     read.some((e) => e.kind === "note" && e.variant === "response");
-  // On a rubric ticket the pipeline's own tags ("ai-...") are not shown to the
-  // rater: they would say how a message was classified, which is not theirs to
-  // read. Any other tag stays. A ticket without candidate responses, such as a
-  // Safety Review ticket, shows every tag as it always did.
-  const events: TicketEvent[] = landsOnOpened
-    ? read.map((e) =>
-        e.kind === "message" && e.tags.some(isAiTag)
-          ? { ...e, tags: e.tags.filter((t) => !isAiTag(t)) }
-          : e,
-      )
-    : read;
+  // Every tag is shown, the pipeline's own ("ai-...") included. Choosing which
+  // tags a rater sees is planned as an option when a job is created.
+  const events: TicketEvent[] = read;
 
   const openedAt = metaValue(metadata, "Opened");
   const closedAt = metaValue(metadata, "Closed");

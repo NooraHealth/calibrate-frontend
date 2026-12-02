@@ -11,7 +11,15 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
-## v0.4.0 (not released)
+## v0.4.1 (not released)
+
+Slack note: Every tag on a message now shows, including the ones the pipeline adds (the robot icon). Choosing which tags a rater sees is planned as an option when a job is created.
+
+For the team:
+
+- Rubric tickets no longer hide tags that start with "ai-". The hiding rule is removed, not switched off, so the job-creation option will need to add it back as a choice.
+
+## v0.4.0 (released 2 December 2026)
 
 Slack note: A ticket now has a band at the top that stays on screen while the chat scrolls. It holds Previous and Next (with the arrow keys), the ticket number, a Find button, the ticket ID (click to copy), flags for Emergency, Escalated and Probed, the case details, the timeline and a key to the message colours. The chat below sits on a quieter ground, with the user on the left and the nurse and automated messages on the right. Answers you have typed but not saved are now kept in your browser, and closing the tab or leaving the page asks first.
 
