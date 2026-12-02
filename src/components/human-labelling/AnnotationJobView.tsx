@@ -1759,8 +1759,8 @@ function AnnotateView({
         isOpen={leavePrompt.isPrompting}
         onClose={leavePrompt.stay}
         onConfirm={leavePrompt.leave}
-        title="Leave without saving?"
-        message="Your answers on this case are not saved yet"
+        title="Leave this page?"
+        message="Your answers on this case are not submitted yet. Only a draft stays in this browser. Going to another case saves them."
         confirmText="Leave"
       />
       {pendingNav !== null && (

@@ -3367,9 +3367,9 @@ describe("AnnotationJobView support tickets", () => {
       link.textContent = "Go to agents";
       document.body.appendChild(link);
       await user.click(link);
-      expect(screen.getByText("Leave without saving?")).toBeInTheDocument();
+      expect(screen.getByText("Leave this page?")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Cancel" }));
-      expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument();
+      expect(screen.queryByText("Leave this page?")).not.toBeInTheDocument();
       link.remove();
     });
 
