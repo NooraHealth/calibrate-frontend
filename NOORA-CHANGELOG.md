@@ -11,6 +11,18 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.5.0 (not released)
+
+Slack note: The questions on the right are now one list. Tap an answer and it saves straight away, tap it again to clear it. There is no Submit button any more: use Next case when you are done.
+
+For the team:
+
+- On ticket jobs the questions are one step list (`QuestionSteps`) with the open question expanded in place and the answered ones folded with their answer beside them. It replaces the number strip and the stack of cards.
+- Each pick saves on its own about half a second later, including a case that is only part answered. A failed save says "Not saved. Try again", keeps the answers in this browser, and never blocks moving to another case.
+- An answer whose reason is required is saved at once; the case stays In progress until the reason is written. The backend does not check reasons, so a case can read as complete on the server while its reason is still empty.
+- "Submit & Next" and "Mark as complete" are replaced by Next case on ticket jobs. Other jobs are unchanged.
+- Not in this release: the "I am unsure about this case" box (needs a small backend field) and headings above groups of questions for any question the table in `src/lib/questionSteps.ts` does not name.
+
 ## v0.4.2 (not released)
 
 Slack note: The small ! and ? marks beside a message's time are gone. The Emergency, Escalated and Probed flags stay in the band at the top of the ticket.

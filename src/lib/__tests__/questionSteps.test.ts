@@ -1,0 +1,94 @@
+import {
+  buildSteps,
+  stepOptions,
+  ticketSectionFor,
+  type StepEvaluator,
+} from "../questionSteps";
+
+const binary: StepEvaluator = {
+  uuid: "e1",
+  name: " urgency ",
+  description: "How fast",
+  output_type: "binary",
+  output_config: {
+    scale: [
+      { value: true, name: "Emergency", description: "Act now", color: "#ED2777" },
+      { value: false, name: "Routine" },
+    ],
+  },
+};
+
+describe("ticketSectionFor", () => {
+  it("finds a heading regardless of case and spaces", () => {
+    expect(ticketSectionFor(" URGENCY ")).toBe("The user's message");
+  });
+  it("returns null for an unknown question", () => {
+    expect(ticketSectionFor("Something else")).toBeNull();
+  });
+});
+
+describe("stepOptions", () => {
+  it("reads binary rows from the rubric", () => {
+    const [yes, no] = stepOptions(binary, "binary");
+    expect(yes).toMatchObject({ value: true, label: "Emergency", description: "Act now", color: "#ED2777" });
+    expect(no).toMatchObject({ value: false, label: "Routine", description: null, color: null });
+  });
+  it("reads rating rows, falling back to the number when a row has no name", () => {
+    const ev: StepEvaluator = {
+      ...binary,
+      output_type: "rating",
+      output_config: { scale: [{ value: 1, name: "Bad" }, { value: 2, name: " " }] },
+    };
+    expect(stepOptions(ev, "rating").map((o) => o.label)).toEqual(["Bad", "2"]);
+  });
+  it("counts from the scale bounds when the rubric has no rows", () => {
+    const ev: StepEvaluator = { ...binary, output_config: null, scale_min: 2, scale_max: 4 };
+    expect(stepOptions(ev, "rating").map((o) => o.value)).toEqual([2, 3, 4]);
+  });
+  it("defaults to 1 to 5", () => {
+    const ev: StepEvaluator = { ...binary, output_config: undefined };
+    expect(stepOptions(ev, "rating")).toHaveLength(5);
+  });
+});
+
+describe("buildSteps", () => {
+  const run = (over: Partial<Parameters<typeof buildSteps>[0]> = {}) =>
+    buildSteps({
+      questions: [{ ev: binary, outputType: "binary" }],
+      keyFor: (id) => `item:${id}`,
+      field: () => ({ value: true, comment: "because" }),
+      reasonPending: new Set(),
+      missing: new Set(),
+      useHelp: true,
+      ...over,
+    })[0];
+
+  it("carries the answer, reason, heading and help", () => {
+    const s = run();
+    expect(s).toMatchObject({
+      key: "item:e1",
+      value: true,
+      comment: "because",
+      section: "The user's message",
+      reasoningMode: "optional",
+      reasonNeeded: false,
+      missing: false,
+      optional: false,
+    });
+    expect(s.help).not.toBeNull();
+  });
+  it("reads a blank field as unanswered", () => {
+    const s = run({ field: () => undefined });
+    expect(s.value).toBeNull();
+    expect(s.comment).toBe("");
+  });
+  it("needs a reason only for an answered question that is pending", () => {
+    expect(run({ reasonPending: new Set(["item:e1"]) }).reasonNeeded).toBe(true);
+    expect(run({ reasonPending: new Set(["item:e1"]), field: () => undefined }).reasonNeeded).toBe(false);
+  });
+  it("marks a missing question and skips help when asked", () => {
+    const s = run({ missing: new Set(["item:e1"]), useHelp: false });
+    expect(s.missing).toBe(true);
+    expect(s.help).toBeNull();
+  });
+});

@@ -1,0 +1,386 @@
+"use client";
+
+import { useId, useState } from "react";
+import { normaliseHex } from "@/lib/colour";
+import type { QuestionStepsProps, Step, StepOption } from "./questionStepsTypes";
+
+const FALLBACK_COLOUR = "#00B9EA";
+const BLUE = "#00607F";
+const LINK =
+  "inline-flex min-h-6 cursor-pointer items-center text-sm text-[#00607F] underline underline-offset-3 rounded outline-none focus-visible:ring-2 focus-visible:ring-[#00607F]";
+
+const isAnswered = (s: Step) => s.value !== null && s.value !== undefined;
+const pickedOption = (s: Step): StepOption | undefined =>
+  isAnswered(s) ? s.options.find((o) => o.value === s.value) : undefined;
+const colourOf = (o?: StepOption) => normaliseHex(o?.color) ?? FALLBACK_COLOUR;
+
+function Check({ className }: { className?: string }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="#383838"
+      strokeWidth="3"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function StatusText({
+  status,
+  reasonNeeded,
+  onRetry,
+}: {
+  status: QuestionStepsProps["status"];
+  reasonNeeded: boolean;
+  onRetry: () => void;
+}) {
+  if (status === "error") {
+    return (
+      <span className="text-[#9C1F18]">
+        Not saved.{" "}
+        <button
+          type="button"
+          onClick={onRetry}
+          className="cursor-pointer text-[#9C1F18] underline underline-offset-3"
+        >
+          Try again
+        </button>
+      </span>
+    );
+  }
+  if (status === "saving") return <span className="text-[#6B655C]">Saving</span>;
+  if (status === "saved") {
+    return reasonNeeded ? (
+      <span className="text-[#8A5300]">Saved. A reason is needed</span>
+    ) : (
+      <span className="text-[#6B655C]">Saved</span>
+    );
+  }
+  return <span className="text-[#6B655C]">Saves as you go</span>;
+}
+
+type RowProps = {
+  step: Step;
+  index: number;
+  total: number;
+  isCurrent: boolean;
+  prevKey: string | null;
+  nextKey: string | null;
+  onOpen: QuestionStepsProps["onOpen"];
+  onPick: QuestionStepsProps["onPick"];
+  onComment: QuestionStepsProps["onComment"];
+};
+
+function StepRow({
+  step,
+  isCurrent,
+  prevKey,
+  nextKey,
+  onOpen,
+  onPick,
+  onComment,
+}: RowProps) {
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const helpId = useId();
+  const answered = isAnswered(step);
+  const picked = pickedOption(step);
+  const colour = colourOf(picked);
+
+  const pinStyle = answered
+    ? { backgroundColor: colour, borderColor: colour }
+    : undefined;
+  let pinClass =
+    "absolute left-[3px] top-[7px] z-[1] h-3.5 w-3.5 rounded-full border-2 border-[#BFB8AC] bg-[#FDFAF7]";
+  if (isCurrent) {
+    pinClass =
+      "absolute left-px top-1.5 z-[1] h-[18px] w-[18px] rounded-full border-[5px] border-[#00607F] bg-white";
+  }
+
+  const showReasonBox =
+    answered &&
+    step.reasoningMode !== "hidden" &&
+    (step.reasoningMode === "required" || reasonOpen || step.comment.length > 0);
+  const showReasonLink =
+    answered &&
+    step.reasoningMode !== "hidden" &&
+    step.reasoningMode !== "required" &&
+    !showReasonBox;
+  const reasonId = `reason-${step.uuid}`;
+
+  return (
+    <li
+      id={`question-${step.uuid}`}
+      className={`relative pl-7 scroll-mt-[var(--ticket-card-height,0px)] ${isCurrent ? "pb-2.5" : ""}`}
+    >
+      <span
+        aria-hidden="true"
+        data-testid={`pin-${step.uuid}`}
+        data-state={isCurrent ? "current" : answered ? "answered" : "upcoming"}
+        className={pinClass}
+        style={isCurrent ? undefined : pinStyle}
+      />
+      {!isCurrent ? (
+        <button
+          type="button"
+          onClick={() => onOpen(step.key)}
+          className={`flex min-h-7 w-full cursor-pointer items-baseline justify-between gap-4 rounded py-[3px] text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#00607F] ${
+            answered ? "text-[#383838]" : "text-[#8A857C]"
+          } ${step.missing ? "text-[#9C1F18]" : ""}`}
+        >
+          <span>{step.name}</span>
+          {picked && <span className="text-right font-semibold text-[#383838]">{picked.label}</span>}
+        </button>
+      ) : (
+        <div
+          className={
+            step.missing ? "rounded-[10px] outline outline-2 outline-[#9C1F18] -outline-offset-2 px-2 -mx-2" : ""
+          }
+        >
+          <h3 className="m-0 pt-0.5 text-[17px] font-semibold leading-[1.3] text-[#383838]">
+            {step.name}
+          </h3>
+          {step.description && (
+            <p className="mt-1 text-sm text-[#6B655C]">{step.description}</p>
+          )}
+          {step.help && (
+            <div className="mt-1">
+              <button
+                type="button"
+                aria-expanded={helpOpen}
+                aria-controls={helpId}
+                onClick={() => setHelpOpen((o) => !o)}
+                className={LINK}
+              >
+                {helpOpen ? "Hide" : "What does this mean?"}
+              </button>
+            </div>
+          )}
+          {step.help && helpOpen && (
+            <div id={helpId} className="mt-2.5 space-y-2 text-sm text-[#6B655C]">
+              <p>{step.help.definition}</p>
+              {step.help.example && <p>Example: {step.help.example}</p>}
+            </div>
+          )}
+          <div
+            role="radiogroup"
+            aria-label={step.name}
+            className={`mt-2 flex gap-1.5 ${
+              helpOpen ? "flex-col flex-nowrap" : "flex-wrap"
+            }`}
+          >
+            {step.options.map((o) => {
+              const on = answered && o.value === step.value;
+              const c = colourOf(o);
+              return (
+                <button
+                  key={String(o.value)}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => onPick(step.key, on ? null : o.value)}
+                  style={
+                    on
+                      ? { backgroundColor: `color-mix(in srgb, ${c} 16%, white)` }
+                      : undefined
+                  }
+                  className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-[#E4DED5] bg-white px-3.5 py-[3px] text-left text-sm text-[#383838] outline-none hover:bg-[#F3EEE6] focus-visible:ring-2 focus-visible:ring-[#00607F] md:min-h-9 ${
+                    on ? "font-semibold" : ""
+                  } ${helpOpen ? "justify-between" : ""}`}
+                >
+                  <span>
+                    <span>{o.label}</span>
+                    {helpOpen && o.description && (
+                      <span className="block font-normal text-[#6B655C]">
+                        {o.description}
+                      </span>
+                    )}
+                  </span>
+                  {on && <Check />}
+                </button>
+              );
+            })}
+          </div>
+          {step.missing && (
+            <p className="mt-2 text-sm text-[#9C1F18]">This question needs an answer</p>
+          )}
+          {showReasonLink && (
+            <div className="mt-2">
+              <button type="button" onClick={() => setReasonOpen(true)} className={LINK}>
+                Add a reason
+              </button>
+            </div>
+          )}
+          {showReasonBox && (
+            <div className="mt-3 flex flex-col gap-1.5">
+              {step.reasoningMode === "required" && (
+                <label htmlFor={reasonId} className="text-sm text-[#6B655C]">
+                  Reason (required)
+                </label>
+              )}
+              <textarea
+                id={reasonId}
+                aria-label={step.reasoningMode === "required" ? undefined : "Reason"}
+                placeholder="Why did you choose this?"
+                value={step.comment}
+                onChange={(e) => onComment(step.key, e.target.value)}
+                className={`min-h-[72px] w-full resize-y rounded-[10px] border-0 px-3.5 py-2.5 text-sm text-[#383838] outline-none focus-visible:ring-2 focus-visible:ring-[#00607F] ${
+                  step.reasonNeeded ? "bg-[#FDECEA]" : "bg-[#F3EEE6]"
+                }`}
+              />
+              {step.reasonNeeded && (
+                <span className="text-sm text-[#9C1F18]">A reason is needed</span>
+              )}
+            </div>
+          )}
+          <div className="flex items-center justify-between pt-2.5">
+            {prevKey ? (
+              <button
+                type="button"
+                aria-label="Previous question"
+                onClick={() => onOpen(prevKey)}
+                className={LINK}
+              >
+                Back
+              </button>
+            ) : (
+              <span />
+            )}
+            {nextKey && (
+              <button
+                type="button"
+                aria-label="Next question"
+                onClick={() => onOpen(nextKey)}
+                style={{ backgroundColor: BLUE }}
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[10px] px-6 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F] md:min-h-9"
+              >
+                Next
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The questions of a ticket job as one vertical step list. Only the open
+ * question is expanded, in place; every other row is a folded line with the
+ * picked answer on its right.
+ */
+export function QuestionSteps({
+  steps,
+  currentKey,
+  status,
+  onOpen,
+  onPick,
+  onComment,
+  onRetry,
+  onNextCase,
+}: QuestionStepsProps) {
+  const total = steps.length;
+  const allAnswered = total > 0 && steps.every(isAnswered);
+  const currentIndex = steps.findIndex((s) => s.key === currentKey);
+  const firstOpen = steps.findIndex((s) => !isAnswered(s));
+  const shown = currentIndex >= 0 ? currentIndex : firstOpen;
+  const headLeft = allAnswered
+    ? `All ${total} answered`
+    : `Question ${shown + 1} of ${total}`;
+  const reasonNeeded = steps.some((s) => s.reasonNeeded);
+
+  return (
+    <div className="bg-[#FDFAF7] px-5 pb-5 font-[inherit] text-sm text-[#383838]">
+      <div className="sticky top-0 z-[3] -mx-5 border-b border-[#E4DED5] bg-[#FDFAF7] px-5 pb-2 pt-2.5">
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-[#6B655C]">{headLeft}</span>
+          <span aria-live="polite">
+            <StatusText status={status} reasonNeeded={reasonNeeded} onRetry={onRetry} />
+          </span>
+        </div>
+      </div>
+      {status === "error" && (
+        <div className="mt-3 rounded-[10px] bg-[#FDECEA] px-3.5 py-2.5 text-sm text-[#7A1812]">
+          Connection lost. Your answers are kept in this browser and will be saved once you are back online
+        </div>
+      )}
+      <div className="relative mt-3">
+        <div
+          aria-hidden="true"
+          className="absolute bottom-3.5 left-[9px] top-3.5 w-0.5 bg-[#E4DED5]"
+        />
+        <ol data-tutorial="job-question" className="relative m-0 list-none p-0">
+          {steps.map((step, i) => {
+            const prev = i > 0 ? steps[i - 1] : null;
+            const newSection =
+              !!step.section && step.section !== (prev ? prev.section : undefined);
+            return (
+              <SectionAndRow
+                key={step.key}
+                label={newSection ? step.section ?? null : null}
+              >
+                <StepRow
+                  step={step}
+                  index={i}
+                  total={total}
+                  isCurrent={step.key === currentKey}
+                  prevKey={prev ? prev.key : null}
+                  nextKey={i < total - 1 ? steps[i + 1].key : null}
+                  onOpen={onOpen}
+                  onPick={onPick}
+                  onComment={onComment}
+                />
+              </SectionAndRow>
+            );
+          })}
+        </ol>
+      </div>
+      {allAnswered && onNextCase && (
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            onClick={onNextCase}
+            style={{ backgroundColor: BLUE }}
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[10px] px-6 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F]"
+          >
+            Next case
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A step row, with its section label row in front when the section changes. */
+function SectionAndRow({
+  label,
+  children,
+}: {
+  label: string | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      {label && (
+        <li
+          role="presentation"
+          data-testid="section-label"
+          className="relative pl-7 pt-3 text-sm font-semibold text-[#6B655C]"
+        >
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 left-[9px] top-0 w-0.5 border-l-2 border-dotted border-[#BFB8AC] bg-[#FDFAF7]"
+          />
+          {label}
+        </li>
+      )}
+      {children}
+    </>
+  );
+}
