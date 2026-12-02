@@ -766,7 +766,7 @@ describe("which tickets land on Ticket opened", () => {
   });
 });
 
-describe("the pipeline's tags on a rubric ticket", () => {
+describe("the pipeline's tags", () => {
   const AT = "2026-11-16 19:01:00";
   const query = (tags: string[]) => ({
     role: "user", label: "User", kind: "message", content: "Hello", tags, emergency_tag: true, at_ist: AT, ts: T(AT),
@@ -779,18 +779,18 @@ describe("the pipeline's tags on a rubric ticket", () => {
     for (const tag of ["Probed", "is-medical", "medical-ai-x", "ai", "ai_Medical", ""]) expect(isAiTag(tag)).toBe(false);
   });
 
-  it("takes them off a ticket with candidate responses, and leaves every other tag and the emergency mark", () => {
+  it("shows every tag on a ticket with candidate responses, the pipeline's own included", () => {
     const t = parseTicket({ name: "x", transcript: [query(["ai-Medical", "Probed", "ai-Date"]), response] }, null)!;
-    expect(message(t)).toMatchObject({ tags: ["Probed"], emergencyTag: true });
+    expect(message(t)).toMatchObject({ tags: ["ai-Medical", "Probed", "ai-Date"], emergencyTag: true });
   });
 
-  it("takes them off a ticket carrying only a summary or a profile too", () => {
+  it("shows them on a ticket carrying only a summary or a profile too", () => {
     const profile = { role: "note", label: "Profile summary", kind: "note", content: "P", at_ist: AT, ts: T(AT) + 1 };
     const t = parseTicket({ name: "x", transcript: [query(["ai-Medical"]), profile] }, null)!;
-    expect(message(t)).toMatchObject({ tags: [] });
+    expect(message(t)).toMatchObject({ tags: ["ai-Medical"] });
   });
 
-  it("leaves every tag on a ticket without them, as a Safety Review ticket has", () => {
+  it("shows every tag on a ticket without them, as a Safety Review ticket has", () => {
     const staff = { role: "note", label: "NOTE: MSE to MO", kind: "note", content: "S", at_ist: AT, ts: T(AT) + 1 };
     const t = parseTicket({ name: "x", transcript: [query(["ai-Medical", "Probed"]), staff] }, null)!;
     expect(message(t)).toMatchObject({ tags: ["ai-Medical", "Probed"] });

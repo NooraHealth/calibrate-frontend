@@ -856,8 +856,8 @@ describe("landing on Ticket opened", () => {
 });
 
 describe("what a rater is not told about the responses", () => {
-  // Nothing a rater sees may say where a response, or a tag, came from.
-  const GIVES_AWAY = /co-?pilot|\bAI\b|\bai-|generat(?:e|ed|ing)|\bdraft/i;
+  // Nothing a rater sees may say where a response came from. Tags are shown as the data carries them.
+  const GIVES_AWAY = /co-?pilot|\bAI\b|generat(?:e|ed|ing)|\bdraft/i;
   const at = (s: string) => ({ at_ist: s, ts: istToMs(s) });
   const QUERY = "2026-11-16 19:01:00";
   const rubric = {
@@ -897,22 +897,9 @@ describe("what a rater is not told about the responses", () => {
     for (const w of words) expect(w).not.toMatch(GIVES_AWAY);
   });
 
-  it("leaves the pipeline's own tags off a rubric ticket, in any case, and keeps the others", () => {
+  it("shows every tag on a rubric ticket, the pipeline's own included", () => {
     render(<TicketItemPane payload={rubric} metadata={openMeta} />);
-    expect(screen.queryByText("ai-Medical")).not.toBeInTheDocument();
-    expect(screen.queryByText("AI-Date")).not.toBeInTheDocument();
-    expect(screen.getByText("Probed")).toBeInTheDocument();
-    expect(screen.getByText("is-medical")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Marked as an emergency" })).toBeInTheDocument();
-  });
-
-  it("draws no empty row of tags when every tag was the pipeline's", () => {
-    const only = {
-      ...rubric,
-      transcript: [{ ...rubric.transcript[0], tags: ["ai-Medical"], emergency_tag: false }, ...rubric.transcript.slice(1)],
-    };
-    const { container } = render(<TicketItemPane payload={only} metadata={openMeta} />);
-    expect(container.querySelector("[aria-label=Tags]")).toBeNull();
+    for (const tag of ["ai-Medical", "AI-Date", "Probed", "is-medical"]) expect(screen.getByText(tag)).toBeInTheDocument();
   });
 
   it("still shows every tag on a ticket without candidate responses, as a Safety Review ticket does", () => {
