@@ -62,8 +62,51 @@ export type StepEvaluator = {
   output_config?: { scale?: BinaryScaleEntryLike[] | null } | null;
 };
 
+const PINK = "#ED2777";
+const AMBER = "#FAA31B";
+const GREEN = "#00986B";
+
+/**
+ * The colour of an answer whose rubric row has none, worked out from where it
+ * sits: the first answers read as pink, the middle ones amber and the last
+ * green, the way the approved design colours them. A rubric that sets its own
+ * colours is never touched. Position is only a guess at what an answer means,
+ * so a question that reads the other way round should carry colours on its rows.
+ */
+export function fallbackColour(index: number, count: number): string {
+  if (count < 2) return GREEN;
+  const f = index / (count - 1);
+  if (f < 0.4) return PINK;
+  if (f < 0.75) return AMBER;
+  return GREEN;
+}
+
+// A yes or no answer is coloured by what it says (true green, false pink); a
+// rating by where it sits.
+const withColours = (
+  options: StepOption[],
+  outputType: "binary" | "rating",
+): StepOption[] =>
+  options.map((o, i) => ({
+    ...o,
+    color:
+      o.color ||
+      (outputType === "binary"
+        ? o.value === true
+          ? GREEN
+          : PINK
+        : fallbackColour(i, options.length)),
+  }));
+
 /** The answers a question offers: the rubric rows, or the plain numbers when the rubric has none. */
 export function stepOptions(
+  ev: StepEvaluator,
+  outputType: "binary" | "rating",
+): StepOption[] {
+  return withColours(rawStepOptions(ev, outputType), outputType);
+}
+
+function rawStepOptions(
   ev: StepEvaluator,
   outputType: "binary" | "rating",
 ): StepOption[] {

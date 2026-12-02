@@ -1,5 +1,6 @@
 import {
   buildSteps,
+  fallbackColour,
   stepOptions,
   ticketSectionFor,
   type StepEvaluator,
@@ -31,7 +32,7 @@ describe("stepOptions", () => {
   it("reads binary rows from the rubric", () => {
     const [yes, no] = stepOptions(binary, "binary");
     expect(yes).toMatchObject({ value: true, label: "Emergency", description: "Act now", color: "#ED2777" });
-    expect(no).toMatchObject({ value: false, label: "Routine", description: null, color: null });
+    expect(no).toMatchObject({ value: false, label: "Routine", description: null, color: "#ED2777" });
   });
   it("reads rating rows, falling back to the number when a row has no name", () => {
     const ev: StepEvaluator = {
@@ -48,6 +49,22 @@ describe("stepOptions", () => {
   it("defaults to 1 to 5", () => {
     const ev: StepEvaluator = { ...binary, output_config: undefined };
     expect(stepOptions(ev, "rating")).toHaveLength(5);
+  });
+});
+
+describe("answer colours", () => {
+  it("colours a position from pink through amber to green", () => {
+    expect([0, 1, 2, 3].map((i) => fallbackColour(i, 4))).toEqual(["#ED2777", "#ED2777", "#FAA31B", "#00986B"]);
+    expect([0, 1, 2].map((i) => fallbackColour(i, 3))).toEqual(["#ED2777", "#FAA31B", "#00986B"]);
+    expect(fallbackColour(0, 1)).toBe("#00986B");
+  });
+  it("colours a rating with no colours by position and leaves authored colours alone", () => {
+    const ev: StepEvaluator = { ...binary, output_config: { scale: [{ value: 1, color: "#123456" }, { value: 2 }, { value: 3 }] } };
+    expect(stepOptions(ev, "rating").map((o) => o.color)).toEqual(["#123456", "#FAA31B", "#00986B"]);
+  });
+  it("colours a yes or no answer by what it says", () => {
+    const ev: StepEvaluator = { ...binary, output_config: { scale: [{ value: true, name: "Yes" }, { value: false, name: "No" }] } };
+    expect(stepOptions(ev, "binary").map((o) => o.color)).toEqual(["#00986B", "#ED2777"]);
   });
 });
 
