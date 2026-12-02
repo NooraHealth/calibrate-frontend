@@ -6,7 +6,7 @@ import { publicFetch } from "@/lib/publicFetch";
 import { evaluatorFitsItem } from "@/lib/labellingItem";
 import { EvaluatorVerdictCard } from "@/components/EvaluatorVerdictCard";
 import { Tooltip } from "@/components/Tooltip";
-import { ErrorNote, type MetadataEntry } from "@/components/ui";
+import { ConfirmDialog, ErrorNote, type MetadataEntry } from "@/components/ui";
 import { hasItemDetails, ItemDetailsBlock } from "./ItemDetailsBlock";
 import { JobInfoButton } from "./JobInfoButton";
 import { LabellingJobIntro } from "./LabellingJobIntro";
@@ -20,6 +20,13 @@ import {
 import { ArrowDownIcon } from "@/components/icons";
 import { useDialogNavKeys } from "@/hooks/useDialogNavKeys";
 import { usePaneFolds } from "@/hooks/usePaneFolds";
+import { useUnsavedChangesPrompt } from "@/hooks/useUnsavedChangesPrompt";
+import {
+  applyDraft,
+  readAnswerDraft,
+  unsavedDraft,
+  writeAnswerDraft,
+} from "@/lib/answerDraft";
 import { JobItemColumns } from "./JobItemColumns";
 import {
   getBinaryColor,
@@ -31,6 +38,7 @@ import { LlmItemPane } from "./item-panes/LlmItemPane";
 import { LlmGeneralItemPane } from "./item-panes/LlmGeneralItemPane";
 import { Section } from "./item-panes/shared";
 import { ConversationItemPane } from "./item-panes/ConversationItemPane";
+import type { TicketNav } from "./item-panes/TicketBand";
 import { TicketItemPane } from "./item-panes/TicketItemPane";
 import {
   isTicketPayload,
@@ -401,6 +409,10 @@ export function AnnotationJobView({
   // Admin-only "show items scored X" filter over the annotator's answers.
   // Kept in the address bar so a reload keeps the same filters on.
   const [valueFilters, setValueFilters] = useUrlValueFilters();
+  // The job whose unsaved answers are kept in this browser (a ticket job a
+  // labeller answers), or null when nothing is kept. Set once the job is read,
+  // so the empty form before that never wipes a draft.
+  const [draftJob, setDraftJob] = useState<string | null>(null);
 
   const isReadOnlyMode = mode === "admin" || mode === "public-readonly";
   // The filter is for whoever owns the task reviewing what came back. It is
@@ -428,10 +440,20 @@ export function AnnotationJobView({
         next[k] = { value, comment: readSavedComment(a.value) };
         savedNow[k] = next[k];
       }
-      setFields(next);
+      // Answers typed and not saved before the page closed come back on top of
+      // what the server holds, for ticket jobs only.
+      const keepsDraft =
+        mode !== "admin" &&
+        mode !== "public-readonly" &&
+        data.items.some((it) => isTicketPayload(it.payload));
+      const restored = keepsDraft
+        ? applyDraft(next, comments, readAnswerDraft(data.job.uuid))
+        : { fields: next, comments };
+      setFields(restored.fields);
       setSaved(savedNow);
-      setItemComments(comments);
+      setItemComments(restored.comments);
       setSavedComments(comments);
+      setDraftJob(keepsDraft ? data.job.uuid : null);
 
       // A reload or a shared link names the item that was open; honour that
       // over either default below, in every mode.
@@ -459,8 +481,16 @@ export function AnnotationJobView({
       );
       setCurrentIndex(firstIncomplete >= 0 ? firstIncomplete : 0);
     },
-    [isReadOnlyMode],
+    [isReadOnlyMode, mode],
   );
+  // What is typed and not saved is kept in this browser as it changes.
+  useEffect(() => {
+    if (!draftJob) return;
+    writeAnswerDraft(
+      draftJob,
+      unsavedDraft(fields, saved, itemComments, savedComments),
+    );
+  }, [draftJob, fields, saved, itemComments, savedComments]);
 
   useEffect(() => {
     if (!token) return;
@@ -1269,6 +1299,10 @@ function AnnotateView({
   // reviewer's own view inside the app, look as they always did.
   const skin = hasTickets && !isAdmin;
   const folds = usePaneFolds(skin);
+  // Closing the tab or clicking a link in the app with answers not yet saved asks first.
+  const leavePrompt = useUnsavedChangesPrompt(
+    skin && !!currentItem && itemDirty(currentItem.uuid),
+  );
   // A question left unanswered is shown by scrolling to it, so it cannot stay folded away.
   useEffect(() => {
     if (missingAnswerKeys.size > 0 || missingReasoningKeys.size > 0) {
@@ -1388,39 +1422,48 @@ function AnnotateView({
         )}
         <header className="border-b border-border px-4 md:px-6 py-3 flex flex-col gap-3 md:grid md:grid-cols-3 md:items-center md:gap-4">
           <div className="min-w-0 flex items-center gap-3">
-            {currentItem && (
+            {currentItem && !skin && (
               <h2 className="text-sm font-semibold truncate noora:text-sm noora:font-semibold noora:text-foreground">
                 {currentItemName || "Case"}
               </h2>
             )}
           </div>
           <div className="flex items-center justify-center gap-2 flex-wrap noora:max-md:flex-nowrap noora:max-md:justify-between noora:max-md:gap-1">
-            <button
-              onClick={() => navigateTo(Math.max(0, currentIndex - 1))}
-              disabled={currentIndex === 0}
-              className={`h-9 px-3 rounded-md text-sm font-medium border border-border bg-background hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_TONAL}`}
-            >
-              Previous
-            </button>
-            <span className="text-sm text-muted-foreground tabular-nums px-2 noora:max-md:hidden">
-              Case {Math.min(currentIndex + 1, total)} of {total}
-            </span>
-            {/* A phone has no room for the words, only the numbers. */}
-            <span className="hidden text-sm text-muted-foreground tabular-nums noora:max-md:inline">
-              {Math.min(currentIndex + 1, total)} / {total}
-            </span>
+            {/* A ticket the labeller answers has Previous, Next and the position in its own band, over the chat. */}
+            {!skin && (
+              <>
+                <button
+                  onClick={() => navigateTo(Math.max(0, currentIndex - 1))}
+                  disabled={currentIndex === 0}
+                  className={`h-9 px-3 rounded-md text-sm font-medium border border-border bg-background hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_TONAL}`}
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-muted-foreground tabular-nums px-2 noora:max-md:hidden">
+                  Case {Math.min(currentIndex + 1, total)} of {total}
+                </span>
+                {/* A phone has no room for the words, only the numbers. */}
+                <span className="hidden text-sm text-muted-foreground tabular-nums noora:max-md:inline">
+                  {Math.min(currentIndex + 1, total)} / {total}
+                </span>
+              </>
+            )}
             {hasTickets && !isAdmin && currentItem && (
               <CaseStatusChip
                 status={statusByItem.get(currentItem.uuid) ?? null}
               />
             )}
-            <button
-              onClick={() => navigateTo(Math.min(total - 1, currentIndex + 1))}
-              disabled={currentIndex >= total - 1}
-              className={`h-9 px-3 rounded-md text-sm font-medium border border-border bg-background hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_TONAL}`}
-            >
-              Next
-            </button>
+            {!skin && (
+              <button
+                onClick={() =>
+                  navigateTo(Math.min(total - 1, currentIndex + 1))
+                }
+                disabled={currentIndex >= total - 1}
+                className={`h-9 px-3 rounded-md text-sm font-medium border border-border bg-background hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_TONAL}`}
+              >
+                Next
+              </button>
+            )}
           </div>
           {/* On a phone the main button is a bar fixed to the bottom of the screen,
               so it is always in reach however far the ticket is scrolled. */}
@@ -1655,6 +1698,20 @@ function AnnotateView({
                     item={currentItem}
                     taskType={data.task.type}
                     ticketDensity={ticketDensity}
+                    ticketNav={
+                      skin
+                        ? {
+                            position: Math.min(currentIndex + 1, total),
+                            total,
+                            hasPrev: currentIndex > 0,
+                            hasNext: currentIndex < total - 1,
+                            onPrev: () =>
+                              navigateTo(Math.max(0, currentIndex - 1)),
+                            onNext: () =>
+                              navigateTo(Math.min(total - 1, currentIndex + 1)),
+                          }
+                        : undefined
+                    }
                   />
                 }
                 right={
@@ -1698,6 +1755,14 @@ function AnnotateView({
           onStart={startTutorial}
         />
       )}
+      <ConfirmDialog
+        isOpen={leavePrompt.isPrompting}
+        onClose={leavePrompt.stay}
+        onConfirm={leavePrompt.leave}
+        title="Leave this page?"
+        message="Your answers on this case are not submitted yet. Only a draft stays in this browser. Going to another case saves them."
+        confirmText="Leave"
+      />
       {pendingNav !== null && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -1773,10 +1838,13 @@ export function ItemPane({
   item,
   taskType,
   ticketDensity,
+  ticketNav,
 }: {
   item: Item;
   taskType: Task["type"];
   ticketDensity?: TicketDensity;
+  /** Previous, Next and the position in the job, for a ticket's own band. */
+  ticketNav?: TicketNav;
 }) {
   const payload = (item.payload ?? {}) as Record<string, unknown>;
   // A support ticket draws its own case details and timeline, so the usual
@@ -1788,6 +1856,7 @@ export function ItemPane({
         metadata={item.metadata}
         density={ticketDensity}
         itemKey={item.uuid}
+        nav={ticketNav}
       />
     );
   if (taskType === "stt") return <SttItemPane payload={payload} />;

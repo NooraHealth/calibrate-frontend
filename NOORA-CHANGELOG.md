@@ -11,6 +11,21 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.4.0 (not released)
+
+Slack note: A ticket now has a band at the top that stays on screen while the chat scrolls. It holds Previous and Next (with the arrow keys), the ticket number, a Find button, the ticket ID (click to copy), flags for Emergency, Escalated and Probed, the case details, the timeline and a key to the message colours. The chat below sits on a quieter ground, with the user on the left and the nurse and automated messages on the right. Answers you have typed but not saved are now kept in your browser, and closing the tab or leaving the page asks first.
+
+For the team:
+
+- The band stays at the top on a computer and scrolls with the page on a phone. It is titled by what the user first wrote, and the ticket ID chip copies the whole ID with a "Ticket ID copied" note.
+- Flags show only what happened: Emergency (any message carries the emergency tag), Escalated with its time, and Probed (the nurse asked a question). Hovering one says what it means.
+- Case details gain State and sit with small icons. The timeline is flat, with arrows between the steps, and still jumps to the message.
+- Find is a button in the top row. It opens in place, with the count and up and down arrows; `f` opens it, Escape clears and then closes it. Matches are highlighted in the chat as before.
+- Messages: the user, the nurse and automated messages are the same width. A faded `!` marks an emergency message on the user's side and a faded `?` a question from the nurse. Tags are plain text with a robot (added by the system) or a stethoscope (added by a person). The "Marked as emergency" pill is gone; the escalation line in the chat now reads "Escalated to a Medical Officer" with its time.
+- Previous, Next and the ticket count move from the page header into the band for a rater. The reviewer's own view keeps the header ones.
+- Typed answers that are not saved are kept in this browser per job, put back when the job opens again, and forgotten once saved. Closing the tab or following a link in the app asks first.
+- Not in this version: folding both side panes with one key (`f` is Find, so `[` and `]` still fold them), the job-creation tag choices, the summary and profile card above the questions, and the walkthrough update.
+
 ## v0.3.1 (not released)
 
 Slack note: The Show and Hide buttons for earlier and later messages now sit on the "Ticket opened" and "Ticket closed" marks. When a group is open, one more Hide button at its far end puts it away without scrolling back. Long automated messages still open and close one at a time with Read more.
