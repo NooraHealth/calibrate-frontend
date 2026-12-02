@@ -11,7 +11,15 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
-## v0.4.1 (not released)
+## v0.4.2 (not released)
+
+Slack note: The small ! and ? marks beside a message's time are gone. The Emergency, Escalated and Probed flags stay in the band at the top of the ticket.
+
+For the team:
+
+- Removed the faded `!` (emergency tag) and `?` (probe question) marks from message bubbles. The band's flag chips and the timeline are unchanged, and tags under each message are unchanged.
+
+## v0.4.1 (released 2 December 2026)
 
 Slack note: Every tag on a message now shows, including the ones the pipeline adds (the robot icon). Choosing which tags a rater sees is planned as an option when a job is created.
 

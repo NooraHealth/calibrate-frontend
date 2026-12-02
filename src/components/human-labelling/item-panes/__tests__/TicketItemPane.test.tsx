@@ -113,7 +113,9 @@ describe("TicketItemPane", () => {
       screen.getByText("QUERY-I had my checkup today"),
     ).toBeInTheDocument();
     expect(screen.getByText("ai-Medical")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Marked as an emergency" })).toBeInTheDocument();
+    // The emergency shows as a flag in the band, never as a mark on the message.
+    expect(screen.getByTestId("flag-emergency")).toBeInTheDocument();
+    expect(screen.queryByTestId("marker-emergency")).not.toBeInTheDocument();
     expect(screen.getByText("[Audio message]")).toBeInTheDocument();
   });
 

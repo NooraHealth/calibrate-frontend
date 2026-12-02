@@ -21,7 +21,6 @@ import {
   shownTexts,
 } from "@/lib/ticketFind";
 import { clearFinds, markFinds } from "@/lib/ticketHighlight";
-import { Tooltip } from "@/components/Tooltip";
 import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
 import { nooraVersionLabel } from "@/lib/noora/version";
 import {
@@ -29,7 +28,6 @@ import {
   dayHeading,
   hourMinute,
   isAiTag,
-  isProbeMessage,
   parseTicket,
   type TicketEvent,
   type TicketMessage,
@@ -815,27 +813,12 @@ function Message({
       : m.who === "mse"
         ? MSE_SURFACE
         : "rounded-2xl rounded-br-md border-dashed border-[#C9C3BB] bg-transparent noora:bg-transparent noora:border-[#C9C3BB]";
-  const probe = isProbeMessage(m);
   return (
     <div className={`max-w-full md:max-w-[78%] ${align}`}>
       <div data-ticket-bubble className={`border ${s.bubble} ${surface}`}>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{m.label}</span>
           {m.atIst ? ` · ${hourMinute(m.atIst)}` : ""}
-          {m.emergencyTag && (
-            <Marker
-              mark="!"
-              label="Marked as an emergency"
-              tone="rgba(179,18,90"
-            />
-          )}
-          {probe && (
-            <Marker
-              mark="?"
-              label="The MSE asked a question"
-              tone="rgba(0,96,127"
-            />
-          )}
         </p>
         {/* A file with no words of its own is drawn as the note below, not as "[Audio message]". */}
         {!(m.media && m.placeholder) && (
@@ -891,34 +874,6 @@ function Message({
         </ul>
       )}
     </div>
-  );
-}
-
-/** A faded ring with one mark in it, beside the time: "!" for an emergency, "?" for a question. `tone` is an rgba prefix. */
-function Marker({
-  mark,
-  label,
-  tone,
-}: {
-  mark: string;
-  label: string;
-  tone: string;
-}) {
-  return (
-    <Tooltip content={label} position="top">
-      <span
-        role="img"
-        aria-label={label}
-        data-testid={mark === "!" ? "marker-emergency" : "marker-probe"}
-        className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[11px] font-medium leading-none"
-        style={{
-          boxShadow: `0 0 0 1px ${tone},0.35)`,
-          color: `${tone},0.6)`,
-        }}
-      >
-        {mark}
-      </span>
-    </Tooltip>
   );
 }
 
