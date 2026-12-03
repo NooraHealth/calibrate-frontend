@@ -20,6 +20,8 @@ export type CaseRow = {
   title: string;
   status: CaseStatus;
   preview: string;
+  /** A short keyword shown under the title, such as the condition area. */
+  keyword?: string;
   /** Lower case, everything a search looks through. */
   searchText: string;
 };
@@ -29,7 +31,11 @@ const STATUS_WORDS: Record<Exclude<CaseStatus, null>, string> = {
   "in progress": "In progress",
 };
 
-/** Three shapes, so a case's state never rests on colour alone. */
+/**
+ * A small checkbox in three states, so a case's state never rests on colour
+ * alone and the icons do not read as the round pins of the question list:
+ * empty (not started), half amber (in progress), green tick (completed).
+ */
 function StatusIcon({ status }: { status: CaseStatus }) {
   return (
     <svg
@@ -38,19 +44,20 @@ function StatusIcon({ status }: { status: CaseStatus }) {
       className="h-5 w-5 shrink-0"
       fill="none"
       strokeWidth="1.75"
+      data-status={status ?? "none"}
     >
       {status === "completed" ? (
         <>
-          <circle cx="10" cy="10" r="8.25" className="fill-secondary stroke-secondary" />
-          <path d="M6.2 10.2l2.6 2.6 5-5.4" className="stroke-on-primary" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="2.5" y="2.5" width="15" height="15" rx="4" stroke="#00986B" />
+          <path d="M6.2 10.3l2.7 2.7 5-5.6" stroke="#00986B" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
         </>
       ) : status === "in progress" ? (
         <>
-          <circle cx="10" cy="10" r="8.25" className="stroke-amber-600" />
-          <path d="M10 1.75a8.25 8.25 0 0 1 0 16.5z" className="fill-amber-500 stroke-amber-600" />
+          <rect x="2.5" y="2.5" width="15" height="15" rx="4" className="stroke-amber-600" />
+          <path d="M2.5 10h15v3.5a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4z" className="fill-amber-500 stroke-amber-600" />
         </>
       ) : (
-        <circle cx="10" cy="10" r="8.25" className="stroke-outline" />
+        <rect x="2.5" y="2.5" width="15" height="15" rx="4" className="stroke-outline" />
       )}
     </svg>
   );
@@ -85,21 +92,24 @@ export function TicketCaseList({
     "left",
   );
   const [query, setQuery] = useState("");
-  const [unfinishedOnly, setUnfinishedOnly] = useState(false);
+  const [filter, setFilter] = useState<"all" | "unfinished" | "finished">("all");
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
   const unfinished = rows.filter((r) => r.status !== "completed").length;
+  const finished = rows.length - unfinished;
   const q = query.trim().toLowerCase();
   const shown = useMemo(
     () =>
       rows.filter(
         (r) =>
-          (!unfinishedOnly || r.status !== "completed") &&
-          (!q || r.searchText.includes(q)),
+          (filter === "all" ||
+            (filter === "finished") === (r.status === "completed")) &&
+          // A number alone is a case number, so typing 12 jumps to case 12.
+          (!q || r.searchText.includes(q) || String(r.position) === q),
       ),
-    [rows, unfinishedOnly, q],
+    [rows, filter, q],
   );
 
   // "/" jumps to the search box, as in the safety viewer.
@@ -183,30 +193,49 @@ export function TicketCaseList({
                 }
               }}
               aria-label="Search cases"
-              placeholder="Search cases ( / )"
+              placeholder="Search or type a number ( / )"
               className="h-11 md:h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-surface-container px-3 text-sm text-foreground outline-none placeholder:text-on-surface-variant focus-visible:ring-2 focus-visible:ring-secondary"
             />
           </div>
-          <label className="flex min-h-11 md:min-h-8 cursor-pointer items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={unfinishedOnly}
-              onChange={(e) => setUnfinishedOnly(e.target.checked)}
-              className="h-5 w-5 cursor-pointer accent-secondary"
-            />
-            Show unfinished only
-          </label>
+          <div
+            role="radiogroup"
+            aria-label="Show cases"
+            className="flex gap-1 rounded-lg bg-surface-container p-1"
+          >
+            {(
+              [
+                ["all", "All", rows.length],
+                ["unfinished", "Unfinished", unfinished],
+                ["finished", "Finished", finished],
+              ] as const
+            ).map(([value, label, count]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={filter === value}
+                onClick={() => setFilter(value)}
+                className={`min-h-11 md:min-h-8 flex-1 cursor-pointer rounded-md px-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+                  filter === value
+                    ? "bg-white text-foreground shadow-sm"
+                    : "text-on-surface-variant hover:text-foreground"
+                }`}
+              >
+                {label} {count}
+              </button>
+            ))}
+          </div>
           <p className="text-xs text-on-surface-variant" data-testid="case-count">
-            {shown.length} of {rows.length} cases · {unfinished} unfinished
+            {shown.length} of {rows.length} cases
           </p>
         </div>
 
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-sm text-on-surface-variant">
-            No cases match. Clear the search or untick &quot;Show unfinished only&quot; to see more.
+            No cases match. Clear the search or choose All to see more
           </p>
         ) : (
-          <ul
+          <ol
             ref={listRef}
             className="relative max-h-[60vh] overflow-y-auto border-t border-border md:max-h-none md:flex-1"
           >
@@ -228,19 +257,30 @@ export function TicketCaseList({
                         : "border-transparent hover:bg-surface-container"
                     }`}
                   >
-                    <span className="mt-0.5">
-                      <StatusIcon status={r.status} />
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-on-surface-variant"
+                    >
+                      {r.position}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-sm font-medium text-foreground">
                         {r.preview || r.title}
                       </span>
+                      {r.keyword && (
+                        <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
+                          {r.keyword}
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5">
+                      <StatusIcon status={r.status} />
                     </span>
                   </button>
                 </li>
               );
             })}
-          </ul>
+          </ol>
         )}
       </div>
     </nav>
