@@ -3477,7 +3477,7 @@ describe("AnnotationJobView support tickets", () => {
       expect(within(card).getByText("Second pregnancy")).toBeInTheDocument();
       // Above the first question.
       expect(
-        card.compareDocumentPosition(screen.getByText("Correctness")) &
+        card.compareDocumentPosition(screen.getAllByText("Correctness")[0]) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       // Not in the conversation; the two responses are.
@@ -3630,7 +3630,7 @@ describe("AnnotationJobView support tickets", () => {
       fetchMock.mockResolvedValue(jsonResponse(jobOf([plain(1), plain(2)])));
       const user = setupUser();
       render(<AnnotationJobView token="tok" mode="public" />);
-      const pane = rightPane(await screen.findByText("Correctness"));
+      const pane = rightPane((await screen.findAllByText("Correctness"))[0]);
       const row = pane.parentElement as HTMLElement;
       pane.scrollTop = 400;
       row.scrollTop = 400;
@@ -3700,7 +3700,7 @@ describe("AnnotationJobView support tickets", () => {
       // The step list replaces the strip of question numbers.
       expect(head.querySelector('[data-tutorial="job-progress"]')).toBeNull();
       // The questions come after it.
-      expect(head.compareDocumentPosition(screen.getByText("Correctness")) & FOLLOWING).toBeTruthy();
+      expect(head.compareDocumentPosition(screen.getAllByText("Correctness")[0]) & FOLLOWING).toBeTruthy();
     });
 
     it("draws no head, and no strip, for a ticket without a summary or profile", async () => {
