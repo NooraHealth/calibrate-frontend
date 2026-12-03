@@ -508,12 +508,30 @@ describe("ticketRowSummary", () => {
     ...extra,
   });
 
-  it("carries the condition area as the keyword", () => {
+  it("carries the condition area as the keyword, made readable when it has no name", () => {
     const sum = ticketRowSummary(
       { name: "77286594-f7cd", transcript: [turn("user", "Hello", "2026-11-16 19:01:00")] },
-      [...meta, { key: "Condition area", value: "Newborn care" }],
+      [...meta, { key: "Condition area", value: "newborn_care" }],
     );
     expect(sum.keyword).toBe("Newborn care");
+    expect(sum.conditionCode).toBe("newborn_care");
+  });
+
+  it("titles the row with the first line of the English summary, and names the condition", () => {
+    const sum = ticketRowSummary(
+      {
+        name: "77286594-f7cd",
+        transcript: [
+          turn("user", "Hello", "2026-11-16 19:01:00"),
+          { role: "assistant", label: "Summarized query (English)", kind: "note", content: "\nBaby has a fever for two days\nMore detail", at_ist: "2026-11-16 19:00:00", ts: T("2026-11-16 19:00:00") },
+        ],
+      },
+      [...meta, { key: "Condition area", value: "ncd_htn" }],
+    );
+    expect(sum.preview).toBe("Baby has a fever for two days");
+    expect(sum.keyword).toBe("Hypertension");
+    expect(sum.conditionCode).toBe("ncd_htn");
+    expect(sum.searchText).toContain("hypertension");
   });
 
   it("previews the first thing the user wrote, in English", () => {
@@ -570,6 +588,7 @@ describe("ticketRowSummary", () => {
     expect(ticketRowSummary({ chat_history: [] }, meta)).toEqual({
       preview: "",
       keyword: "",
+      conditionCode: "",
       searchText: "",
     });
   });
@@ -724,10 +743,12 @@ describe("candidate responses and panel notes", () => {
     ).toEqual([]);
   });
 
-  it("leaves the list of cases reading the user's words, not the notes", () => {
+  it("titles the list of cases with the summary, and leaves the profile and responses out of the search", () => {
     const r = ticketRowSummary(payload(), META_OPEN);
-    expect(r.preview).toBe("Is my baby ok");
+    expect(r.preview).toBe("Asks if the baby is ok");
+    expect(r.searchText).toContain("asks if the baby is ok");
     expect(r.searchText).not.toContain("second pregnancy");
+    expect(r.searchText).not.toContain("first candidate");
   });
 });
 

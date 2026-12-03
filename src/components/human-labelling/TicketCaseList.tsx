@@ -22,6 +22,8 @@ export type CaseRow = {
   preview: string;
   /** A short keyword shown under the title, such as the condition area. */
   keyword?: string;
+  /** The stored condition code the Condition filter groups by. */
+  conditionCode?: string;
   /** Lower case, everything a search looks through. */
   searchText: string;
 };
@@ -32,34 +34,25 @@ const STATUS_WORDS: Record<Exclude<CaseStatus, null>, string> = {
 };
 
 /**
- * A small checkbox in three states, so a case's state never rests on colour
- * alone and the icons do not read as the round pins of the question list:
- * empty (not started), half amber (in progress), green tick (completed).
+ * A thin vertical bar on the row's left edge: an empty track (not started), a
+ * half-filled amber one (in progress) or a solid green one (completed). The
+ * fill height differs as well as the colour, so state never rests on colour.
  */
-function StatusIcon({ status }: { status: CaseStatus }) {
+function StatusBar({ status }: { status: CaseStatus }) {
   return (
-    <svg
+    <span
       aria-hidden="true"
-      viewBox="0 0 20 20"
-      className="h-5 w-5 shrink-0"
-      fill="none"
-      strokeWidth="1.75"
       data-status={status ?? "none"}
+      className="relative block w-1 shrink-0 self-stretch overflow-hidden rounded-full bg-outline-variant/60"
     >
-      {status === "completed" ? (
-        <>
-          <rect x="2.5" y="2.5" width="15" height="15" rx="4" stroke="#00986B" />
-          <path d="M6.2 10.3l2.7 2.7 5-5.6" stroke="#00986B" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      ) : status === "in progress" ? (
-        <>
-          <rect x="2.5" y="2.5" width="15" height="15" rx="4" className="stroke-amber-600" />
-          <path d="M2.5 10h15v3.5a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4z" className="fill-amber-500 stroke-amber-600" />
-        </>
-      ) : (
-        <rect x="2.5" y="2.5" width="15" height="15" rx="4" className="stroke-outline" />
+      {status && (
+        <span
+          className={`absolute inset-x-0 bottom-0 rounded-full ${
+            status === "completed" ? "h-full bg-[#00986B]" : "h-1/2 bg-amber-500"
+          }`}
+        />
       )}
-    </svg>
+    </span>
   );
 }
 
@@ -92,6 +85,7 @@ export function TicketCaseList({
     "left",
   );
   const [query, setQuery] = useState("");
+  const [condition, setCondition] = useState("");
   const [filter, setFilter] = useState<"all" | "unfinished" | "finished">("all");
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -99,6 +93,14 @@ export function TicketCaseList({
 
   const unfinished = rows.filter((r) => r.status !== "completed").length;
   const finished = rows.length - unfinished;
+  // The conditions the cases carry, by name, for the Condition filter.
+  const conditions = useMemo(() => {
+    const byCode = new Map<string, string>();
+    for (const r of rows)
+      if (r.conditionCode && !byCode.has(r.conditionCode))
+        byCode.set(r.conditionCode, r.keyword || r.conditionCode);
+    return [...byCode.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [rows]);
   const q = query.trim().toLowerCase();
   const shown = useMemo(
     () =>
@@ -106,10 +108,11 @@ export function TicketCaseList({
         (r) =>
           (filter === "all" ||
             (filter === "finished") === (r.status === "completed")) &&
+          (!condition || r.conditionCode === condition) &&
           // A number alone is a case number, so typing 12 jumps to case 12.
           (!q || r.searchText.includes(q) || String(r.position) === q),
       ),
-    [rows, filter, q],
+    [rows, filter, condition, q],
   );
 
   // "/" jumps to the search box, as in the safety viewer.
@@ -198,9 +201,21 @@ export function TicketCaseList({
             />
           </div>
           <div
+            className="h-1 overflow-hidden rounded-full bg-outline-variant/60"
+            aria-hidden="true"
+          >
+            <div
+              className="h-full rounded-full bg-[#00986B]"
+              style={{ width: `${rows.length ? (finished / rows.length) * 100 : 0}%` }}
+            />
+          </div>
+          <p className="text-xs font-medium text-foreground" data-testid="case-progress">
+            {finished} of {rows.length} done
+          </p>
+          <div
             role="radiogroup"
             aria-label="Show cases"
-            className="flex gap-1 rounded-lg bg-surface-container p-1"
+            className="flex gap-3 border-b border-border"
           >
             {(
               [
@@ -215,16 +230,31 @@ export function TicketCaseList({
                 role="radio"
                 aria-checked={filter === value}
                 onClick={() => setFilter(value)}
-                className={`min-h-11 md:min-h-8 flex-1 cursor-pointer rounded-md px-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+                className={`-mb-px min-h-11 md:min-h-8 cursor-pointer border-b-2 px-0.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
                   filter === value
-                    ? "bg-white text-foreground shadow-sm"
-                    : "text-on-surface-variant hover:text-foreground"
+                    ? "border-secondary text-foreground"
+                    : "border-transparent text-on-surface-variant hover:text-foreground"
                 }`}
               >
                 {label} {count}
               </button>
             ))}
           </div>
+          {conditions.length > 0 && (
+            <select
+              aria-label="Condition"
+              value={condition}
+              onChange={(e) => setCondition(e.target.value)}
+              className="h-11 md:h-9 w-full cursor-pointer rounded-lg border border-transparent bg-surface-container px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+            >
+              <option value="">All conditions</option>
+              {conditions.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           <p className="text-xs text-on-surface-variant" data-testid="case-count">
             {shown.length} of {rows.length} cases
           </p>
@@ -232,7 +262,7 @@ export function TicketCaseList({
 
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-sm text-on-surface-variant">
-            No cases match. Clear the search or choose All to see more
+            No cases match. Clear the search or the filters to see more
           </p>
         ) : (
           <ol
@@ -251,12 +281,13 @@ export function TicketCaseList({
                       onSelect(r.uuid);
                       setPhoneOpen(false);
                     }}
-                    className={`flex w-full cursor-pointer items-start gap-3 border-l-4 px-3 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary ${
+                    className={`flex w-full cursor-pointer items-stretch gap-3 px-3 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary ${
                       current
-                        ? "border-secondary bg-primary-container"
-                        : "border-transparent hover:bg-surface-container"
+                        ? "bg-primary-container"
+                        : "hover:bg-surface-container"
                     }`}
                   >
+                    <StatusBar status={r.status} />
                     <span
                       aria-hidden="true"
                       className="mt-0.5 w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-on-surface-variant"
@@ -272,9 +303,6 @@ export function TicketCaseList({
                           {r.keyword}
                         </span>
                       )}
-                    </span>
-                    <span className="mt-0.5">
-                      <StatusIcon status={r.status} />
                     </span>
                   </button>
                 </li>

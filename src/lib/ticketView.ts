@@ -10,6 +10,8 @@
  * else is an ordinary conversation and is left to the usual pane.
  */
 
+import { conditionName } from "@/lib/conditionAreas";
+
 export type TicketMessage = {
   kind: "message";
   /** Stable within one ticket ("ev-0", "ev-1", ...), set once the events are in time order. A jump lands on it. */
@@ -481,17 +483,20 @@ export function ticketTitle(name: string): string {
 
 /** What a ticket looks like as one row of the list of cases. */
 export type TicketRowSummary = {
-  /** The user's first message, in English when there is a translation. */
+  /** The first line of the English summary of the query, else the user's first message (in English when there is a translation). */
   preview: string;
-  /** The condition area the case is about, a one or two word keyword for its row; empty when none is stored. */
+  /** The condition area in plain words (see `conditionName`); empty when none is stored. */
   keyword: string;
+  /** The stored condition code, which the list's Condition filter groups by; empty when none is stored. */
+  conditionCode: string;
   /** Everything a search should look through, in lower case. */
   searchText: string;
 };
 
 /**
- * Reads the line a ticket gets in the list of cases: what the user first wrote,
- * plus the text a search looks through.
+ * Reads the line a ticket gets in the list of cases: the first line of its
+ * summary (else what the user first wrote), its condition in plain words, plus
+ * the text a search looks through.
  */
 export function ticketRowSummary(
   payload: unknown,
@@ -500,13 +505,19 @@ export function ticketRowSummary(
   const ticket = parseTicket(payload, metadata);
   const events = ticket ? [...ticket.earlier, ...ticket.during, ...ticket.later] : [];
   const messages = events.filter((e): e is TicketMessage => e.kind === "message");
-  const preview = ticket?.title ?? "";
+  const summary = (ticket?.panel ?? []).find((n) => n.label === "Summarized query (English)" || n.label === "Summarized query");
+  const summaryLine = (summary?.text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const preview = summaryLine || (ticket?.title ?? "");
+  const conditionCode = metaValue(metadata, "Condition area");
+  const keyword = conditionName(conditionCode);
 
   const id = ticketTitle(str(asRecord(payload)?.name));
   return {
     preview,
-    keyword: metaValue(metadata, "Condition area"),
-    searchText: [id, ...messages.flatMap((m) => [m.text, m.english ?? ""])]
+    keyword,
+    conditionCode,
+    searchText: [id, keyword, summary?.text ?? "", ...messages.flatMap((m) => [m.text, m.english ?? ""])]
+      .filter(Boolean)
       .join(" ")
       .toLowerCase(),
   };

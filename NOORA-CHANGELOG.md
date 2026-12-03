@@ -13,11 +13,11 @@ Each entry has a note written for raters and the team, short enough to paste int
 
 ## v0.5.1 (not released)
 
-Slack note: The list of cases on the left now shows each case's number, with a small keyword under its title. Use All, Unfinished or Finished to narrow it, and type a number in the search box to jump to that case.
+Slack note: The list of cases on the left now shows each case's number, a short title from the summary and the health condition in plain words. Narrow it with All, Unfinished, Finished or the Condition list, and type a number in the search box to jump to that case.
 
 For the team:
 
-- The list of cases on the left shows the case number in front of each row and a small keyword (the condition area) under the title. "Show unfinished only" is now a three-way All / Unfinished / Finished switch with counts, and typing a number in the search box jumps to that case. The status icons are small checkboxes (empty, half amber, green tick) so they no longer look like the round pins on the right.
+- The list of cases on the left shows the case number in front of each row. A row is titled with the first line of the English summary of the query (the user's first message when there is no summary) and carries the health condition in plain words under it (for example Hypertension rather than ncd_htn; the names are in `src/lib/conditionAreas.ts`). A Condition dropdown filters by it, and typing a number in the search box jumps to that case. "Show unfinished only" is now All / Unfinished / Finished tabs with counts and a "N of M done" line with a thin progress bar. A case's state is a thin vertical bar on its left edge (empty, half amber, solid green) instead of an icon.
 
 ## v0.5.0 (not released)
 
