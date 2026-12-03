@@ -11,7 +11,17 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
-## v0.5.3 (not released)
+## v0.5.4 (not released)
+
+Slack note: Round 1 of the page check. Questions you have not answered yet are easier to read, the Question and Saves as you go line no longer wraps awkwardly on a small window, the ticket id no longer gets cut off, and the button inside a question now says Next question and is quieter.
+
+For the team:
+
+- Folded question rows not yet answered use `#6B655C` instead of `#8A857C` (the old grey was 3.5:1 on the page colour, below the 4.5:1 minimum).
+- The "Question n of N" and status line wraps as two clean lines instead of breaking inside a phrase. The top row of the ticket band wraps, so the id chip is never clipped under the fold button on a narrow window.
+- The button inside an open question is `Next question`, drawn like the review's Next case button rather than a filled blue one.
+
+## v0.5.3 (released)
 
 Slack note: The walkthrough for a ticket job is updated to match the page. It now shows the list of cases, the ticket, the summary, the questions, how answers save as you go, and how to move to the next case. The welcome window shows a picture of the real page in Noora's colours. There is no Submit step any more. Open it again with How this works.
 
