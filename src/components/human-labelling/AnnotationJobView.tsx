@@ -902,6 +902,7 @@ function AnnotateView({
       status: statusByItem.get(it.uuid) ?? null,
       preview: sum?.preview ?? "",
       keyword: sum?.keyword ?? "",
+      shortId: sum?.shortId ?? "",
       conditionCode: sum?.conditionCode ?? "",
       searchText: sum?.searchText ?? "",
     };

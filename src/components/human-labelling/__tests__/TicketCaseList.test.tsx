@@ -4,7 +4,7 @@ import { fireEvent } from "@testing-library/react";
 import { TicketCaseList, type CaseRow } from "../TicketCaseList";
 
 const rows: CaseRow[] = [
-  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Antenatal care", conditionCode: "anc", searchText: "ticket aaaa fever since yesterday" },
+  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Antenatal care", shortId: "3f9a2c1e", conditionCode: "anc", searchText: "ticket aaaa fever since yesterday" },
   { uuid: "b", position: 2, title: "Ticket bbbb", status: "in progress", preview: "Baby will not feed", keyword: "Hypertension", conditionCode: "ncd_htn", searchText: "ticket bbbb baby will not feed" },
   { uuid: "c", position: 3, title: "Ticket cccc", status: "completed", preview: "", searchText: "ticket cccc" },
 ];
@@ -46,10 +46,12 @@ describe("TicketCaseList", () => {
     expect(screen.getByText("Fever since yesterday")).toBeInTheDocument();
     // A case with no preview falls back to its title.
     expect(screen.getByText("Ticket cccc")).toBeInTheDocument();
-    // A keyword sits under the title, and the case number stands in front of it.
+    // The condition is the title, with a short ticket id beside it and the summary under it on one line.
     expect(screen.getByText("Antenatal care", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("3f9a2c1e")).toBeInTheDocument();
+    expect(screen.getByText("Fever since yesterday")).toHaveClass("truncate");
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toHaveTextContent("2Baby will not feed");
+    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toHaveTextContent("2HypertensionBaby will not feed");
     expect(screen.getByRole("button", { name: "Case 1, not answered" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Case 3, completed" })).toBeInTheDocument();

@@ -22,6 +22,8 @@ export type CaseRow = {
   preview: string;
   /** A short keyword shown under the title, such as the condition area. */
   keyword?: string;
+  /** A short form of the ticket id, shown beside the keyword. */
+  shortId?: string;
   /** The stored condition code the Condition filter groups by. */
   conditionCode?: string;
   /** Lower case, everything a search looks through. */
@@ -295,12 +297,19 @@ export function TicketCaseList({
                       {r.position}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm font-medium text-foreground">
-                        {r.preview || r.title}
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {r.keyword || "Ticket"}
+                        </span>
+                        {r.shortId && (
+                          <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">
+                            {r.shortId}
+                          </span>
+                        )}
                       </span>
-                      {r.keyword && (
+                      {(r.preview || r.title) && (
                         <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
-                          {r.keyword}
+                          {r.preview || r.title}
                         </span>
                       )}
                     </span>
