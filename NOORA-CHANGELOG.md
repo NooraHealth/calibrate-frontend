@@ -11,6 +11,15 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.5.3 (not released)
+
+Slack note: The walkthrough for a ticket job is updated to match the page. It now shows the list of cases, the ticket, the summary, the questions, reasons, how answers save as you go, and how to move to the next case. There is no Submit step any more. Open it again with How this works.
+
+For the team:
+
+- A ticket job whose answers save as they are picked has its own walkthrough (`buildTicketTour` in `src/lib/onboarding/tours/labellingJob.ts`). Other jobs keep the old one.
+- New targets for the tour: `case-list` (the list of cases), `job-summary` (the summary and profile card, folded or open) and `job-saved` (the question count and save status line).
+
 ## v0.5.2 (not released)
 
 Slack note: The list of cases now has a funnel button beside the search box for choosing a health condition. Each case shows what the user asked as its title, with the condition in small grey under it. The summary and profile box now starts folded to one line, with an arrow to open it, which gives the questions more room.

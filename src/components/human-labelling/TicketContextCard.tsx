@@ -93,6 +93,7 @@ export function TicketContextCard({
       <section
         ref={innerRef}
         aria-label="Summary and profile"
+        data-tutorial="job-summary"
         data-testid="ticket-context"
         className="flex items-center gap-3 border-b border-border bg-surface-low px-4 py-1.5 md:px-6"
       >
@@ -121,6 +122,7 @@ export function TicketContextCard({
       <section
         ref={innerRef}
         aria-label="Summary and profile"
+        data-tutorial="job-summary"
         data-testid="ticket-context"
         // Focusable, so someone using a keyboard can scroll a long text.
         tabIndex={0}
