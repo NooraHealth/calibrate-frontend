@@ -13,14 +13,14 @@ Each entry has a note written for raters and the team, short enough to paste int
 
 ## v0.5.2 (not released)
 
-Slack note: The list of cases now has a funnel button beside the search box for choosing a health condition. Each case shows what the user asked as its title, with the condition in small grey under it and a short ticket id you can copy by hovering. The summary and profile box now starts folded to one line, with an arrow to open it, which gives the questions more room.
+Slack note: The list of cases now has a funnel button beside the search box for choosing a health condition. Each case shows what the user asked as its title, with the condition in small grey under it. The summary and profile box now starts folded to one line, with an arrow to open it, which gives the questions more room.
 
 For the team:
 
-- Case list rows: the summary line is the title (one line), the condition is the small grey line under it, the first eight characters of the ticket id sit beside the condition, and a copy button over the id (hover or keyboard focus, tooltip "Copy ticket id") copies the whole id.
+- Case list rows: the summary line is the title (one line) and the condition is the small grey line under it. There is no ticket id on a row.
 - The Condition filter is a funnel button next to the search box. It opens a short list with a tick on the chosen condition, and a dot on the button says a condition is picked.
 - The summary and profile card starts folded to one line and opens with an arrow; the choice is kept in this browser.
-- The header row of a ticket job is slimmer. The case list, band and summary card share one white ground.
+- The header row of a ticket job is slimmer, and both Next case buttons (header and the review after the last question) are now quiet outlined buttons, not filled blue. The case list, band and summary card share one white ground.
 - Audit fixes: all 11px and 10px text on the ticket view is now 12px; three accessibility errors found by axe are fixed (the facts list in the band, the labelled-values list in the debug box, and the section labels in the question list).
 
 ## v0.5.1 (not released)

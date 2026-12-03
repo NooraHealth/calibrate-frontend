@@ -902,8 +902,6 @@ function AnnotateView({
       status: statusByItem.get(it.uuid) ?? null,
       preview: sum?.preview ?? "",
       keyword: sum?.keyword ?? "",
-      shortId: sum?.shortId ?? "",
-      ticketId: sum?.ticketId ?? "",
       conditionCode: sum?.conditionCode ?? "",
       searchText: sum?.searchText ?? "",
     };
@@ -1555,7 +1553,7 @@ function AnnotateView({
                 data-tutorial="job-save"
                 onClick={() => void navigateTo(currentIndex + 1)}
                 disabled={submitting || currentIndex >= total - 1}
-                className={`h-9 px-4 rounded-md text-sm font-medium bg-foreground text-background hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_FILLED}`}
+                className={`h-9 px-3 rounded-md text-sm font-medium border border-border bg-background text-foreground hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_TONAL}`}
               >
                 Next case
               </button>

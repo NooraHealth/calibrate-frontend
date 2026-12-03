@@ -2,9 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { toast } from "sonner";
 import { Tooltip } from "@/components/Tooltip";
-import { reportError } from "@/lib/reportError";
 import { ResizeHandle } from "@/components/test-results/shared";
 import { useSavedColumnWidth } from "@/hooks/useSavedColumnWidth";
 import { typingInto } from "@/lib/typingInto";
@@ -25,10 +23,6 @@ export type CaseRow = {
   preview: string;
   /** A short keyword shown under the title, such as the condition area. */
   keyword?: string;
-  /** A short form of the ticket id, shown under the title. */
-  shortId?: string;
-  /** The whole ticket id, which the copy button on a row puts on the clipboard. */
-  ticketId?: string;
   /** The stored condition code the Condition filter groups by. */
   conditionCode?: string;
   /** Lower case, everything a search looks through. */
@@ -273,7 +267,7 @@ export function TicketCaseList({
               return (
                 <li
                   key={r.uuid}
-                  className="group relative border-b border-border last:border-b-0"
+                  className="relative border-b border-border last:border-b-0"
                 >
                   <button
                     type="button"
@@ -300,15 +294,11 @@ export function TicketCaseList({
                       <span className="block truncate text-sm font-medium text-foreground">
                         {r.preview || r.title}
                       </span>
-                      <span className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-on-surface-variant">
-                        <span className="truncate">{r.keyword}</span>
-                        {r.shortId && (
-                          <span className="shrink-0 font-mono">{r.shortId}</span>
-                        )}
+                      <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
+                        {r.keyword}
                       </span>
                     </span>
                   </button>
-                  {r.ticketId && <CopyIdButton id={r.ticketId} />}
                 </li>
               );
             })}
@@ -331,36 +321,6 @@ export function TicketCaseList({
       </>
     )}
     </>
-  );
-}
-
-/** Puts a ticket's whole id on the clipboard. Shown over the short id while the row is hovered or focused. */
-function CopyIdButton({ id }: { id: string }) {
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(id);
-      toast.success("Ticket ID copied");
-    } catch (error) {
-      reportError("Copying the ticket ID failed", error);
-      toast.error("Could not copy the ticket ID");
-    }
-  };
-  return (
-    <div className="absolute bottom-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-      <Tooltip content="Copy ticket id" position="top">
-        <button
-          type="button"
-          aria-label="Copy ticket id"
-          onClick={copy}
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-on-surface-variant outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-secondary"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="9" y="9" width="11" height="11" rx="2" />
-            <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-          </svg>
-        </button>
-      </Tooltip>
-    </div>
   );
 }
 
