@@ -20,20 +20,20 @@ import type {
  * heading never touches a layout.
  */
 export const TICKET_SECTIONS: Record<string, string> = {
-  "Symptoms reported": "The user's message",
-  Urgency: "The user's message",
-  Probing: "How the MSE handled it",
-  "Escalation to a medical officer": "How the MSE handled it",
-  "Is the summary accurate?": "The summary",
-  "Is anything important missing?": "The summary",
-  "Response 1: Clinical accuracy": "Response 1",
-  "Response 1: Relevance and completeness": "Response 1",
-  "Response 1: Communication quality": "Response 1",
-  "Response 2: Clinical accuracy": "Response 2",
-  "Response 2: Relevance and completeness": "Response 2",
-  "Response 2: Communication quality": "Response 2",
-  "Clinically better": "Compare the responses",
-  "Communicates better": "Compare the responses",
+  "Symptoms or concerns reported by the user": "The user's message",
+  "Urgency of the case": "The user's message",
+  "Probing needed and done": "How the MSE handled it",
+  "Medical officer escalation required": "How the MSE handled it",
+  "Summarized query: is it accurate?": "The summary",
+  "Summarized query: includes everything important?": "The summary",
+  "Response 1 – Clinical accuracy": "Response 1",
+  "Response 1 – Relevance and completeness": "Response 1",
+  "Response 1 – Communication quality": "Response 1",
+  "Response 2 – Clinical accuracy": "Response 2",
+  "Response 2 – Relevance and completeness": "Response 2",
+  "Response 2 – Communication quality": "Response 2",
+  "Clinical preference between responses": "Compare the responses",
+  "Communication preference between responses": "Compare the responses",
 };
 
 const normalise = (name: string) => name.trim().toLowerCase();
