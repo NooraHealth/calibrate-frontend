@@ -26,7 +26,7 @@ jest.mock("../../../../../../hooks", () => ({
 }));
 
 const TASK = "6c0d851b-fda2-4690-a921-b71d7f538199";
-const HOST = "https://calibrate-frontend-bnuanop5d-tech-noorahealths-projects.vercel.app";
+const HOST = "https://calibrate-frontend-ngj13hhor-tech-noorahealths-projects.vercel.app";
 const job = (n: number, task_id: string) => ({
   uuid: `job-${n}`,
   task_id,

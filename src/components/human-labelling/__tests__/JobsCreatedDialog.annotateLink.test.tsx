@@ -2,7 +2,7 @@ import { render, screen, setupUser, within } from "@/test-utils";
 import { JobsCreatedDialog, type CreatedJob } from "../JobsCreatedDialog";
 
 const TASK = "6c0d851b-fda2-4690-a921-b71d7f538199";
-const HOST = "https://calibrate-frontend-bnuanop5d-tech-noorahealths-projects.vercel.app";
+const HOST = "https://calibrate-frontend-ngj13hhor-tech-noorahealths-projects.vercel.app";
 
 const jobs: CreatedJob[] = [
   { uuid: "j1", public_token: "tok_one", annotator_id: "a1", annotator_name: "Alice", item_count: 3, status: "pending" },
