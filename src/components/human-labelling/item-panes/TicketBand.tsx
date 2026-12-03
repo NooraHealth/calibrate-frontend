@@ -147,7 +147,7 @@ export function TicketBand({
       data-testid="ticket-band"
       className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-3 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
     >
-      <div className="flex min-h-12 items-center gap-1 pt-2 md:pt-4">
+      <div className="flex min-h-12 flex-wrap items-center gap-1 pt-2 md:pt-4">
         {nav && <NavButtons nav={nav} />}
         {find?.open ? (
           <FindField find={find} />

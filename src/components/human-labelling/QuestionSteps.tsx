@@ -5,7 +5,6 @@ import { normaliseHex } from "@/lib/colour";
 import type { QuestionStepsProps, Step, StepOption } from "./questionStepsTypes";
 
 const FALLBACK_COLOUR = "#00B9EA";
-const BLUE = "#00607F";
 const LINK =
   "inline-flex min-h-6 cursor-pointer items-center text-sm text-[#00607F] underline underline-offset-3 rounded outline-none focus-visible:ring-2 focus-visible:ring-[#00607F]";
 
@@ -186,7 +185,7 @@ function StepRow({
           type="button"
           onClick={() => onOpen(step.key)}
           className={`flex min-h-7 w-full cursor-pointer items-baseline justify-between gap-4 rounded py-[3px] text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#00607F] ${
-            answered ? "text-[#383838]" : "text-[#8A857C]"
+            answered ? "text-[#383838]" : "text-[#6B655C]"
           } ${step.missing ? "text-[#9C1F18]" : ""}`}
         >
           <span>{step.name}</span>
@@ -312,10 +311,9 @@ function StepRow({
                 type="button"
                 aria-label="Next question"
                 onClick={() => onOpen(nextKey)}
-                style={{ backgroundColor: BLUE }}
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[10px] px-6 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F] md:min-h-9"
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[#E0D9D1] bg-white px-3 text-sm font-medium text-[#383838] outline-none hover:bg-[#F4EFE9] focus-visible:ring-2 focus-visible:ring-[#00607F] md:min-h-9"
               >
-                Next
+                Next question
               </button>
             )}
           </div>
@@ -360,9 +358,9 @@ export function QuestionSteps({
   return (
     <div className="bg-[#FDFAF7] px-5 pb-5 font-[inherit] text-sm text-[#383838]">
       <div className="sticky top-0 z-[3] -mx-5 border-b border-[#E4DED5] bg-[#FDFAF7] px-5 pb-2 pt-2.5">
-        <div data-tutorial="job-saved" className="flex items-baseline justify-between gap-3 text-sm">
-          <span className="text-[#6B655C]">{headLeft}</span>
-          <span aria-live="polite">
+        <div data-tutorial="job-saved" className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
+          <span className="whitespace-nowrap text-[#6B655C]">{headLeft}</span>
+          <span aria-live="polite" className="whitespace-nowrap">
             <StatusText status={status} reasonNeeded={reasonNeeded} onRetry={onRetry} />
           </span>
         </div>
