@@ -1,0 +1,166 @@
+# Noora changelog
+
+Changes Noora Health makes to the labelling page for support tickets (the ticket view). It is kept apart from Calibrate's own `CHANGELOG.MD` so that pulling in upstream never touches it.
+
+How we release:
+
+- Every change that a rater can see gets a version in `src/lib/noora/version.ts`, a line here, and a git tag `noora-v<version>`.
+- The version and commit show at the foot of every ticket ("Ticket view v0.1.0 · 1a2b3c4"). Quote it when something looks wrong.
+- To go back: in Vercel, promote the previous deployment (Deployments, the three dots, Promote or Instant Rollback). In git, `git revert` the release merge. To switch the new behaviour off without deploying, add `?noora_view=classic` to the address, or set `NEXT_PUBLIC_NOORA_VIEW=classic` in Vercel and redeploy.
+- To see what a view is doing, add `?debug=1`.
+
+Each entry has a note written for raters and the team, short enough to paste into Slack.
+
+## v0.5.3 (not released)
+
+Slack note: The walkthrough for a ticket job is updated to match the page. It now shows the list of cases, the ticket, the summary, the questions, how answers save as you go, and how to move to the next case. The welcome window shows a picture of the real page in Noora's colours. There is no Submit step any more. Open it again with How this works.
+
+For the team:
+
+- A ticket job whose answers save as they are picked has its own walkthrough (`buildTicketTour` in `src/lib/onboarding/tours/labellingJob.ts`). Other jobs keep the old one.
+- The welcome window for a ticket job draws a small picture of the page (case list, chat, questions) in the brand colours (`TicketIntroArt`), instead of the generic example.
+- The summary and profile card starts open again (v0.5.2 started it folded). The arrow still folds it, and the choice is kept in the browser. The tour has no separate reason step: reasons are mentioned in the questions step.
+- New targets for the tour: `case-list` (the list of cases), `job-summary` (the summary and profile card, folded or open) and `job-saved` (the question count and save status line).
+
+## v0.5.2 (not released)
+
+Slack note: The list of cases now has a funnel button beside the search box for choosing a health condition. Each case shows what the user asked as its title, with the condition in small grey under it. The summary and profile box has an arrow that folds it to one line, which gives the questions more room.
+
+For the team:
+
+- Case list rows: the summary line is the title (one line) and the condition is the small grey line under it. There is no ticket id on a row.
+- The Condition filter is a funnel button next to the search box. It opens a short list with a tick on the chosen condition, and a dot on the button says a condition is picked.
+- The summary and profile card has an arrow that folds it to one line; the choice is kept in this browser (it starts open from v0.5.3).
+- The header row of a ticket job is slimmer, and both Next case buttons (header and the review after the last question) are now quiet outlined buttons, not filled blue. The case list, band and summary card share one white ground.
+- Audit fixes: all 11px and 10px text on the ticket view is now 12px; three accessibility errors found by axe are fixed (the facts list in the band, the labelled-values list in the debug box, and the section labels in the question list).
+
+## v0.5.1 (not released)
+
+Slack note: The list of cases on the left now shows each case's number, the health condition in plain words as its title, a short ticket id, and one line from the summary underneath. Narrow it with All, Unfinished, Finished or the Condition list, and type a number in the search box to jump to that case.
+
+For the team:
+
+- The list of cases on the left shows the case number in front of each row. A row is titled with the first line of the English summary of the query (the user's first message when there is no summary) and carries the health condition in plain words under it (for example Hypertension rather than ncd_htn; the names are in `src/lib/conditionAreas.ts`). A Condition dropdown filters by it, and typing a number in the search box jumps to that case. "Show unfinished only" is now All / Unfinished / Finished tabs with counts and a "N of M done" line with a thin progress bar. A case's state is a thin vertical bar on its left edge (empty, half amber, solid green) instead of an icon.
+- Row titles are one line: the condition in plain words, with the first eight characters of the ticket id beside it and the summary line truncated to one line below. Long summary titles made the list hard to scan.
+
+## v0.5.0 (not released)
+
+Slack note: The questions on the right are now one list. Tap an answer and it saves straight away, tap it again to clear it. There is no Submit button any more: after the last question, check the review and use Next case.
+
+For the team:
+
+- On ticket jobs the questions are one step list (`QuestionSteps`) with the open question expanded in place and the answered ones folded with their answer beside them. It replaces the number strip and the stack of cards.
+- Each pick saves on its own about half a second later, including a case that is only part answered. A failed save says "Not saved. Try again", keeps the answers in this browser, and never blocks moving to another case.
+- An answer whose reason is required is saved at once; the case stays In progress until the reason is written. The backend does not check reasons, so a case can read as complete on the server while its reason is still empty.
+- "Submit & Next" and "Mark as complete" are replaced by Next case on ticket jobs. Other jobs are unchanged.
+- The save status at the top has an icon that changes with it: a cloud when idle, a spinning ring while saving, a green tick once saved, a warning when it failed.
+- After the last question is reached there is a Review and move on block (it is not shown before that; a case that was already complete when opened shows a green Submitted and saved block instead, and every answer can still be changed; the review has a blue edge): it lists any question not answered as a link back to it, warns but never blocks, and holds the Next case button (on the last case it says so instead). The two preference questions between responses are one neutral blue, since neither answer is better or worse.
+- An answer whose rubric row has no colour is coloured by position: first pink, middle amber, last green; a yes or no by what it says. Colours set on the rubric always win.
+- Not in this release: the "I am unsure about this case" box (needs a small backend field). A question the table in `src/lib/questionSteps.ts` does not name has no group heading.
+
+## v0.4.2 (not released)
+
+Slack note: The small ! and ? marks beside a message's time are gone. The Emergency, Escalated and Probed flags stay in the band at the top of the ticket.
+
+For the team:
+
+- Removed the faded `!` (emergency tag) and `?` (probe question) marks from message bubbles. The band's flag chips and the timeline are unchanged, and tags under each message are unchanged.
+
+## v0.4.1 (released 2 December 2026)
+
+Slack note: Every tag on a message now shows, including the ones the pipeline adds (the robot icon). Choosing which tags a rater sees is planned as an option when a job is created.
+
+For the team:
+
+- Rubric tickets no longer hide tags that start with "ai-". The hiding rule is removed, not switched off, so the job-creation option will need to add it back as a choice.
+
+## v0.4.0 (released 2 December 2026)
+
+Slack note: A ticket now has a band at the top that stays on screen while the chat scrolls. It holds Previous and Next (with the arrow keys), the ticket number, a Find button, the ticket ID (click to copy), flags for Emergency, Escalated and Probed, the case details, the timeline and a key to the message colours. The chat below sits on a quieter ground, with the user on the left and the nurse and automated messages on the right. Answers you have typed but not saved are now kept in your browser, and closing the tab or leaving the page asks first.
+
+For the team:
+
+- The band stays at the top on a computer and scrolls with the page on a phone. It is titled by what the user first wrote, and the ticket ID chip copies the whole ID with a "Ticket ID copied" note.
+- Flags show only what happened: Emergency (any message carries the emergency tag), Escalated with its time, and Probed (the nurse asked a question). Hovering one says what it means.
+- Case details gain State and sit with small icons. The timeline is flat, with arrows between the steps, and still jumps to the message.
+- Find is a button in the top row. It opens in place, with the count and up and down arrows; `f` opens it, Escape clears and then closes it. Matches are highlighted in the chat as before.
+- Messages: the user, the nurse and automated messages are the same width. A faded `!` marks an emergency message on the user's side and a faded `?` a question from the nurse. Tags are plain text with a robot (added by the system) or a stethoscope (added by a person). The "Marked as emergency" pill is gone; the escalation line in the chat now reads "Escalated to a Medical Officer" with its time.
+- Previous, Next and the ticket count move from the page header into the band for a rater. The reviewer's own view keeps the header ones.
+- Typed answers that are not saved are kept in this browser per job, put back when the job opens again, and forgotten once saved. Closing the tab or following a link in the app asks first.
+- Not in this version: folding both side panes with one key (`f` is Find, so `[` and `]` still fold them), the job-creation tag choices, the summary and profile card above the questions, and the walkthrough update.
+
+## v0.3.1 (not released)
+
+Slack note: The Show and Hide buttons for earlier and later messages now sit on the "Ticket opened" and "Ticket closed" marks. When a group is open, one more Hide button at its far end puts it away without scrolling back. Long automated messages still open and close one at a time with Read more.
+
+For the team:
+
+- Show or Hide N earlier messages is on the Ticket opened mark, and Show or Hide N later messages is on the Ticket closed mark. A mark with nothing folded behind it has no button.
+- An opened group also gets a dashed Hide bar at its far end (above for earlier, below for later). It folds the group and brings the mark back into view.
+- Find in chat and the jump links still open the right group by themselves. Moving to another ticket folds both groups again, unless you arrived at a message inside one.
+- User and nurse messages never fold; only long automated ones do.
+
+## v0.3.0 (not released)
+
+Slack note: On a ticket you can now fold the list of cases and the questions away with the round arrows on their edges, so the chat has the whole page. Press `[` for the list and `]` for the questions. The list can also be dragged wider or narrower. Your choices are remembered on this browser.
+
+For the team:
+
+- Two arrows, one on the edge of the case list and one on the edge of the questions. The chat is never folded, so there is always something to read. Folded panes leave a slim strip with the arrow to bring them back.
+- The questions stay drawn while folded, so nothing typed is lost. If Submit finds a question still to answer, the questions open again.
+- The case list width is a share of the page (14% to 40%, starting at 22%), remembered for every job. The chat and questions divider was already draggable and is unchanged.
+- The old « button in the case list's search row is replaced by the left arrow. `/` still opens a folded list to search.
+- Only ticket jobs get this. Other jobs and the reviewer's own view look as they did.
+- Not in this version: a separate focus key and the folds for earlier and later messages (v0.3.1).
+
+## v0.2.3 (not released)
+
+Slack note: Find in chat now opens a long automated message when the word you typed is inside the part that was folded away, so each "n of N" step takes you to a word you can see.
+
+For the team:
+
+- Cause: find counted words in the folded part of a long automated message (past three lines, or the original language underneath) but that text was not drawn, so the step had nowhere to go and the view stayed put. The next step then looked like a repeat of the last.
+- A message holding the typed words is now never folded while the search is on, and its Read more button is hidden meanwhile. Clearing the search folds it again.
+- Not yet checked: a count that moved from 5 to 6 in the recording. Needs the same ticket to reproduce.
+
+## v0.2.2 (not released)
+
+Slack note: No change for raters. This fixes a build problem that stopped v0.2.1 from reaching the test page.
+
+For the team:
+
+- The colours of the marked words in find in chat are now added from code, because the build stopped on the `::highlight` rule in `globals.css`.
+
+## v0.2.1 (not released)
+
+Slack note: Find in chat is easier to use. The box stays at the top of the chat while you scroll. It now marks the words themselves and counts every time a word appears, so the arrows (or Enter) take you through each one, even when a single message has it twice. The lit-up flash on a message is now a clean outline that follows the edge of the bubble.
+
+For the team:
+
+- The find bar is pinned to the top of the chat. Matches are marked in the text (orange, with the current one stronger) and each appearance is its own stop, counted over the text that is drawn (the translation and the original, or the original alone when the translation is off).
+- Finding or pressing j or k no longer writes anything into the address. Only a click on a timeline step does, as in v0.1.0. The `#t=` message links from v0.2.0 are gone.
+- The flash is a ring on the bubble itself, so it follows rounded edges, and it holds for a moment before it fades. A steady ring is used for readers who ask for less motion.
+- Left and right arrows change the case on ticket jobs, as up and down do. On a Mac, Cmd with the left arrow is the browser's Back, and it is left alone.
+
+## v0.2.0 (not released)
+
+Slack note: You can now find words in a ticket's chat and move around it from the keyboard. Type in the new "Find in chat" box (or press f) to see how many messages match and step between them with Enter. Press j for the next message and k for the previous one. The left and right arrow keys now change the case, like the up and down ones.
+
+For the team:
+
+- Find in chat: needs two letters, reads the original text and the English translation, centres each match and lights it, opens a folded run when the match is in it, and leaves the cursor in the box. Enter and the arrow buttons step on, Shift+Enter steps back, Escape clears.
+- `j` and `k` move through every message in time order, starting from the "Ticket opened" mark. `f` goes to the find box. None of them act while typing in a box or with Cmd, Ctrl or Alt held.
+- Left and right arrows change the case on ticket jobs, as up and down already did. The arrows are now ignored with Cmd, Ctrl or Alt held, so the browser's Back and Forward keep working. Other kinds of job keep their arrows as before.
+- Version line and the key hints sit under each ticket; `?noora_view=classic` hides the find box and the keys.
+- Ratings and their options are unchanged.
+
+## v0.1.0 (not released)
+
+Slack note: The timeline at the top of a ticket now works as a set of links. Click Opened, First reply, Probed, Escalated or Closed and the chat scrolls to that message and lights it for a moment. The address updates to match, so a link can be sent to a colleague. If the message is hidden in a folded run, it opens.
+
+For the team:
+
+- Timeline steps are buttons; each scrolls to its message and flashes it (a steady outline for readers who ask for less motion), moves keyboard focus there, and announces the jump to screen readers.
+- `#ticket-step=probed` in the address opens a ticket at that step. The labelling page used to drop everything after `#` when it wrote the open item into the address on load, so a reloaded link never reached the step; it now keeps it while the item is unchanged.
+- Version line at the foot of each ticket; `?debug=1` shows what every step points at; `?noora_view=classic` puts the old plain timeline back.
+- Ratings and their options are unchanged.

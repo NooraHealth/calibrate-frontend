@@ -56,6 +56,29 @@ describe("readUrlParam / writeUrlParam", () => {
     expect(window.location.search).toBe("");
     expect(window.location.pathname).toBe("/tasks/t-1");
   });
+
+  it("keeps a part after # while the value in the address is unchanged", () => {
+    setSearch("?item=a#ticket-step=closed");
+    writeUrlParam("item", "a");
+    expect(window.location.search).toBe("?item=a");
+    expect(window.location.hash).toBe("#ticket-step=closed");
+  });
+
+  it("drops the part after # when the value changes or goes", () => {
+    setSearch("?item=a#ticket-step=closed");
+    writeUrlParam("item", "b");
+    expect(window.location.search).toBe("?item=b");
+    expect(window.location.hash).toBe("");
+    setSearch("?item=a#ticket-step=closed");
+    writeUrlParam("item", null);
+    expect(window.location.hash).toBe("");
+  });
+
+  it("keeps it when a param that is not there stays not there", () => {
+    setSearch("#ticket-step=probed");
+    writeUrlParam("item", null);
+    expect(window.location.hash).toBe("#ticket-step=probed");
+  });
 });
 
 function Harness() {

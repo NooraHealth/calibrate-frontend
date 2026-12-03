@@ -4,7 +4,11 @@ import { JobItemColumns } from "../JobItemColumns";
 
 const KEY = "calibrate:labelling-right-column-width";
 
-function draw(taskType: string, canResize: boolean) {
+function draw(
+  taskType: string,
+  canResize: boolean,
+  fold?: { folded: boolean; onToggle: () => void },
+) {
   const rightRef = createRef<HTMLDivElement>();
   render(
     <JobItemColumns
@@ -14,6 +18,8 @@ function draw(taskType: string, canResize: boolean) {
       left={<p>the item</p>}
       right={<p>the evaluators</p>}
       rightRef={rightRef}
+      rightFolded={fold?.folded}
+      onToggleRightFolded={fold?.onToggle}
     />,
   );
   return rightRef;
@@ -83,4 +89,37 @@ describe("JobItemColumns", () => {
       expect(widthOf(rightRef.current)).toBeFalsy();
     },
   );
+
+  describe("folding the questions away", () => {
+    it("draws no arrow unless the page asks for one", () => {
+      draw("conversation", true);
+      expect(screen.queryByRole("button", { name: "Hide the questions" })).not.toBeInTheDocument();
+    });
+
+    it("puts an arrow on the divider that asks the page to fold", () => {
+      const onToggle = jest.fn();
+      draw("conversation", true, { folded: false, onToggle });
+      fireEvent.click(screen.getByRole("button", { name: "Hide the questions" }));
+      expect(onToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it("hides the questions but keeps them drawn, and gives the item the row", () => {
+      const onToggle = jest.fn();
+      const rightRef = draw("conversation", true, { folded: true, onToggle });
+      expect(rightRef.current).toHaveClass("md:hidden");
+      expect(screen.getByText("the evaluators")).toBeInTheDocument();
+      expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+      expect(
+        screen.getByText("the item").closest("[data-tutorial]"),
+      ).toHaveClass("md:max-w-3xl");
+      fireEvent.click(screen.getByRole("button", { name: "Show the questions" }));
+      expect(onToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it("never folds for someone only reading", () => {
+      const rightRef = draw("conversation", false, { folded: true, onToggle: jest.fn() });
+      expect(rightRef.current).not.toHaveClass("md:hidden");
+      expect(screen.queryByRole("button", { name: /the questions/ })).not.toBeInTheDocument();
+    });
+  });
 });

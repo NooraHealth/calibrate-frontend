@@ -20,7 +20,7 @@ export const labellingJobTourId = (jobUuid: string) =>
   `labelling-job:${jobUuid}`;
 
 export type LabellingJobKind =
-  "llm" | "conversation" | "llm-general" | "stt" | "tts" | "tool-call";
+  "llm" | "conversation" | "ticket" | "llm-general" | "stt" | "tts" | "tool-call";
 
 export type LabellingTourQuestion = {
   uuid: string;
@@ -44,6 +44,11 @@ const READ_STEP: Record<
   conversation: {
     title: "Read the conversation",
     description: "You are checking the whole conversation",
+  },
+  ticket: {
+    title: "Read the ticket",
+    description:
+      "The case details and timeline are at the top, and the messages are below them. You are checking how the whole ticket was handled",
   },
   "llm-general": {
     title: "Read the input and output",
@@ -83,6 +88,8 @@ export function buildLabellingJobTour({
   hasItemDetails,
   questions,
   commentsEnabled,
+  autosave = false,
+  hasSummary = false,
 }: {
   jobUuid: string;
   kind: LabellingJobKind;
@@ -92,7 +99,13 @@ export function buildLabellingJobTour({
   hasItemDetails: boolean;
   questions: LabellingTourQuestion[];
   commentsEnabled: boolean;
+  /** A ticket job: answers save as they are picked and there is no Submit button. It gets its own walkthrough. */
+  autosave?: boolean;
+  /** The ticket carries a summary and profile card. */
+  hasSummary?: boolean;
 }): Tour {
+  if (kind === "ticket" && autosave)
+    return buildTicketTour({ jobUuid, hasItemDetails, hasSummary, questions, commentsEnabled });
   const anchorOf = (q: LabellingTourQuestion) => `#question-${q.uuid}`;
   const firstChoice = questions.find((q) => q.outputType === "binary");
   const firstRating = questions.find((q) => q.outputType === "rating");
@@ -169,6 +182,129 @@ export function buildLabellingJobTour({
     align: "end",
     title: "Submit your answers",
     description: "Press this to submit your answers and go to the next case",
+    actionLabel: "Start labelling",
+  });
+  return {
+    id: labellingJobTourId(jobUuid),
+    steps,
+    showStepCount: true,
+    allowBack: true,
+  };
+}
+
+/** Scrolls whatever holds the element back to its top, so the element can be seen. */
+async function scrollToTop(selector: string) {
+  let parent = document.querySelector(selector)?.parentElement ?? null;
+  while (parent) {
+    const overflow = getComputedStyle(parent).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && parent.scrollHeight > parent.clientHeight) {
+      parent.scrollTop = 0;
+      break;
+    }
+    parent = parent.parentElement;
+  }
+  // Let the page settle before the highlight measures it.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+}
+
+/**
+ * The walkthrough of a ticket job. It follows the page as a rater meets it: the
+ * list of cases, the ticket, the summary, the questions, then how answers are
+ * saved and how to move on. Answers save as they are picked, so there is no
+ * step about submitting.
+ */
+function buildTicketTour({
+  jobUuid,
+  hasItemDetails,
+  hasSummary,
+  questions,
+  commentsEnabled,
+}: {
+  jobUuid: string;
+  hasItemDetails: boolean;
+  hasSummary: boolean;
+  questions: LabellingTourQuestion[];
+  commentsEnabled: boolean;
+}): Tour {
+  const firstChoice = questions.find((q) => q.outputType === "binary");
+  const firstRating = questions.find((q) => q.outputType === "rating");
+  const takesReasons = questions.some((q) => q.reasoningMode !== "hidden");
+  const needsReasons = questions.some((q) => q.reasoningMode === "required");
+
+  const steps: TourStep[] = [
+    {
+      anchor: '[data-tutorial="case-list"]',
+      side: "right",
+      title: "Pick a case",
+      description: `Every case is listed here. Search, or press ${pageButton("/")} to jump to the search box. ${pageButton("Unfinished")} and the funnel button narrow the list. The bar beside a number shows whether the case is not started, in progress or completed`,
+    },
+    { anchor: '[data-tutorial="job-item"]', side: "right", ...READ_STEP.ticket },
+  ];
+  if (hasItemDetails)
+    steps.push({
+      anchor: '[data-tutorial="item-details"]',
+      side: "bottom",
+      title: "Case details",
+      description:
+        "The area, language and dates of this ticket. Click a step in the timeline to jump to that message",
+    });
+  if (hasSummary)
+    steps.push({
+      anchor: '[data-tutorial="job-summary"]',
+      side: "left",
+      title: "Summary and profile",
+      description:
+        "What the user asked and what is known about them. Use the arrow to open or fold it",
+    });
+  if (questions.length > 0) {
+    const how = [
+      firstChoice
+        ? `Select ${pageButton(firstChoice.trueLabel ?? "Correct")} or ${pageButton(firstChoice.falseLabel ?? "Wrong")}.`
+        : "",
+      firstRating
+        ? "For a rating, pick the option that fits; each one has a short description."
+        : "",
+      "Select it again to clear it. Answered questions fold to one line, and you can click any of them to open it again.",
+      takesReasons
+        ? needsReasons
+          ? "After an answer you can add a reason, and some questions need one. The review after the last question lists any left blank."
+          : "After an answer you can add a reason, which is optional."
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    steps.push({
+      // The question that is open, with its options, not the whole list.
+      anchor: '[data-tutorial="job-open-question"]',
+      side: "left",
+      title: "Answer the questions",
+      description: how,
+    });
+  }
+  if (commentsEnabled)
+    steps.push({
+      anchor: '[data-tutorial="job-comments"]',
+      side: "left",
+      title: "Leave a comment",
+      description: "Add any notes about the case here",
+    });
+  if (questions.length > 0)
+    steps.push({
+      anchor: '[data-tutorial="job-saved"]',
+      side: "left",
+      title: "Your answers save as you go",
+      // The line sits at the top of the questions, which may have been scrolled away.
+      prepare: () => scrollToTop('[data-tutorial="job-saved"]'),
+      description:
+        "This line says Saving or Saved. There is no Submit button, and what you have answered is kept if you close the page",
+    });
+  steps.push({
+    anchor: '[data-tutorial="job-save"]',
+    side: "bottom",
+    align: "end",
+    title: "Move to the next case",
+    description:
+      "After the last question a short review lists anything left blank. Then use Next case here, or Previous and Next above the chat",
     actionLabel: "Start labelling",
   });
   return {
