@@ -489,6 +489,8 @@ export type TicketRowSummary = {
   keyword: string;
   /** The stored condition code, which the list's Condition filter groups by; empty when none is stored. */
   conditionCode: string;
+  /** The whole ticket id, for copying; empty when the item has no name. */
+  ticketId: string;
   /** A short form of the ticket id, to tell two cases of one condition apart; empty when the item has no name. */
   shortId: string;
   /** Everything a search should look through, in lower case. */
@@ -519,6 +521,7 @@ export function ticketRowSummary(
     preview,
     keyword,
     conditionCode,
+    ticketId: rawName,
     shortId: rawName.length > 10 ? rawName.slice(0, 8) : rawName,
     searchText: [id, keyword, summary?.text ?? "", ...messages.flatMap((m) => [m.text, m.english ?? ""])]
       .filter(Boolean)

@@ -504,14 +504,14 @@ export function TicketItemPane({
       </div>
       <p
         data-testid="ticket-version"
-        className="pb-2 text-center text-[11px] text-muted-foreground"
+        className="pb-2 text-center text-xs text-muted-foreground"
       >
         Ticket view {nooraVersionLabel()}
       </p>
       {!flags.classic && (
         <p
           data-testid="ticket-keys"
-          className="-mt-1 pb-2 text-center text-[11px] text-muted-foreground"
+          className="-mt-1 pb-2 text-center text-xs text-muted-foreground"
         >
           j and k move between messages, f finds in the chat, the arrow keys
           change the ticket
@@ -520,7 +520,7 @@ export function TicketItemPane({
       {flags.debug && (
         <dl
           data-testid="ticket-debug"
-          className="rounded-lg border border-dashed border-border p-2 text-[11px] text-muted-foreground"
+          className="rounded-lg border border-dashed border-border p-2 text-xs text-muted-foreground"
         >
           <dt className="font-medium">Ticket</dt>
           <dd>{ticketKey || "(no key)"}</dd>

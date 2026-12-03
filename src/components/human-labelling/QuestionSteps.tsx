@@ -485,7 +485,6 @@ function SectionAndRow({
     <>
       {label && (
         <li
-          role="presentation"
           data-testid="section-label"
           className="relative pl-7 pt-3 text-sm font-semibold text-[#6B655C]"
         >

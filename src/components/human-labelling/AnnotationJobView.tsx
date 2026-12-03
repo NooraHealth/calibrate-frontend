@@ -903,6 +903,7 @@ function AnnotateView({
       preview: sum?.preview ?? "",
       keyword: sum?.keyword ?? "",
       shortId: sum?.shortId ?? "",
+      ticketId: sum?.ticketId ?? "",
       conditionCode: sum?.conditionCode ?? "",
       searchText: sum?.searchText ?? "",
     };
@@ -1491,7 +1492,14 @@ function AnnotateView({
             className="h-1 shrink-0"
           />
         )}
-        <header className="border-b border-border px-4 md:px-6 py-3 flex flex-col gap-3 md:grid md:grid-cols-3 md:items-center md:gap-4">
+        <header
+          className={
+            skin
+              ? // A ticket job keeps this row slim: the status and the main button, on the right.
+                "border-b border-border px-4 md:px-6 py-1 flex items-center justify-end gap-3"
+              : "border-b border-border px-4 md:px-6 py-3 flex flex-col gap-3 md:grid md:grid-cols-3 md:items-center md:gap-4"
+          }
+        >
           <div className="min-w-0 flex items-center gap-3">
             {currentItem && !skin && (
               <h2 className="text-sm font-semibold truncate noora:text-sm noora:font-semibold noora:text-foreground">

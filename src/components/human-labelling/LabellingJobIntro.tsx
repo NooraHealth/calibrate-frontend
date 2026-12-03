@@ -6,7 +6,7 @@ import type { LabellingJobKind } from "@/lib/onboarding/tours/labellingJob";
 
 const CARD =
   "bg-background text-foreground rounded-2xl p-3.5 shadow-md text-[13px] w-full md:w-auto";
-const CAPTION = "text-[11px] font-semibold mt-2 first:mt-0";
+const CAPTION = "text-xs font-semibold mt-2 first:mt-0";
 
 function Asked({ children }: { children: ReactNode }) {
   return (

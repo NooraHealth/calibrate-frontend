@@ -4,7 +4,7 @@ import { fireEvent } from "@testing-library/react";
 import { TicketCaseList, type CaseRow } from "../TicketCaseList";
 
 const rows: CaseRow[] = [
-  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Antenatal care", shortId: "3f9a2c1e", conditionCode: "anc", searchText: "ticket aaaa fever since yesterday" },
+  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Antenatal care", shortId: "3f9a2c1e", ticketId: "3f9a2c1e-aaaa-bbbb-cccc-111122223333", conditionCode: "anc", searchText: "ticket aaaa fever since yesterday" },
   { uuid: "b", position: 2, title: "Ticket bbbb", status: "in progress", preview: "Baby will not feed", keyword: "Hypertension", conditionCode: "ncd_htn", searchText: "ticket bbbb baby will not feed" },
   { uuid: "c", position: 3, title: "Ticket cccc", status: "completed", preview: "", searchText: "ticket cccc" },
 ];
@@ -46,12 +46,12 @@ describe("TicketCaseList", () => {
     expect(screen.getByText("Fever since yesterday")).toBeInTheDocument();
     // A case with no preview falls back to its title.
     expect(screen.getByText("Ticket cccc")).toBeInTheDocument();
-    // The condition is the title, with a short ticket id beside it and the summary under it on one line.
+    // The summary is the title on one line, with the condition in small grey under it and the short ticket id beside that.
     expect(screen.getByText("Antenatal care", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("3f9a2c1e")).toBeInTheDocument();
     expect(screen.getByText("Fever since yesterday")).toHaveClass("truncate");
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toHaveTextContent("2HypertensionBaby will not feed");
+    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toHaveTextContent("2Baby will not feedHypertension");
     expect(screen.getByRole("button", { name: "Case 1, not answered" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Case 3, completed" })).toBeInTheDocument();
@@ -113,15 +113,44 @@ describe("TicketCaseList", () => {
     expect(screen.getByTestId("case-progress")).toHaveTextContent("1 of 3 done");
   });
 
-  it("filters by condition, by name", async () => {
+  it("filters by condition from a funnel button, and says when one is picked", async () => {
     const { user } = setup();
-    const select = screen.getByRole("combobox", { name: "Condition" });
-    expect(within(select).getByRole("option", { name: "Hypertension" })).toBeInTheDocument();
-    await user.selectOptions(select, "ncd_htn");
+    expect(screen.queryByTestId("condition-active")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
+    const list = screen.getByRole("listbox", { name: "Condition" });
+    expect(within(list).getByRole("option", { name: "All conditions" })).toHaveAttribute("aria-selected", "true");
+    await user.click(within(list).getByRole("option", { name: "Hypertension" }));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByTestId("condition-active")).toBeInTheDocument();
     expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
     expect(screen.getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
-    await user.selectOptions(select, "");
+    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
+    await user.click(screen.getByRole("option", { name: "All conditions" }));
     expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+  });
+
+  it("closes the condition list on Escape and on a click elsewhere", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
+    await user.click(document.body);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("copies the whole ticket id from a row, and reports a failure", async () => {
+    const user = setupUser();
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<Held currentUuid="a" onSelect={jest.fn()} startFolded={false} />);
+    // Only the case that carries an id has the button.
+    expect(screen.getAllByRole("button", { name: "Copy ticket id" })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Copy ticket id" }));
+    expect(writeText).toHaveBeenCalledWith("3f9a2c1e-aaaa-bbbb-cccc-111122223333");
+    writeText.mockRejectedValueOnce(new Error("no"));
+    await user.click(screen.getByRole("button", { name: "Copy ticket id" }));
+    expect(writeText).toHaveBeenCalledTimes(2);
   });
 
   it("jumps to the search box on /, but not while typing somewhere else", async () => {

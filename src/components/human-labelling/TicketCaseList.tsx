@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { toast } from "sonner";
+import { Tooltip } from "@/components/Tooltip";
+import { reportError } from "@/lib/reportError";
 import { ResizeHandle } from "@/components/test-results/shared";
 import { useSavedColumnWidth } from "@/hooks/useSavedColumnWidth";
 import { typingInto } from "@/lib/typingInto";
@@ -22,8 +25,10 @@ export type CaseRow = {
   preview: string;
   /** A short keyword shown under the title, such as the condition area. */
   keyword?: string;
-  /** A short form of the ticket id, shown beside the keyword. */
+  /** A short form of the ticket id, shown under the title. */
   shortId?: string;
+  /** The whole ticket id, which the copy button on a row puts on the clipboard. */
+  ticketId?: string;
   /** The stored condition code the Condition filter groups by. */
   conditionCode?: string;
   /** Lower case, everything a search looks through. */
@@ -201,6 +206,13 @@ export function TicketCaseList({
               placeholder="Search or type a number ( / )"
               className="h-11 md:h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-surface-container px-3 text-sm text-foreground outline-none placeholder:text-on-surface-variant focus-visible:ring-2 focus-visible:ring-secondary"
             />
+            {conditions.length > 0 && (
+              <ConditionFilter
+                conditions={conditions}
+                value={condition}
+                onChange={setCondition}
+              />
+            )}
           </div>
           <div
             className="h-1 overflow-hidden rounded-full bg-outline-variant/60"
@@ -242,21 +254,6 @@ export function TicketCaseList({
               </button>
             ))}
           </div>
-          {conditions.length > 0 && (
-            <select
-              aria-label="Condition"
-              value={condition}
-              onChange={(e) => setCondition(e.target.value)}
-              className="h-11 md:h-9 w-full cursor-pointer rounded-lg border border-transparent bg-surface-container px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-            >
-              <option value="">All conditions</option>
-              {conditions.map(([code, name]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          )}
           <p className="text-xs text-on-surface-variant" data-testid="case-count">
             {shown.length} of {rows.length} cases
           </p>
@@ -274,7 +271,10 @@ export function TicketCaseList({
             {shown.map((r) => {
               const current = r.uuid === currentUuid;
               return (
-                <li key={r.uuid} className="border-b border-border last:border-b-0">
+                <li
+                  key={r.uuid}
+                  className="group relative border-b border-border last:border-b-0"
+                >
                   <button
                     type="button"
                     aria-current={current ? "true" : undefined}
@@ -297,23 +297,18 @@ export function TicketCaseList({
                       {r.position}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {r.keyword || "Ticket"}
-                        </span>
+                      <span className="block truncate text-sm font-medium text-foreground">
+                        {r.preview || r.title}
+                      </span>
+                      <span className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-on-surface-variant">
+                        <span className="truncate">{r.keyword}</span>
                         {r.shortId && (
-                          <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">
-                            {r.shortId}
-                          </span>
+                          <span className="shrink-0 font-mono">{r.shortId}</span>
                         )}
                       </span>
-                      {(r.preview || r.title) && (
-                        <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
-                          {r.preview || r.title}
-                        </span>
-                      )}
                     </span>
                   </button>
+                  {r.ticketId && <CopyIdButton id={r.ticketId} />}
                 </li>
               );
             })}
@@ -336,5 +331,117 @@ export function TicketCaseList({
       </>
     )}
     </>
+  );
+}
+
+/** Puts a ticket's whole id on the clipboard. Shown over the short id while the row is hovered or focused. */
+function CopyIdButton({ id }: { id: string }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      toast.success("Ticket ID copied");
+    } catch (error) {
+      reportError("Copying the ticket ID failed", error);
+      toast.error("Could not copy the ticket ID");
+    }
+  };
+  return (
+    <div className="absolute bottom-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+      <Tooltip content="Copy ticket id" position="top">
+        <button
+          type="button"
+          aria-label="Copy ticket id"
+          onClick={copy}
+          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-on-surface-variant outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-secondary"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+          </svg>
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
+/** A funnel button beside the search box that opens a short list of conditions. A dot on it says a condition is picked. */
+function ConditionFilter({
+  conditions,
+  value,
+  onChange,
+}: {
+  conditions: [string, string][];
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const pick = (code: string) => {
+    onChange(code);
+    setOpen(false);
+  };
+  const item = (code: string, name: string) => (
+    <li key={code || "all"}>
+      <button
+        type="button"
+        role="option"
+        aria-selected={value === code}
+        onClick={() => pick(code)}
+        className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:bg-surface-container ${
+          value === code ? "font-medium text-foreground" : "text-on-surface-variant"
+        }`}
+      >
+        <span className="truncate">{name}</span>
+        {value === code && <span aria-hidden="true">✓</span>}
+      </button>
+    </li>
+  );
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <Tooltip content="Filter by condition" position="bottom">
+        <button
+          type="button"
+          aria-label="Filter by condition"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className={`relative flex h-11 w-11 md:h-10 md:w-10 cursor-pointer items-center justify-center rounded-lg border border-transparent outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+            value ? "bg-primary-container text-foreground" : "bg-surface-container text-on-surface-variant hover:text-foreground"
+          }`}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 5h18l-7 8v6l-4-2v-4L3 5z" />
+          </svg>
+          {value && (
+            <span data-testid="condition-active" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-secondary" />
+          )}
+        </button>
+      </Tooltip>
+      {open && (
+        <ul
+          role="listbox"
+          aria-label="Condition"
+          className="absolute right-0 top-full z-20 mt-1 max-h-64 w-60 overflow-y-auto rounded-lg border border-border bg-background py-1 shadow-lg"
+        >
+          {item("", "All conditions")}
+          {conditions.map(([code, name]) => item(code, name))}
+        </ul>
+      )}
+    </div>
   );
 }

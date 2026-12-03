@@ -411,25 +411,25 @@ function CaseDetails({ ticket }: { ticket: Ticket }) {
       data-tutorial="item-details"
       className="mt-3"
     >
-      <dl className="flex flex-wrap gap-x-6 gap-y-2">
+      <ul className="flex flex-wrap gap-x-6 gap-y-2">
         {ticket.facts.map((f) => (
-          <div key={f.label} className="flex items-start gap-2">
-            <span className="mt-0.5 text-secondary">
+          <li key={f.label} className="flex items-start gap-2">
+            <span aria-hidden="true" className="mt-0.5 text-secondary">
               <Svg>{FACT_ICONS[f.label]}</Svg>
             </span>
             <div>
-              <dt className="text-xs text-muted-foreground">
+              <span className="block text-xs text-muted-foreground">
                 {factLabel(f.label)}
-              </dt>
-              <dd className="text-sm font-medium text-foreground">
+              </span>
+              <span className="block text-sm font-medium text-foreground">
                 {f.label === "Condition area"
                   ? f.value.replace(/_/g, " ")
                   : f.value}
-              </dd>
+              </span>
             </div>
-          </div>
+          </li>
         ))}
-      </dl>
+      </ul>
     </section>
   );
 }
