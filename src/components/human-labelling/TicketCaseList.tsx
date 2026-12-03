@@ -95,7 +95,7 @@ export function TicketCaseList({
   const [filter, setFilter] = useState<"all" | "unfinished" | "finished">("all");
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
 
   const unfinished = rows.filter((r) => r.status !== "completed").length;
   const finished = rows.length - unfinished;
