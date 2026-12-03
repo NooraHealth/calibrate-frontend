@@ -483,6 +483,8 @@ export function ticketTitle(name: string): string {
 export type TicketRowSummary = {
   /** The user's first message, in English when there is a translation. */
   preview: string;
+  /** The condition area the case is about, a one or two word keyword for its row; empty when none is stored. */
+  keyword: string;
   /** Everything a search should look through, in lower case. */
   searchText: string;
 };
@@ -503,6 +505,7 @@ export function ticketRowSummary(
   const id = ticketTitle(str(asRecord(payload)?.name));
   return {
     preview,
+    keyword: metaValue(metadata, "Condition area"),
     searchText: [id, ...messages.flatMap((m) => [m.text, m.english ?? ""])]
       .join(" ")
       .toLowerCase(),

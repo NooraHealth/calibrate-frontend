@@ -4,7 +4,7 @@ import { fireEvent } from "@testing-library/react";
 import { TicketCaseList, type CaseRow } from "../TicketCaseList";
 
 const rows: CaseRow[] = [
-  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", searchText: "ticket aaaa fever since yesterday" },
+  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Fever", searchText: "ticket aaaa fever since yesterday" },
   { uuid: "b", position: 2, title: "Ticket bbbb", status: "in progress", preview: "Baby will not feed", searchText: "ticket bbbb baby will not feed" },
   { uuid: "c", position: 3, title: "Ticket cccc", status: "completed", preview: "", searchText: "ticket cccc" },
 ];
@@ -46,12 +46,14 @@ describe("TicketCaseList", () => {
     expect(screen.getByText("Fever since yesterday")).toBeInTheDocument();
     // A case with no preview falls back to its title.
     expect(screen.getByText("Ticket cccc")).toBeInTheDocument();
-    // Nothing else sits under the preview.
-    expect(screen.queryByText(/\d+ · /)).not.toBeInTheDocument();
+    // A keyword sits under the title, and the case number stands in front of it.
+    expect(screen.getByText("Fever")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toHaveTextContent("2Baby will not feed");
     expect(screen.getByRole("button", { name: "Case 1, not answered" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Case 3, completed" })).toBeInTheDocument();
-    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases · 2 unfinished");
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
   });
 
   it("marks the case being read and opens another when it is picked", async () => {
@@ -81,11 +83,31 @@ describe("TicketCaseList", () => {
     expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
   });
 
-  it("narrows to the cases still to do", async () => {
+  it("narrows to the cases still to do, or to the finished ones", async () => {
     const { user } = setup();
-    await user.click(screen.getByRole("checkbox", { name: "Show unfinished only" }));
+    expect(screen.getByRole("radio", { name: "Unfinished 2" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Unfinished 2" }));
     expect(screen.getByTestId("case-count")).toHaveTextContent("2 of 3 cases");
     expect(screen.queryByRole("button", { name: "Case 3, completed" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Finished 1" }));
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    expect(screen.getByRole("button", { name: "Case 3, completed" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Case 1, not answered" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "All 3" }));
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+  });
+
+  it("jumps to a case by its number", async () => {
+    const { user } = setup();
+    await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "2");
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
+  });
+
+  it("draws a different checkbox for each state", () => {
+    setup();
+    const states = Array.from(document.querySelectorAll("svg[data-status]")).map((el) => el.getAttribute("data-status"));
+    expect(states).toEqual(["none", "in progress", "completed"]);
   });
 
   it("jumps to the search box on /, but not while typing somewhere else", async () => {

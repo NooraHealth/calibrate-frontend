@@ -508,6 +508,14 @@ describe("ticketRowSummary", () => {
     ...extra,
   });
 
+  it("carries the condition area as the keyword", () => {
+    const sum = ticketRowSummary(
+      { name: "77286594-f7cd", transcript: [turn("user", "Hello", "2026-11-16 19:01:00")] },
+      [...meta, { key: "Condition area", value: "Newborn care" }],
+    );
+    expect(sum.keyword).toBe("Newborn care");
+  });
+
   it("previews the first thing the user wrote, in English", () => {
     const sum = ticketRowSummary(
       {
@@ -523,6 +531,7 @@ describe("ticketRowSummary", () => {
       meta,
     );
     expect(sum.preview).toBe("Does the baby have a fever");
+    expect(sum.keyword).toBe("");
     expect(sum.searchText).toContain("ticket 77286594");
     expect(sum.searchText).toContain("kya bukhar hai");
     expect(sum.searchText).toContain("does the baby have a fever");
@@ -560,6 +569,7 @@ describe("ticketRowSummary", () => {
   it("copes with something that is not a ticket", () => {
     expect(ticketRowSummary({ chat_history: [] }, meta)).toEqual({
       preview: "",
+      keyword: "",
       searchText: "",
     });
   });
