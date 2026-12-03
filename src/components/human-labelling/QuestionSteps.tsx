@@ -286,6 +286,7 @@ export function QuestionSteps({
   onNextCase,
 }: QuestionStepsProps) {
   const total = steps.length;
+  const unanswered = steps.filter((s) => !isAnswered(s));
   const allAnswered = total > 0 && steps.every(isAnswered);
   const currentIndex = steps.findIndex((s) => s.key === currentKey);
   const firstOpen = steps.findIndex((s) => !isAnswered(s));
@@ -341,18 +342,56 @@ export function QuestionSteps({
           })}
         </ol>
       </div>
-      {allAnswered && onNextCase && (
-        <div className="mt-5 flex justify-end">
-          <button
-            type="button"
-            onClick={onNextCase}
-            style={{ backgroundColor: BLUE }}
-            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[10px] px-6 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F]"
-          >
-            Next case
-          </button>
-        </div>
-      )}
+      <section
+        aria-labelledby="question-review-heading"
+        data-testid="question-review"
+        className="mt-6 rounded-[12px] border border-[#E4DED5] bg-white px-4 py-4"
+      >
+        <h3 id="question-review-heading" className="m-0 text-[17px] font-semibold">
+          Review and move on
+        </h3>
+        {unanswered.length > 0 ? (
+          <div className="mt-3 rounded-[10px] bg-[#FFF4DD] px-3.5 py-2.5 text-sm text-[#5C3B00]">
+            <p className="m-0 font-semibold">
+              {unanswered.length === 1
+                ? "1 question is not answered"
+                : `${unanswered.length} questions are not answered`}
+            </p>
+            <p className="m-0 mt-0.5">You can still move on. Open one to answer it</p>
+            <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
+              {unanswered.map((s) => (
+                <li key={s.key}>
+                  <button
+                    type="button"
+                    onClick={() => onOpen(s.key)}
+                    className="min-h-9 cursor-pointer text-left text-sm font-medium text-[#00607F] underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-[#00607F]"
+                  >
+                    {s.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="m-0 mt-2 text-sm text-[#6B655C]">
+            All {total} questions are answered. Open any row above to change an answer
+          </p>
+        )}
+        {onNextCase ? (
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={onNextCase}
+              style={{ backgroundColor: BLUE }}
+              className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-[10px] px-6 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F] md:w-auto"
+            >
+              Next case
+            </button>
+          </div>
+        ) : (
+          <p className="m-0 mt-3 text-sm font-medium">This is the last case</p>
+        )}
+      </section>
     </div>
   );
 }

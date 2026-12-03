@@ -36,6 +36,15 @@ export const TICKET_SECTIONS: Record<string, string> = {
   "Communication preference between responses": "Compare the responses",
 };
 
+/**
+ * Questions whose answers are a choice between things, not better or worse, so
+ * they carry one neutral colour instead of the pink to green of a scale.
+ */
+export const TICKET_NEUTRAL_QUESTIONS = [
+  "Clinical preference between responses",
+  "Communication preference between responses",
+];
+
 const normalise = (name: string) => name.trim().toLowerCase();
 
 /** The heading for a question, or null when the team has written none. */
@@ -65,6 +74,7 @@ export type StepEvaluator = {
 const PINK = "#ED2777";
 const AMBER = "#FAA31B";
 const GREEN = "#00986B";
+const NEUTRAL = "#00B9EA";
 
 /**
  * The colour of an answer whose rubric row has none, worked out from where it
@@ -97,6 +107,19 @@ const withColours = (
           : PINK
         : fallbackColour(i, options.length)),
   }));
+
+const isNeutralQuestion = (name: string) =>
+  TICKET_NEUTRAL_QUESTIONS.some((n) => normalise(n) === normalise(name));
+
+/** The colour the rubric row itself carries, if any, so a neutral question never overrides it. */
+function authoredColour(
+  ev: StepEvaluator,
+  outputType: "binary" | "rating",
+  option: StepOption,
+): string | null {
+  const row = rawStepOptions(ev, outputType).find((o) => o.value === option.value);
+  return row?.color || null;
+}
 
 /** The answers a question offers: the rubric rows, or the plain numbers when the rubric has none. */
 export function stepOptions(
@@ -160,7 +183,12 @@ export function buildSteps(args: {
       name: ev.name,
       description: ev.description,
       section: ticketSectionFor(ev.name),
-      options: stepOptions(ev, outputType),
+      options: isNeutralQuestion(ev.name)
+        ? stepOptions(ev, outputType).map((o) => ({
+            ...o,
+            color: authoredColour(ev, outputType, o) ?? NEUTRAL,
+          }))
+        : stepOptions(ev, outputType),
       value,
       comment: typeof f?.comment === "string" ? f.comment : "",
       reasoningMode: ev.reasoning_mode ?? "optional",

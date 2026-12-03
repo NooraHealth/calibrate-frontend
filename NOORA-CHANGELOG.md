@@ -13,7 +13,7 @@ Each entry has a note written for raters and the team, short enough to paste int
 
 ## v0.5.0 (not released)
 
-Slack note: The questions on the right are now one list. Tap an answer and it saves straight away, tap it again to clear it. There is no Submit button any more: use Next case when you are done.
+Slack note: The questions on the right are now one list. Tap an answer and it saves straight away, tap it again to clear it. There is no Submit button any more: after the last question, check the review and use Next case.
 
 For the team:
 
@@ -21,8 +21,9 @@ For the team:
 - Each pick saves on its own about half a second later, including a case that is only part answered. A failed save says "Not saved. Try again", keeps the answers in this browser, and never blocks moving to another case.
 - An answer whose reason is required is saved at once; the case stays In progress until the reason is written. The backend does not check reasons, so a case can read as complete on the server while its reason is still empty.
 - "Submit & Next" and "Mark as complete" are replaced by Next case on ticket jobs. Other jobs are unchanged.
+- After the last question there is a Review and move on block: it lists any question not answered as a link back to it, warns but never blocks, and holds the Next case button (on the last case it says so instead). The two preference questions between responses are one neutral blue, since neither answer is better or worse.
 - An answer whose rubric row has no colour is coloured by position: first pink, middle amber, last green; a yes or no by what it says. Colours set on the rubric always win.
-- Not in this release: the "I am unsure about this case" box (needs a small backend field) and headings above groups of questions for any question the table in `src/lib/questionSteps.ts` does not name.
+- Not in this release: the "I am unsure about this case" box (needs a small backend field). A question the table in `src/lib/questionSteps.ts` does not name has no group heading.
 
 ## v0.4.2 (not released)
 

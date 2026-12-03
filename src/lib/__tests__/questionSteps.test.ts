@@ -98,6 +98,16 @@ describe("buildSteps", () => {
     const named: StepEvaluator = { ...binary, name: "Response 2 – Communication quality" };
     expect(run({ questions: [{ ev: named, outputType: "binary" }] }).section).toBe("Response 2");
   });
+  it("colours a preference question one neutral blue and keeps authored colours", () => {
+    const rating: StepEvaluator = {
+      ...binary,
+      name: "Clinical preference between responses",
+      output_type: "rating",
+      output_config: { scale: [{ value: 0, name: "Neither" }, { value: 1, name: "Response 1", color: "#123456" }] },
+    };
+    const s = run({ questions: [{ ev: rating, outputType: "rating" }] });
+    expect(s.options.map((o) => o.color)).toEqual(["#00B9EA", "#123456"]);
+  });
   it("reads a blank field as unanswered", () => {
     const s = run({ field: () => undefined });
     expect(s.value).toBeNull();

@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@/test-utils";
+import { render, screen, setupUser, within } from "@/test-utils";
 import { QuestionSteps } from "../QuestionSteps";
 import type { QuestionStepsProps, Step } from "../questionStepsTypes";
 
@@ -58,7 +58,7 @@ describe("QuestionSteps", () => {
     void user;
     const p = setup();
     expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
-    await setupUser().click(screen.getByRole("button", { name: /Q c/ }));
+    await setupUser().click(within(document.querySelector("ol") as HTMLElement).getByRole("button", { name: /Q c/ }));
     expect(p.onOpen).toHaveBeenCalledWith("c");
   });
 
@@ -167,7 +167,7 @@ describe("QuestionSteps", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("shows All answered and Next case once everything is answered", async () => {
+  it("shows All answered and the review once everything is answered", async () => {
     const user = setupUser();
     const onNextCase = jest.fn();
     setup({
@@ -176,13 +176,29 @@ describe("QuestionSteps", () => {
       onNextCase,
     });
     expect(screen.getByText("All 2 answered")).toBeInTheDocument();
+    expect(screen.getByText(/All 2 questions are answered/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next case" }));
     expect(onNextCase).toHaveBeenCalled();
   });
 
-  it("has no Next case button without a handler or with unanswered questions", () => {
-    setup({ onNextCase: jest.fn() });
+  it("warns about unanswered questions without blocking Next case, and links to them", async () => {
+    const user = setupUser();
+    const p = setup({ onNextCase: jest.fn() });
+    expect(screen.getByText("2 questions are not answered")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next case" })).toBeEnabled();
+    await user.click(within(screen.getByTestId("question-review")).getByRole("button", { name: "Q b" }));
+    expect(p.onOpen).toHaveBeenCalledWith("b");
+  });
+
+  it("says one question is not answered in the singular", () => {
+    setup({ steps: [step({ key: "a", value: true }), step({ key: "b" })], currentKey: "b" });
+    expect(screen.getByText("1 question is not answered")).toBeInTheDocument();
+  });
+
+  it("says it is the last case when there is no handler", () => {
+    setup();
     expect(screen.queryByRole("button", { name: "Next case" })).toBeNull();
+    expect(screen.getByText("This is the last case")).toBeInTheDocument();
   });
 
   it("shows each save status", () => {
