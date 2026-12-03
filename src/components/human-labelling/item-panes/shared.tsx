@@ -46,7 +46,7 @@ export function ChatMessage({
   return (
     <div className="space-y-1">
       <div
-        className={`text-[10px] uppercase tracking-wide ${
+        className={`text-xs uppercase tracking-wide ${
           isAssistant
             ? "text-blue-600 dark:text-blue-400"
             : "text-muted-foreground"

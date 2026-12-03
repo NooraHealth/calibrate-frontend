@@ -3469,6 +3469,8 @@ describe("AnnotationJobView support tickets", () => {
           ),
         ),
       );
+      // The card starts folded; keep it open for this look at what it holds.
+      window.localStorage.setItem("calibrate:ticket-summary-hidden", "0");
       render(<AnnotationJobView token="tok" mode="public" />);
       const card = await screen.findByTestId("ticket-context");
       expect(within(card).getByText("Summarized query (English)")).toBeInTheDocument();

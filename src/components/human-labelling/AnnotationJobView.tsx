@@ -902,7 +902,6 @@ function AnnotateView({
       status: statusByItem.get(it.uuid) ?? null,
       preview: sum?.preview ?? "",
       keyword: sum?.keyword ?? "",
-      shortId: sum?.shortId ?? "",
       conditionCode: sum?.conditionCode ?? "",
       searchText: sum?.searchText ?? "",
     };
@@ -1491,7 +1490,14 @@ function AnnotateView({
             className="h-1 shrink-0"
           />
         )}
-        <header className="border-b border-border px-4 md:px-6 py-3 flex flex-col gap-3 md:grid md:grid-cols-3 md:items-center md:gap-4">
+        <header
+          className={
+            skin
+              ? // A ticket job keeps this row slim: the status and the main button, on the right.
+                "border-b border-border px-4 md:px-6 py-1 flex items-center justify-end gap-3"
+              : "border-b border-border px-4 md:px-6 py-3 flex flex-col gap-3 md:grid md:grid-cols-3 md:items-center md:gap-4"
+          }
+        >
           <div className="min-w-0 flex items-center gap-3">
             {currentItem && !skin && (
               <h2 className="text-sm font-semibold truncate noora:text-sm noora:font-semibold noora:text-foreground">
@@ -1547,7 +1553,7 @@ function AnnotateView({
                 data-tutorial="job-save"
                 onClick={() => void navigateTo(currentIndex + 1)}
                 disabled={submitting || currentIndex >= total - 1}
-                className={`h-9 px-4 rounded-md text-sm font-medium bg-foreground text-background hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_FILLED}`}
+                className={`h-9 px-3 rounded-md text-sm font-medium border border-border bg-background text-foreground hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_TONAL}`}
               >
                 Next case
               </button>

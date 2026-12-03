@@ -589,14 +589,8 @@ describe("ticketRowSummary", () => {
       preview: "",
       keyword: "",
       conditionCode: "",
-      shortId: "",
       searchText: "",
     });
-  });
-
-  it("shortens a long ticket id to eight characters and keeps a short one", () => {
-    expect(ticketRowSummary({ name: "3f9a2c1e-aaaa-bbbb-cccc-111122223333", transcript: [] }, meta).shortId).toBe("3f9a2c1e");
-    expect(ticketRowSummary({ name: "T-17", transcript: [] }, meta).shortId).toBe("T-17");
   });
 });
 

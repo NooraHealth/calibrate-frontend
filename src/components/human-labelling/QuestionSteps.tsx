@@ -458,8 +458,7 @@ export function QuestionSteps({
             <button
               type="button"
               onClick={onNextCase}
-              style={{ backgroundColor: BLUE }}
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-[10px] px-4 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F]"
+              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border border-[#E0D9D1] bg-white px-3 text-sm font-medium text-[#383838] outline-none hover:bg-[#F4EFE9] focus-visible:ring-2 focus-visible:ring-[#00607F]"
             >
               Next case
             </button>
@@ -485,7 +484,6 @@ function SectionAndRow({
     <>
       {label && (
         <li
-          role="presentation"
           data-testid="section-label"
           className="relative pl-7 pt-3 text-sm font-semibold text-[#6B655C]"
         >
