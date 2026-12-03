@@ -4,7 +4,7 @@ import { TicketContextCard, TicketPanelHead } from "../TicketContextCard";
 describe("TicketContextCard", () => {
   beforeEach(() => window.localStorage.clear());
 
-  it("folds down to one line with Hide, keeps that for the next case, and opens again with Show", async () => {
+  it("folds down to one line with its arrow, keeps that for the next case, and opens again with the arrow", async () => {
     const user = setupUser();
     const notes = [{ label: "Profile summary", text: "Second pregnancy" }];
     const { unmount } = render(<TicketContextCard notes={notes} />);
@@ -14,8 +14,8 @@ describe("TicketContextCard", () => {
     expect(window.localStorage.getItem("calibrate:ticket-summary-hidden")).toBe("1");
     unmount();
     render(<TicketContextCard notes={notes} />);
-    expect(await screen.findByRole("button", { name: "Show" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByRole("button", { name: "Show summary and profile" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show summary and profile" }));
     expect(screen.getByText("Second pregnancy")).toBeInTheDocument();
     expect(window.localStorage.getItem("calibrate:ticket-summary-hidden")).toBe("0");
   });
@@ -26,7 +26,7 @@ describe("TicketContextCard", () => {
     const set = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     render(<TicketContextCard notes={[{ label: "Profile summary", text: "x" }]} />);
     await user.click(screen.getByRole("button", { name: "Hide summary and profile" }));
-    expect(screen.getByRole("button", { name: "Show" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show summary and profile" })).toBeInTheDocument();
     get.mockRestore();
     set.mockRestore();
   });
