@@ -1,7 +1,36 @@
-import { render, screen, within } from "@/test-utils";
+import { render, screen, setupUser, within } from "@/test-utils";
 import { TicketContextCard, TicketPanelHead } from "../TicketContextCard";
 
 describe("TicketContextCard", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("folds down to one line with Hide, keeps that for the next case, and opens again with Show", async () => {
+    const user = setupUser();
+    const notes = [{ label: "Profile summary", text: "Second pregnancy" }];
+    const { unmount } = render(<TicketContextCard notes={notes} />);
+    await user.click(screen.getByRole("button", { name: "Hide summary and profile" }));
+    expect(screen.queryByText("Second pregnancy")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary and profile");
+    expect(window.localStorage.getItem("calibrate:ticket-summary-hidden")).toBe("1");
+    unmount();
+    render(<TicketContextCard notes={notes} />);
+    expect(await screen.findByRole("button", { name: "Show" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(screen.getByText("Second pregnancy")).toBeInTheDocument();
+    expect(window.localStorage.getItem("calibrate:ticket-summary-hidden")).toBe("0");
+  });
+
+  it("still works when the browser will not keep the choice", async () => {
+    const user = setupUser();
+    const get = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    const set = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    render(<TicketContextCard notes={[{ label: "Profile summary", text: "x" }]} />);
+    await user.click(screen.getByRole("button", { name: "Hide summary and profile" }));
+    expect(screen.getByRole("button", { name: "Show" })).toBeInTheDocument();
+    get.mockRestore();
+    set.mockRestore();
+  });
+
   it("draws each note under its label, in the order given", () => {
     render(
       <TicketContextCard
