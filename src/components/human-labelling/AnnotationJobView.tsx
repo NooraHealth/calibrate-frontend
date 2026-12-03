@@ -2001,9 +2001,13 @@ function QuestionStepsHost({
     null;
   const [openKey, setOpenKey] = useState<string | null>(firstLeft);
   const [forItem, setForItem] = useState(itemUuid);
+  const [completedOnOpen, setCompletedOnOpen] = useState(
+    () => steps.length > 0 && firstLeft() === null,
+  );
   if (forItem !== itemUuid) {
     setForItem(itemUuid);
     setOpenKey(firstLeft());
+    setCompletedOnOpen(steps.length > 0 && firstLeft() === null);
   }
   return (
     <QuestionSteps
@@ -2015,6 +2019,7 @@ function QuestionStepsHost({
       onComment={onComment}
       onRetry={onRetry}
       onNextCase={onNextCase}
+      completedOnOpen={completedOnOpen}
     />
   );
 }

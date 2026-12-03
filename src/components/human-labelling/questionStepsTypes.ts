@@ -46,4 +46,6 @@ export type QuestionStepsProps = {
   onRetry: () => void;
   /** Moves to the next case. Shown once every question is answered. */
   onNextCase?: () => void;
+  /** Every question was already answered when the case was opened: the end block says it is saved. */
+  completedOnOpen?: boolean;
 };

@@ -183,7 +183,7 @@ describe("QuestionSteps", () => {
 
   it("warns about unanswered questions without blocking Next case, and links to them", async () => {
     const user = setupUser();
-    const p = setup({ onNextCase: jest.fn() });
+    const p = setup({ onNextCase: jest.fn(), currentKey: "c" });
     expect(screen.getByText("2 questions are not answered")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next case" })).toBeEnabled();
     await user.click(within(screen.getByTestId("question-review")).getByRole("button", { name: "Q b" }));
@@ -195,8 +195,34 @@ describe("QuestionSteps", () => {
     expect(screen.getByText("1 question is not answered")).toBeInTheDocument();
   });
 
+  it("shows no review before the last question is reached", () => {
+    setup({ onNextCase: jest.fn() });
+    expect(screen.queryByTestId("question-review")).toBeNull();
+  });
+
+  it("says Submitted and saved on a case that was already complete when opened", () => {
+    setup({
+      steps: [step({ key: "a", value: true }), step({ key: "b", value: false })],
+      currentKey: null,
+      completedOnOpen: true,
+      onNextCase: jest.fn(),
+    });
+    expect(screen.getByText("Submitted and saved")).toBeInTheDocument();
+    expect(screen.getByText(/You can still change any answer/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next case" })).toBeInTheDocument();
+  });
+
+  it("shows an icon for each save status", () => {
+    const states = ["idle", "saving", "saved", "error"] as const;
+    for (const status of states) {
+      const { unmount } = render(<QuestionSteps {...{ steps: [step({ key: "a" })], currentKey: "a", status, onOpen: jest.fn(), onPick: jest.fn(), onComment: jest.fn(), onRetry: jest.fn() }} />);
+      expect(screen.getByTestId("save-icon")).toHaveAttribute("data-status", status);
+      unmount();
+    }
+  });
+
   it("says it is the last case when there is no handler", () => {
-    setup();
+    setup({ currentKey: "c" });
     expect(screen.queryByRole("button", { name: "Next case" })).toBeNull();
     expect(screen.getByText("This is the last case")).toBeInTheDocument();
   });

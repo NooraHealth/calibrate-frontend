@@ -31,6 +31,43 @@ function Check({ className }: { className?: string }) {
   );
 }
 
+function StatusIcon({ status }: { status: QuestionStepsProps["status"] }) {
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    strokeWidth: 2.5,
+    "aria-hidden": true,
+    "data-testid": "save-icon",
+    "data-status": status,
+    className: "inline-block shrink-0 align-[-3px]",
+  } as const;
+  if (status === "saving")
+    return (
+      <svg {...common} stroke="#6B655C" className={`${common.className} animate-spin motion-reduce:animate-none`}>
+        <path d="M12 3a9 9 0 1 0 9 9" strokeLinecap="round" />
+      </svg>
+    );
+  if (status === "saved")
+    return (
+      <svg {...common} stroke="#00986B">
+        <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  if (status === "error")
+    return (
+      <svg {...common} stroke="#9C1F18">
+        <path d="M12 8v5m0 3.5v.01M10.3 4.2L2.8 17.5a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  return (
+    <svg {...common} stroke="#6B655C">
+      <path d="M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9a4.5 4.5 0 0 1 0 9H7z" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function StatusText({
   status,
   reasonNeeded,
@@ -40,29 +77,46 @@ function StatusText({
   reasonNeeded: boolean;
   onRetry: () => void;
 }) {
+  const icon = <StatusIcon status={status} />;
   if (status === "error") {
     return (
-      <span className="text-[#9C1F18]">
-        Not saved.{" "}
-        <button
-          type="button"
-          onClick={onRetry}
-          className="cursor-pointer text-[#9C1F18] underline underline-offset-3"
-        >
-          Try again
-        </button>
+      <span className="inline-flex items-center gap-1.5 text-[#9C1F18]">
+        {icon}
+        <span>
+          Not saved.{" "}
+          <button
+            type="button"
+            onClick={onRetry}
+            className="cursor-pointer text-[#9C1F18] underline underline-offset-3"
+          >
+            Try again
+          </button>
+        </span>
       </span>
     );
   }
-  if (status === "saving") return <span className="text-[#6B655C]">Saving</span>;
+  if (status === "saving")
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[#6B655C]">
+        {icon}Saving
+      </span>
+    );
   if (status === "saved") {
     return reasonNeeded ? (
-      <span className="text-[#8A5300]">Saved. A reason is needed</span>
+      <span className="inline-flex items-center gap-1.5 text-[#8A5300]">
+        {icon}Saved. A reason is needed
+      </span>
     ) : (
-      <span className="text-[#6B655C]">Saved</span>
+      <span className="inline-flex items-center gap-1.5 text-[#6B655C]">
+        {icon}Saved
+      </span>
     );
   }
-  return <span className="text-[#6B655C]">Saves as you go</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[#6B655C]">
+      {icon}Saves as you go
+    </span>
+  );
 }
 
 type RowProps = {
@@ -284,9 +338,15 @@ export function QuestionSteps({
   onComment,
   onRetry,
   onNextCase,
+  completedOnOpen = false,
 }: QuestionStepsProps) {
   const total = steps.length;
   const unanswered = steps.filter((s) => !isAnswered(s));
+  const last = steps[total - 1];
+  // The review shows once the last question has been reached, not before. A case
+  // that was already complete when opened says it is saved instead.
+  const showReview =
+    total > 0 && !completedOnOpen && (isAnswered(last) || last.key === currentKey);
   const allAnswered = total > 0 && steps.every(isAnswered);
   const currentIndex = steps.findIndex((s) => s.key === currentKey);
   const firstOpen = steps.findIndex((s) => !isAnswered(s));
@@ -342,13 +402,14 @@ export function QuestionSteps({
           })}
         </ol>
       </div>
+      {(showReview || (completedOnOpen && total > 0)) && (
       <section
         aria-labelledby="question-review-heading"
         data-testid="question-review"
         className="mt-6 rounded-[12px] border border-[#E4DED5] bg-white px-4 py-4"
       >
         <h3 id="question-review-heading" className="m-0 text-[17px] font-semibold">
-          Review and move on
+          {completedOnOpen ? "Submitted and saved" : "Review and move on"}
         </h3>
         {unanswered.length > 0 ? (
           <div className="mt-3 rounded-[10px] bg-[#FFF4DD] px-3.5 py-2.5 text-sm text-[#5C3B00]">
@@ -374,7 +435,9 @@ export function QuestionSteps({
           </div>
         ) : (
           <p className="m-0 mt-2 text-sm text-[#6B655C]">
-            All {total} questions are answered. Open any row above to change an answer
+            {completedOnOpen
+              ? `All ${total} questions were answered and saved. You can still change any answer, it saves as you go`
+              : `All ${total} questions are answered. Open any row above to change an answer`}
           </p>
         )}
         {onNextCase ? (
@@ -392,6 +455,7 @@ export function QuestionSteps({
           <p className="m-0 mt-3 text-sm font-medium">This is the last case</p>
         )}
       </section>
+      )}
     </div>
   );
 }

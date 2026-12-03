@@ -21,7 +21,8 @@ For the team:
 - Each pick saves on its own about half a second later, including a case that is only part answered. A failed save says "Not saved. Try again", keeps the answers in this browser, and never blocks moving to another case.
 - An answer whose reason is required is saved at once; the case stays In progress until the reason is written. The backend does not check reasons, so a case can read as complete on the server while its reason is still empty.
 - "Submit & Next" and "Mark as complete" are replaced by Next case on ticket jobs. Other jobs are unchanged.
-- After the last question there is a Review and move on block: it lists any question not answered as a link back to it, warns but never blocks, and holds the Next case button (on the last case it says so instead). The two preference questions between responses are one neutral blue, since neither answer is better or worse.
+- The save status at the top has an icon that changes with it: a cloud when idle, a spinning ring while saving, a green tick once saved, a warning when it failed.
+- After the last question is reached there is a Review and move on block (it is not shown before that; a case that was already complete when opened shows Submitted and saved instead, and every answer can still be changed): it lists any question not answered as a link back to it, warns but never blocks, and holds the Next case button (on the last case it says so instead). The two preference questions between responses are one neutral blue, since neither answer is better or worse.
 - An answer whose rubric row has no colour is coloured by position: first pink, middle amber, last green; a yes or no by what it says. Colours set on the rubric always win.
 - Not in this release: the "I am unsure about this case" box (needs a small backend field). A question the table in `src/lib/questionSteps.ts` does not name has no group heading.
 
