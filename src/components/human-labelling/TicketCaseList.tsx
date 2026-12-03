@@ -20,6 +20,12 @@ export type CaseRow = {
   title: string;
   status: CaseStatus;
   preview: string;
+  /** A short keyword shown under the title, such as the condition area. */
+  keyword?: string;
+  /** A short form of the ticket id, shown beside the keyword. */
+  shortId?: string;
+  /** The stored condition code the Condition filter groups by. */
+  conditionCode?: string;
   /** Lower case, everything a search looks through. */
   searchText: string;
 };
@@ -29,30 +35,26 @@ const STATUS_WORDS: Record<Exclude<CaseStatus, null>, string> = {
   "in progress": "In progress",
 };
 
-/** Three shapes, so a case's state never rests on colour alone. */
-function StatusIcon({ status }: { status: CaseStatus }) {
+/**
+ * A thin vertical bar on the row's left edge: an empty track (not started), a
+ * half-filled amber one (in progress) or a solid green one (completed). The
+ * fill height differs as well as the colour, so state never rests on colour.
+ */
+function StatusBar({ status }: { status: CaseStatus }) {
   return (
-    <svg
+    <span
       aria-hidden="true"
-      viewBox="0 0 20 20"
-      className="h-5 w-5 shrink-0"
-      fill="none"
-      strokeWidth="1.75"
+      data-status={status ?? "none"}
+      className="relative block w-1 shrink-0 self-stretch overflow-hidden rounded-full bg-outline-variant/60"
     >
-      {status === "completed" ? (
-        <>
-          <circle cx="10" cy="10" r="8.25" className="fill-secondary stroke-secondary" />
-          <path d="M6.2 10.2l2.6 2.6 5-5.4" className="stroke-on-primary" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      ) : status === "in progress" ? (
-        <>
-          <circle cx="10" cy="10" r="8.25" className="stroke-amber-600" />
-          <path d="M10 1.75a8.25 8.25 0 0 1 0 16.5z" className="fill-amber-500 stroke-amber-600" />
-        </>
-      ) : (
-        <circle cx="10" cy="10" r="8.25" className="stroke-outline" />
+      {status && (
+        <span
+          className={`absolute inset-x-0 bottom-0 rounded-full ${
+            status === "completed" ? "h-full bg-[#00986B]" : "h-1/2 bg-amber-500"
+          }`}
+        />
       )}
-    </svg>
+    </span>
   );
 }
 
@@ -85,21 +87,34 @@ export function TicketCaseList({
     "left",
   );
   const [query, setQuery] = useState("");
-  const [unfinishedOnly, setUnfinishedOnly] = useState(false);
+  const [condition, setCondition] = useState("");
+  const [filter, setFilter] = useState<"all" | "unfinished" | "finished">("all");
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
 
   const unfinished = rows.filter((r) => r.status !== "completed").length;
+  const finished = rows.length - unfinished;
+  // The conditions the cases carry, by name, for the Condition filter.
+  const conditions = useMemo(() => {
+    const byCode = new Map<string, string>();
+    for (const r of rows)
+      if (r.conditionCode && !byCode.has(r.conditionCode))
+        byCode.set(r.conditionCode, r.keyword || r.conditionCode);
+    return [...byCode.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [rows]);
   const q = query.trim().toLowerCase();
   const shown = useMemo(
     () =>
       rows.filter(
         (r) =>
-          (!unfinishedOnly || r.status !== "completed") &&
-          (!q || r.searchText.includes(q)),
+          (filter === "all" ||
+            (filter === "finished") === (r.status === "completed")) &&
+          (!condition || r.conditionCode === condition) &&
+          // A number alone is a case number, so typing 12 jumps to case 12.
+          (!q || r.searchText.includes(q) || String(r.position) === q),
       ),
-    [rows, unfinishedOnly, q],
+    [rows, filter, condition, q],
   );
 
   // "/" jumps to the search box, as in the safety viewer.
@@ -183,30 +198,76 @@ export function TicketCaseList({
                 }
               }}
               aria-label="Search cases"
-              placeholder="Search cases ( / )"
+              placeholder="Search or type a number ( / )"
               className="h-11 md:h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-surface-container px-3 text-sm text-foreground outline-none placeholder:text-on-surface-variant focus-visible:ring-2 focus-visible:ring-secondary"
             />
           </div>
-          <label className="flex min-h-11 md:min-h-8 cursor-pointer items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={unfinishedOnly}
-              onChange={(e) => setUnfinishedOnly(e.target.checked)}
-              className="h-5 w-5 cursor-pointer accent-secondary"
+          <div
+            className="h-1 overflow-hidden rounded-full bg-outline-variant/60"
+            aria-hidden="true"
+          >
+            <div
+              className="h-full rounded-full bg-[#00986B]"
+              style={{ width: `${rows.length ? (finished / rows.length) * 100 : 0}%` }}
             />
-            Show unfinished only
-          </label>
+          </div>
+          <p className="text-xs font-medium text-foreground" data-testid="case-progress">
+            {finished} of {rows.length} done
+          </p>
+          <div
+            role="radiogroup"
+            aria-label="Show cases"
+            className="flex gap-3 border-b border-border"
+          >
+            {(
+              [
+                ["all", "All", rows.length],
+                ["unfinished", "Unfinished", unfinished],
+                ["finished", "Finished", finished],
+              ] as const
+            ).map(([value, label, count]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={filter === value}
+                onClick={() => setFilter(value)}
+                className={`-mb-px min-h-11 md:min-h-8 cursor-pointer border-b-2 px-0.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+                  filter === value
+                    ? "border-secondary text-foreground"
+                    : "border-transparent text-on-surface-variant hover:text-foreground"
+                }`}
+              >
+                {label} {count}
+              </button>
+            ))}
+          </div>
+          {conditions.length > 0 && (
+            <select
+              aria-label="Condition"
+              value={condition}
+              onChange={(e) => setCondition(e.target.value)}
+              className="h-11 md:h-9 w-full cursor-pointer rounded-lg border border-transparent bg-surface-container px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+            >
+              <option value="">All conditions</option>
+              {conditions.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           <p className="text-xs text-on-surface-variant" data-testid="case-count">
-            {shown.length} of {rows.length} cases · {unfinished} unfinished
+            {shown.length} of {rows.length} cases
           </p>
         </div>
 
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-sm text-on-surface-variant">
-            No cases match. Clear the search or untick &quot;Show unfinished only&quot; to see more.
+            No cases match. Clear the search or the filters to see more
           </p>
         ) : (
-          <ul
+          <ol
             ref={listRef}
             className="relative max-h-[60vh] overflow-y-auto border-t border-border md:max-h-none md:flex-1"
           >
@@ -222,25 +283,41 @@ export function TicketCaseList({
                       onSelect(r.uuid);
                       setPhoneOpen(false);
                     }}
-                    className={`flex w-full cursor-pointer items-start gap-3 border-l-4 px-3 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary ${
+                    className={`flex w-full cursor-pointer items-stretch gap-3 px-3 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary ${
                       current
-                        ? "border-secondary bg-primary-container"
-                        : "border-transparent hover:bg-surface-container"
+                        ? "bg-primary-container"
+                        : "hover:bg-surface-container"
                     }`}
                   >
-                    <span className="mt-0.5">
-                      <StatusIcon status={r.status} />
+                    <StatusBar status={r.status} />
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-on-surface-variant"
+                    >
+                      {r.position}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm font-medium text-foreground">
-                        {r.preview || r.title}
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {r.keyword || "Ticket"}
+                        </span>
+                        {r.shortId && (
+                          <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">
+                            {r.shortId}
+                          </span>
+                        )}
                       </span>
+                      {(r.preview || r.title) && (
+                        <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
+                          {r.preview || r.title}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>
               );
             })}
-          </ul>
+          </ol>
         )}
       </div>
     </nav>

@@ -901,6 +901,9 @@ function AnnotateView({
       title: ticketTitle(typeof payload.name === "string" ? payload.name : ""),
       status: statusByItem.get(it.uuid) ?? null,
       preview: sum?.preview ?? "",
+      keyword: sum?.keyword ?? "",
+      shortId: sum?.shortId ?? "",
+      conditionCode: sum?.conditionCode ?? "",
       searchText: sum?.searchText ?? "",
     };
   });
