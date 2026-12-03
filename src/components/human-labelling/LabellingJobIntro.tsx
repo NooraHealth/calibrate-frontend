@@ -69,17 +69,10 @@ const INTRO: Record<
   },
   ticket: {
     line: "Read each support ticket and answer the questions about how it was handled",
-    question: "Was the reply accurate?",
-    answers: ["Accurate", "Not accurate"],
-    item: (
-      <>
-        <p className={CAPTION}>User</p>
-        <Asked>My baby has a fever</Asked>
-        <p className={CAPTION}>MSE</p>
-        <Replied>How many days has the fever lasted?</Replied>
-        <Asked>Two days</Asked>
-      </>
-    ),
+    question: "Did the user report any symptoms or health concerns?",
+    answers: ["Yes", "No"],
+    // A ticket job draws its own picture of the page (TicketIntroArt), so this is only the fallback.
+    item: null,
   },
   "llm-general": {
     line: "Read each input and output and answer the questions about them",
@@ -168,6 +161,7 @@ export function LabellingJobIntro({
 }) {
   useDialogNavKeys({ isOpen: true, onClose: onSkip });
   const { line, item, question, answers, pickSecond } = INTRO[kind];
+  const art = kind === "ticket";
   const answer = (text: string, picked: boolean) => (
     <span
       className={`flex-1 rounded-lg py-2 text-center ${
@@ -189,6 +183,9 @@ export function LabellingJobIntro({
         aria-labelledby="labelling-intro-title"
         className="bg-background w-full md:max-w-[560px] rounded-t-2xl md:rounded-2xl shadow-2xl overflow-hidden max-h-full overflow-y-auto"
       >
+        {art ? (
+          <TicketIntroArt question={question} answers={answers} />
+        ) : (
         <div
           aria-hidden
           className="flex flex-col md:flex-row items-center justify-center gap-3 p-5 md:p-6 bg-gradient-to-br from-blue-50 to-emerald-50 dark:from-blue-500/10 dark:to-emerald-500/10"
@@ -215,6 +212,7 @@ export function LabellingJobIntro({
             </div>
           </div>
         </div>
+        )}
         <div className="p-5">
           <h2
             id="labelling-intro-title"
@@ -239,6 +237,109 @@ export function LabellingJobIntro({
             >
               Begin
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The brand colours, written out because this window sits outside the page's own skin.
+const INK = "#383838";
+const MUTED = "#6B655C";
+const LINE = "#E0D9D1";
+const PAGE = "#FDFAF7";
+const TAN = "#F4EFE9";
+const BLUE_TINT = "#E3F4FB";
+const BLUE_DEEP = "#00607F";
+const GREEN = "#00956E";
+const AMBER = "#FAA820";
+
+function MiniRow({
+  n,
+  title,
+  note,
+  bar,
+  current,
+}: {
+  n: number;
+  title: string;
+  note: string;
+  bar: string;
+  current?: boolean;
+}) {
+  return (
+    <div
+      className="flex items-stretch gap-2 px-2 py-1.5"
+      style={{ backgroundColor: current ? BLUE_TINT : undefined, borderBottom: `1px solid ${LINE}` }}
+    >
+      <span className="w-0.5 rounded-full" style={{ backgroundColor: bar }} />
+      <span className="w-3 text-right font-semibold" style={{ color: MUTED }}>{n}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium" style={{ color: INK }}>{title}</span>
+        <span className="block truncate" style={{ color: MUTED }}>{note}</span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A small picture of the ticket page in Noora's colours: the list of cases, a
+ * ticket with its chat, and the questions beside it. It is decoration, so it is
+ * hidden from screen readers; the heading and line below it say the same thing.
+ */
+function TicketIntroArt({ question, answers }: { question: string; answers: [string, string] }) {
+  return (
+    <div aria-hidden className="p-4 md:p-5" style={{ backgroundColor: TAN }}>
+      <div
+        className="overflow-hidden rounded-xl text-[11px] leading-snug shadow-md"
+        style={{ backgroundColor: PAGE, border: `1px solid ${LINE}`, color: INK }}
+      >
+        <div className="flex h-1">
+          {["#ED2777", "#00B9EA", "#00986B", "#FAA31B"].map((c) => (
+            <span key={c} className="flex-1" style={{ backgroundColor: c }} />
+          ))}
+        </div>
+        <div className="flex flex-col md:flex-row">
+          <div className="hidden md:block md:w-[27%]" style={{ borderRight: `1px solid ${LINE}`, backgroundColor: "#fff" }}>
+            <div className="m-2 rounded-md px-2 py-1.5" style={{ backgroundColor: TAN, color: MUTED }}>Search or type a number</div>
+            <MiniRow n={1} title="I feel dizzy." note="Hypertension" bar={GREEN} />
+            <MiniRow n={2} title="The baby has a fever" note="Postnatal care" bar={AMBER} current />
+            <MiniRow n={3} title="I am unable to pass stool." note="High-risk pregnancy" bar={LINE} />
+          </div>
+          <div className="min-w-0 flex-1 p-3" style={{ backgroundColor: "#fff" }}>
+            <p className="font-semibold" style={{ color: MUTED }}>Ticket 2 of 30</p>
+            <p className="mt-0.5 text-[13px] font-semibold">The baby has a fever</p>
+            <p className="mt-0.5" style={{ color: MUTED }}>Postnatal care · Hindi</p>
+            <p className="mt-2 w-fit max-w-[85%] rounded-lg px-2 py-1.5" style={{ backgroundColor: TAN }}>
+              My baby has a fever
+            </p>
+            <p className="mt-1.5 ml-auto w-fit max-w-[85%] rounded-lg px-2 py-1.5" style={{ backgroundColor: BLUE_TINT }}>
+              How many days has the fever lasted?
+            </p>
+            <p className="mt-1.5 w-fit max-w-[85%] rounded-lg px-2 py-1.5" style={{ backgroundColor: TAN }}>
+              Two days
+            </p>
+          </div>
+          <div className="p-3 md:w-[38%]" style={{ borderLeft: `1px solid ${LINE}` }}>
+            <p className="flex justify-between" style={{ color: MUTED }}>
+              <span>Question 1 of 14</span>
+              <span>Saves as you go</span>
+            </p>
+            <p className="mt-2 font-semibold">{question}</p>
+            <div className="mt-2 flex gap-1.5">
+              <span className="rounded-md px-3 py-1.5 font-medium text-white" style={{ backgroundColor: GREEN }}>
+                ✓ {answers[0]}
+              </span>
+              <span className="rounded-md px-3 py-1.5" style={{ border: `1px solid ${LINE}` }}>{answers[1]}</span>
+            </div>
+            <p className="mt-2.5 flex items-center gap-1.5" style={{ color: MUTED }}>
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ border: `1.5px solid ${LINE}` }} />
+              Urgency of the case
+            </p>
+            <p className="mt-1.5 inline-block rounded-md px-2 py-1 font-medium text-white" style={{ backgroundColor: BLUE_DEEP }}>
+              Next case
+            </p>
           </div>
         </div>
       </div>

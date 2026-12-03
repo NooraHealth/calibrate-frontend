@@ -1323,6 +1323,9 @@ function AnnotateView({
           rightColumnMetadata(currentItem),
         ),
         commentsEnabled,
+        autosave,
+        hasSummary:
+          ticketPanelNotes(currentItem.payload, currentItem.metadata).length > 0,
         questions: evaluatorsFor(currentItem.uuid).flatMap((ev) => {
           const outputType = drawableOutputType(ev);
           return outputType

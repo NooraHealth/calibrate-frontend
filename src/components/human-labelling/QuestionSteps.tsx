@@ -171,6 +171,7 @@ function StepRow({
   return (
     <li
       id={`question-${step.uuid}`}
+      data-tutorial={isCurrent ? "job-open-question" : undefined}
       className={`relative pl-7 scroll-mt-[var(--ticket-card-height,0px)] ${isCurrent ? "pb-2.5" : ""}`}
     >
       <span
@@ -359,7 +360,7 @@ export function QuestionSteps({
   return (
     <div className="bg-[#FDFAF7] px-5 pb-5 font-[inherit] text-sm text-[#383838]">
       <div className="sticky top-0 z-[3] -mx-5 border-b border-[#E4DED5] bg-[#FDFAF7] px-5 pb-2 pt-2.5">
-        <div className="flex items-baseline justify-between gap-3 text-sm">
+        <div data-tutorial="job-saved" className="flex items-baseline justify-between gap-3 text-sm">
           <span className="text-[#6B655C]">{headLeft}</span>
           <span aria-live="polite">
             <StatusText status={status} reasonNeeded={reasonNeeded} onRetry={onRetry} />

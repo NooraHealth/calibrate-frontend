@@ -147,6 +147,7 @@ export function TicketCaseList({
     <>
     <nav
       aria-label="List of cases"
+      data-tutorial="case-list"
       data-testid="ticket-case-list"
       style={
         folded
