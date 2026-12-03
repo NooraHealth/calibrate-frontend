@@ -21,7 +21,7 @@ const binary: StepEvaluator = {
 
 describe("ticketSectionFor", () => {
   it("finds a heading regardless of case and spaces", () => {
-    expect(ticketSectionFor(" URGENCY ")).toBe("The user's message");
+    expect(ticketSectionFor(" URGENCY of the CASE ")).toBe("The user's message");
   });
   it("returns null for an unknown question", () => {
     expect(ticketSectionFor("Something else")).toBeNull();
@@ -86,13 +86,17 @@ describe("buildSteps", () => {
       key: "item:e1",
       value: true,
       comment: "because",
-      section: "The user's message",
+      section: null,
       reasoningMode: "optional",
       reasonNeeded: false,
       missing: false,
       optional: false,
     });
     expect(s.help).not.toBeNull();
+  });
+  it("puts a question under the heading the team gave it", () => {
+    const named: StepEvaluator = { ...binary, name: "Response 2 – Communication quality" };
+    expect(run({ questions: [{ ev: named, outputType: "binary" }] }).section).toBe("Response 2");
   });
   it("reads a blank field as unanswered", () => {
     const s = run({ field: () => undefined });
