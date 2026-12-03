@@ -14,7 +14,7 @@
  */
 export const TEMPORARY_ANNOTATE_HOST_OVERRIDES: Readonly<Record<string, string>> = {
   "6c0d851b-fda2-4690-a921-b71d7f538199":
-    "https://calibrate-frontend-bnuanop5d-tech-noorahealths-projects.vercel.app",
+    "https://calibrate-frontend-ngj13hhor-tech-noorahealths-projects.vercel.app",
 };
 
 /**

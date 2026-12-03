@@ -6,7 +6,7 @@ import React from "react";
 import { render, screen } from "@/test-utils";
 
 const TASK_ID = "6c0d851b-fda2-4690-a921-b71d7f538199";
-const HOST = "https://calibrate-frontend-bnuanop5d-tech-noorahealths-projects.vercel.app";
+const HOST = "https://calibrate-frontend-ngj13hhor-tech-noorahealths-projects.vercel.app";
 let mockUuid = TASK_ID;
 
 jest.mock("next/navigation", () => ({
