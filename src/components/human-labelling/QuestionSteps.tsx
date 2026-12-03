@@ -406,9 +406,22 @@ export function QuestionSteps({
       <section
         aria-labelledby="question-review-heading"
         data-testid="question-review"
-        className="mt-6 rounded-[12px] border border-[#E4DED5] bg-white px-4 py-4"
+        data-variant={completedOnOpen ? "saved" : "review"}
+        className={`mt-6 rounded-[12px] border px-4 py-3.5 ${
+          completedOnOpen
+            ? "border-[#BFE3D4] bg-[#EAF6F0]"
+            : "border-[#9ED8EE] border-l-4 border-l-[#00B9EA] bg-white"
+        }`}
       >
-        <h3 id="question-review-heading" className="m-0 text-[17px] font-semibold">
+        <h3
+          id="question-review-heading"
+          className="m-0 flex items-center gap-2 text-[17px] font-semibold"
+        >
+          {completedOnOpen && (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00986B" strokeWidth="3" aria-hidden="true">
+              <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
           {completedOnOpen ? "Submitted and saved" : "Review and move on"}
         </h3>
         {unanswered.length > 0 ? (
@@ -446,7 +459,7 @@ export function QuestionSteps({
               type="button"
               onClick={onNextCase}
               style={{ backgroundColor: BLUE }}
-              className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-[10px] px-6 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F] md:w-auto"
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-[10px] px-4 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#00607F]"
             >
               Next case
             </button>

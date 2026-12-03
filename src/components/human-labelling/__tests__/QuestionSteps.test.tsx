@@ -185,6 +185,7 @@ describe("QuestionSteps", () => {
     const user = setupUser();
     const p = setup({ onNextCase: jest.fn(), currentKey: "c" });
     expect(screen.getByText("2 questions are not answered")).toBeInTheDocument();
+    expect(screen.getByTestId("question-review")).toHaveAttribute("data-variant", "review");
     expect(screen.getByRole("button", { name: "Next case" })).toBeEnabled();
     await user.click(within(screen.getByTestId("question-review")).getByRole("button", { name: "Q b" }));
     expect(p.onOpen).toHaveBeenCalledWith("b");
@@ -208,6 +209,7 @@ describe("QuestionSteps", () => {
       onNextCase: jest.fn(),
     });
     expect(screen.getByText("Submitted and saved")).toBeInTheDocument();
+    expect(screen.getByTestId("question-review")).toHaveAttribute("data-variant", "saved");
     expect(screen.getByText(/You can still change any answer/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next case" })).toBeInTheDocument();
   });
