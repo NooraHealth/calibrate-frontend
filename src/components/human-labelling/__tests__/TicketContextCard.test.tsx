@@ -8,10 +8,6 @@ const NOTES = [
 ];
 
 describe("TicketContextCard", () => {
-  // Most of these look at the open card; the folded start has its own tests below.
-  beforeEach(() => window.localStorage.setItem(KEY, "0"));
-  afterEach(() => window.localStorage.clear());
-
   it("draws each note under its label, in the order given", () => {
     render(
       <TicketContextCard
@@ -94,26 +90,26 @@ describe("TicketContextCard fold", () => {
     jest.restoreAllMocks();
   });
 
-  it("starts folded to one line with the first line of the summary", () => {
+  it("starts open", () => {
     render(<TicketContextCard notes={NOTES} />);
+    expect(screen.getByText("Second pregnancy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide summary and profile" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("folds to one line with the first line of the summary, opens again, and remembers the choice", async () => {
+    const user = setupUser();
+    const { unmount } = render(<TicketContextCard notes={NOTES} />);
+    await user.click(screen.getByRole("button", { name: "Hide summary and profile" }));
     const card = screen.getByTestId("ticket-context");
     expect(within(card).getByText("Asks if the baby is ok")).toBeInTheDocument();
     expect(within(card).queryByText("Second pregnancy")).toBeNull();
-    expect(screen.getByRole("button", { name: "Show summary and profile" })).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("opens with the arrow, folds again, and remembers the choice", async () => {
-    const user = setupUser();
-    const { unmount } = render(<TicketContextCard notes={NOTES} />);
+    expect(window.localStorage.getItem(KEY)).toBe("1");
+    unmount();
+    render(<TicketContextCard notes={NOTES} />);
+    expect(screen.queryByText("Second pregnancy")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Show summary and profile" }));
     expect(screen.getByText("Second pregnancy")).toBeInTheDocument();
     expect(window.localStorage.getItem(KEY)).toBe("0");
-    unmount();
-    render(<TicketContextCard notes={NOTES} />);
-    expect(screen.getByText("Second pregnancy")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Hide summary and profile" }));
-    expect(screen.queryByText("Second pregnancy")).toBeNull();
-    expect(window.localStorage.getItem(KEY)).toBe("1");
   });
 
   it("still works when the browser will not keep the choice", async () => {
@@ -125,8 +121,9 @@ describe("TicketContextCard fold", () => {
       throw new Error("blocked");
     });
     render(<TicketContextCard notes={NOTES} />);
-    await user.click(screen.getByRole("button", { name: "Show summary and profile" }));
     expect(screen.getByText("Second pregnancy")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide summary and profile" }));
+    expect(screen.queryByText("Second pregnancy")).toBeNull();
   });
 
   it("draws nothing without notes", () => {

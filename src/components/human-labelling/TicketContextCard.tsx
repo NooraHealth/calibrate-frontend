@@ -37,12 +37,12 @@ export function TicketPanelHead({ children }: { children: ReactNode }) {
  */
 const HIDDEN_KEY = "calibrate:ticket-summary-hidden";
 
-/** Starts folded to one line, and stays however the rater last left it in this browser. */
+/** Starts open, and stays however the rater last left it in this browser. */
 function readHidden(): boolean {
   try {
-    return window.localStorage.getItem(HIDDEN_KEY) !== "0";
+    return window.localStorage.getItem(HIDDEN_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -64,9 +64,9 @@ const ARROW_CLASS =
  * ticket pane leaves them out and this card carries them. Nothing is drawn when
  * a ticket has none.
  *
- * It starts folded to one line (the first line of the summary), and an arrow
- * opens it. When open its height is capped and a long text scrolls inside it.
- * The choice is kept in this browser.
+ * It starts open. An arrow folds it to one line (the first line of the summary)
+ * and opens it again. When open its height is capped and a long text scrolls
+ * inside it. The choice is kept in this browser.
  */
 export function TicketContextCard({
   notes,

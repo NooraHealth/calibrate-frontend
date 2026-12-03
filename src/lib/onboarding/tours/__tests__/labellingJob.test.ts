@@ -222,7 +222,6 @@ describe("buildLabellingJobTour", () => {
         "Case details",
         "Summary and profile",
         "Answer the questions",
-        "Add a reason",
         "Leave a comment",
         "Your answers save as you go",
         "Move to the next case",
@@ -239,7 +238,6 @@ describe("buildLabellingJobTour", () => {
         '[data-tutorial="job-item"]',
         '[data-tutorial="item-details"]',
         '[data-tutorial="job-summary"]',
-        '[data-tutorial="job-question"]',
         '[data-tutorial="job-question"]',
         '[data-tutorial="job-comments"]',
         '[data-tutorial="job-saved"]',
@@ -265,11 +263,14 @@ describe("buildLabellingJobTour", () => {
       expect(bare).toContain("pick the one that fits");
     });
 
-    it("says a required reason is listed in the review, and an optional one is optional", () => {
-      const required = ticket({ questions: [{ ...binary, reasoningMode: "required" }] }).find((s) => s.title === "Add a reason")!.description;
-      expect(required).toContain("lists any you have left blank");
-      const optional = ticket({ questions: [{ ...binary, reasoningMode: "optional" }] }).find((s) => s.title === "Add a reason")!.description;
-      expect(optional).toContain("is optional");
+    it("says a required reason is listed in the review, and an optional one is optional, inside the questions step", () => {
+      const req = ticket({ questions: [{ ...binary, reasoningMode: "required" }] }).find((s) => s.title === "Answer the questions")!.description;
+      expect(req).toContain("lists any left blank");
+      const opt = ticket({ questions: [{ ...binary, reasoningMode: "optional" }] }).find((s) => s.title === "Answer the questions")!.description;
+      expect(opt).toContain("which is optional");
+      const none = ticket({ questions: [binary] }).find((s) => s.title === "Answer the questions")!.description;
+      expect(none).not.toContain("reason");
+      expect(titles(ticket({ questions: [{ ...binary, reasoningMode: "optional" }] }))).not.toContain("Add a reason");
     });
 
     it("has no saving step when there are no questions, and keeps the other jobs' tour for a ticket without autosave", () => {

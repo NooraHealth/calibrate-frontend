@@ -13,22 +13,24 @@ Each entry has a note written for raters and the team, short enough to paste int
 
 ## v0.5.3 (not released)
 
-Slack note: The walkthrough for a ticket job is updated to match the page. It now shows the list of cases, the ticket, the summary, the questions, reasons, how answers save as you go, and how to move to the next case. There is no Submit step any more. Open it again with How this works.
+Slack note: The walkthrough for a ticket job is updated to match the page. It now shows the list of cases, the ticket, the summary, the questions, how answers save as you go, and how to move to the next case. The welcome window shows a picture of the real page in Noora's colours. There is no Submit step any more. Open it again with How this works.
 
 For the team:
 
 - A ticket job whose answers save as they are picked has its own walkthrough (`buildTicketTour` in `src/lib/onboarding/tours/labellingJob.ts`). Other jobs keep the old one.
+- The welcome window for a ticket job draws a small picture of the page (case list, chat, questions) in the brand colours (`TicketIntroArt`), instead of the generic example.
+- The summary and profile card starts open again (v0.5.2 started it folded). The arrow still folds it, and the choice is kept in the browser. The tour has no separate reason step: reasons are mentioned in the questions step.
 - New targets for the tour: `case-list` (the list of cases), `job-summary` (the summary and profile card, folded or open) and `job-saved` (the question count and save status line).
 
 ## v0.5.2 (not released)
 
-Slack note: The list of cases now has a funnel button beside the search box for choosing a health condition. Each case shows what the user asked as its title, with the condition in small grey under it. The summary and profile box now starts folded to one line, with an arrow to open it, which gives the questions more room.
+Slack note: The list of cases now has a funnel button beside the search box for choosing a health condition. Each case shows what the user asked as its title, with the condition in small grey under it. The summary and profile box has an arrow that folds it to one line, which gives the questions more room.
 
 For the team:
 
 - Case list rows: the summary line is the title (one line) and the condition is the small grey line under it. There is no ticket id on a row.
 - The Condition filter is a funnel button next to the search box. It opens a short list with a tick on the chosen condition, and a dot on the button says a condition is picked.
-- The summary and profile card starts folded to one line and opens with an arrow; the choice is kept in this browser.
+- The summary and profile card has an arrow that folds it to one line; the choice is kept in this browser (it starts open from v0.5.3).
 - The header row of a ticket job is slimmer, and both Next case buttons (header and the review after the last question) are now quiet outlined buttons, not filled blue. The case list, band and summary card share one white ground.
 - Audit fixes: all 11px and 10px text on the ticket view is now 12px; three accessibility errors found by axe are fixed (the facts list in the band, the labelled-values list in the debug box, and the section labels in the question list).
 

@@ -254,6 +254,11 @@ function buildTicketTour({
           }`
         : "",
       "Select it again to clear it. Answered questions fold to one line, and you can click any of them to open it again.",
+      takesReasons
+        ? needsReasons
+          ? "After an answer you can add a reason, and some questions need one. The review after the last question lists any left blank."
+          : "After an answer you can add a reason, which is optional."
+        : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -264,15 +269,6 @@ function buildTicketTour({
       description: how,
     });
   }
-  if (takesReasons)
-    steps.push({
-      anchor: '[data-tutorial="job-question"]',
-      side: "left",
-      title: "Add a reason",
-      description: needsReasons
-        ? "After you answer, an Add a reason link opens a box. Some questions need a reason. The review after the last question lists any you have left blank"
-        : "After you answer, an Add a reason link opens a box. A reason helps the team understand your choice, and is optional",
-    });
   if (commentsEnabled)
     steps.push({
       anchor: '[data-tutorial="job-comments"]',

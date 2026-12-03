@@ -3406,7 +3406,7 @@ describe("AnnotationJobView support tickets", () => {
     window.localStorage.removeItem(TOUR_SEEN_KEY);
     fetchMock.mockResolvedValue(jsonResponse(ticketJob()));
     render(<AnnotationJobView token="tok" mode="public" />);
-    expect(await screen.findByText("Was the reply accurate?")).toBeInTheDocument();
+    expect(await screen.findByText("Did the user report any symptoms or health concerns?")).toBeInTheDocument();
     expect(screen.queryByText("Was the agent polite?")).not.toBeInTheDocument();
   });
 
@@ -3469,8 +3469,6 @@ describe("AnnotationJobView support tickets", () => {
           ),
         ),
       );
-      // The card starts folded; keep it open for this look at what it holds.
-      window.localStorage.setItem("calibrate:ticket-summary-hidden", "0");
       render(<AnnotationJobView token="tok" mode="public" />);
       const card = await screen.findByTestId("ticket-context");
       expect(within(card).getByText("Summarized query (English)")).toBeInTheDocument();
