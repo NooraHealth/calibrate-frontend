@@ -52,6 +52,9 @@ import { TicketContextCard, TicketPanelHead } from "./TicketContextCard";
 import { TicketCaseList, type CaseRow } from "./TicketCaseList";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import { QuestionHelp } from "./QuestionHelp";
+import { QuestionSteps } from "./QuestionSteps";
+import type { SaveStatus, Step } from "./questionStepsTypes";
+import { buildSteps } from "@/lib/questionSteps";
 import { useTicketDensity, type TicketDensity } from "@/hooks/useTicketDensity";
 import { JobSettingsMenu } from "./JobSettingsMenu";
 import Image from "next/image";
@@ -752,6 +755,17 @@ function AnnotateView({
   // it, so it is held here, above both. Only jobs of tickets have the choice.
   const [ticketDensity, setTicketDensity] = useTicketDensity();
   const hasTickets = data.items.some((it) => isTicketPayload(it.payload));
+  // A job of tickets saves each answer as it is given, with no Submit button.
+  const autosave = hasTickets && !isAdmin;
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  // Answers saved while a required reason is still empty: the case stays
+  // unfinished until the reason is written.
+  const [reasonPending, setReasonPending] = useState<Set<FieldKey>>(new Set());
+  // What was on screen when a save last failed, so the same edit is not retried
+  // in a loop; the next change, or Try again, saves again.
+  const failedSnapshot = useRef<{ fields: unknown; comments: unknown } | null>(
+    null,
+  );
   // A job of rubric tickets (candidate responses, a summary or a profile). Only
   // those get the plainer header; Safety Review and every other job keep theirs.
   const hasRubricTickets = data.items.some((it) =>
@@ -842,6 +856,8 @@ function AnnotateView({
     const savedFor = (ev: Evaluator) => isSaved(itemId, ev);
     if (!requiredOnly(applicable).every(savedFor)) return false;
     if (!applicable.some(savedFor)) return false;
+    if (applicable.some((ev) => reasonPending.has(fieldKey(itemId, ev.uuid))))
+      return false;
     return !applicable.some((ev) => fieldDirty(itemId, ev));
   };
   // Something changed, and every required evaluator is either answered or
@@ -1007,7 +1023,8 @@ function AnnotateView({
   // the caller can decide whether to leave the item.
   const handleSubmitItem = async ({
     advance = true,
-  }: { advance?: boolean } = {}): Promise<boolean> => {
+    partial = false,
+  }: { advance?: boolean; partial?: boolean } = {}): Promise<boolean> => {
     if (isAdmin) return false;
     if (!currentItem || submitting) return false;
     setTopError(null);
@@ -1016,8 +1033,10 @@ function AnnotateView({
     // it. The boxes go red and the first one is scrolled to, so the
     // annotator is told where to write rather than only that something is
     // wrong.
+    // A partial save (each answer of a ticket, as it is given) records the
+    // answer anyway and leaves the reason to be added, so nothing is lost.
     const missing = reasoningMissingFor(currentItem.uuid);
-    if (missing.length > 0) {
+    if (missing.length > 0 && !partial) {
       setMissingReasoningKeys(new Set(missing));
       return false;
     }
@@ -1043,7 +1062,7 @@ function AnnotateView({
           removed.push(k);
           continue;
         }
-        if (ev.is_optional === true) continue;
+        if (ev.is_optional === true || partial) continue;
         return false;
       }
       annotationsBody.push({
@@ -1082,6 +1101,7 @@ function AnnotateView({
     );
 
     setSubmitting(true);
+    if (partial) setSaveStatus("saving");
     try {
       const result = await publicFetch<{
         saved: string[];
@@ -1095,8 +1115,27 @@ function AnnotateView({
         },
       });
       if (!result.ok) {
-        setTopError(`Save failed (${result.status})`);
+        if (partial) {
+          failedSnapshot.current = { fields, comments: itemComments };
+          setSaveStatus("error");
+        } else {
+          setTopError(`Save failed (${result.status})`);
+        }
         return false;
+      }
+      if (partial) {
+        failedSnapshot.current = null;
+        setSaveStatus("saved");
+        setReasonPending((prev) => {
+          const next = new Set(prev);
+          for (const ev of evaluatorsFor(currentItem.uuid)) {
+            const k = fieldKey(currentItem.uuid, ev.uuid);
+            if (k in sent && ev.reasoning_mode === "required" && !sent[k].comment.trim())
+              next.add(k);
+            else next.delete(k);
+          }
+          return next;
+        });
       }
 
       const nextSaved = { ...saved, ...sent };
@@ -1136,10 +1175,32 @@ function AnnotateView({
         else if (currentIndex < total - 1) onJumpTo(currentIndex + 1);
       }
       return true;
+    } catch {
+      // The connection dropped. The answers stay on screen and in this
+      // browser's draft, and the next change or Try again saves them.
+      failedSnapshot.current = { fields, comments: itemComments };
+      if (partial) setSaveStatus("error");
+      else setTopError("Save failed. Check your connection and try again");
+      return false;
     } finally {
       setSubmitting(false);
     }
   };
+
+  // A ticket saves each answer a moment after it is given. A save that failed
+  // is not repeated for the same edit; the next change, or Try again, saves.
+  useEffect(() => {
+    if (!autosave || !currentItem || submitting) return;
+    if (!itemDirty(currentItem.uuid)) return;
+    const snap = failedSnapshot.current;
+    if (snap && snap.fields === fields && snap.comments === itemComments)
+      return;
+    const timer = setTimeout(() => {
+      void handleSubmitItem({ advance: false, partial: true });
+    }, 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields, itemComments, currentItem?.uuid, submitting, autosave]);
 
   // Target index the annotator is trying to reach while the current item has
   // changes that will not be saved on the way out. Non-null shows the
@@ -1189,6 +1250,13 @@ function AnnotateView({
     if (submitting) return;
     if (!isAdmin && currentItem) {
       const uuid = currentItem.uuid;
+      if (autosave && itemDirty(uuid)) {
+        // Leaving is never blocked on a ticket: what is on screen is saved on
+        // the way out, and kept in this browser if that fails.
+        await handleSubmitItem({ advance: false, partial: true });
+        onJumpTo(target);
+        return;
+      }
       if (itemDirty(uuid)) {
         if (evaluatorsFor(uuid).some((ev) => isSaved(uuid, ev))) {
           setPendingNavReason("discard");
@@ -1471,7 +1539,18 @@ function AnnotateView({
             data-testid="submit-bar"
             className="flex justify-stretch md:justify-end [&>button]:w-full md:[&>button]:w-auto noora:max-md:fixed noora:max-md:inset-x-0 noora:max-md:bottom-0 noora:max-md:z-30 noora:max-md:border-t noora:max-md:border-outline-variant noora:max-md:bg-surface-lowest noora:max-md:px-4 noora:max-md:pt-3 noora:max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           >
+            {autosave && (
+              <button
+                data-tutorial="job-save"
+                onClick={() => void navigateTo(currentIndex + 1)}
+                disabled={submitting || currentIndex >= total - 1}
+                className={`h-9 px-4 rounded-md text-sm font-medium bg-foreground text-background hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${NOORA_FILLED}`}
+              >
+                Next case
+              </button>
+            )}
             {!isAdmin &&
+              !autosave &&
               (() => {
                 const currentItemSaved = currentItem
                   ? itemCompleted(currentItem.uuid)
@@ -1734,6 +1813,23 @@ function AnnotateView({
                         ),
                       )
                     }
+                    stepper={
+                      autosave
+                        ? {
+                            status: saveStatus,
+                            reasonPending,
+                            onRetry: () =>
+                              void handleSubmitItem({
+                                advance: false,
+                                partial: true,
+                              }),
+                            onNextCase:
+                              currentIndex < total - 1
+                                ? () => void navigateTo(currentIndex + 1)
+                                : undefined,
+                          }
+                        : null
+                    }
                     itemComment={itemComments[currentItem.uuid] ?? ""}
                     onItemCommentChange={(s) =>
                       setItemComments((prev) => ({
@@ -1882,6 +1978,52 @@ export function ItemPane({
   );
 }
 
+/** Keeps track of which question is open, and starts each case on the first one left. */
+function QuestionStepsHost({
+  itemUuid,
+  steps,
+  status,
+  onPick,
+  onComment,
+  onRetry,
+  onNextCase,
+}: {
+  itemUuid: string;
+  steps: Step[];
+  status: SaveStatus;
+  onPick: (key: string, value: boolean | number | null) => void;
+  onComment: (key: string, text: string) => void;
+  onRetry: () => void;
+  onNextCase?: () => void;
+}) {
+  const firstLeft = () =>
+    steps.find((st) => st.value === null || st.value === undefined)?.key ??
+    null;
+  const [openKey, setOpenKey] = useState<string | null>(firstLeft);
+  const [forItem, setForItem] = useState(itemUuid);
+  const [completedOnOpen, setCompletedOnOpen] = useState(
+    () => steps.length > 0 && firstLeft() === null,
+  );
+  if (forItem !== itemUuid) {
+    setForItem(itemUuid);
+    setOpenKey(firstLeft());
+    setCompletedOnOpen(steps.length > 0 && firstLeft() === null);
+  }
+  return (
+    <QuestionSteps
+      steps={steps}
+      currentKey={openKey}
+      status={status}
+      onOpen={setOpenKey}
+      onPick={onPick}
+      onComment={onComment}
+      onRetry={onRetry}
+      onNextCase={onNextCase}
+      completedOnOpen={completedOnOpen}
+    />
+  );
+}
+
 function EvaluatorsPane({
   evaluators,
   item,
@@ -1893,6 +2035,7 @@ function EvaluatorsPane({
   missingAnswerKeys,
   previewAnswerUuid,
   reasonsStillNeeded,
+  stepper,
   itemComment,
   onItemCommentChange,
 }: {
@@ -1911,6 +2054,13 @@ function EvaluatorsPane({
   previewAnswerUuid: string | null;
   /** Answers the save would refuse right now for having no reason. */
   reasonsStillNeeded: Set<FieldKey>;
+  /** A ticket's questions are one step list that saves as it goes; null draws the cards. */
+  stepper: {
+    status: SaveStatus;
+    reasonPending: Set<FieldKey>;
+    onRetry: () => void;
+    onNextCase?: () => void;
+  } | null;
   /** Current free-text comment for this item — backed by the
    * `evaluator_id IS NULL` annotation slot. */
   itemComment: string;
@@ -2015,6 +2165,39 @@ function EvaluatorsPane({
   // An evaluator of a type this page cannot draw has nothing to answer, so it
   // gets no number and does not count towards the total.
   const questions = forItem.filter(drawableOutputType);
+  if (stepper && !readOnly && questions.length > 0) {
+    const steps = buildSteps({
+      questions: questions.map((ev) => ({
+        ev,
+        outputType: drawableOutputType(ev) as "binary" | "rating",
+      })),
+      keyFor: (evUuid) => fieldKey(item.uuid, evUuid),
+      field: (k) => fields[k],
+      reasonPending: stepper.reasonPending,
+      missing: missingAnswerKeys,
+      useHelp: isTicketPayload(item.payload),
+    });
+    return (
+      <div ref={rootRef} className="space-y-3 pb-4 md:pb-6">
+        {stickyCard && <TicketPanelHead>{contextCard}</TicketPanelHead>}
+        <ItemDetailsBlock
+          heading="Case details"
+          payload={item.payload}
+          metadata={rightColumnMetadata(item)}
+        />
+        <QuestionStepsHost
+          itemUuid={item.uuid}
+          steps={steps}
+          status={stepper.status}
+          onPick={(k, v) => setField(k, { value: v })}
+          onComment={(k, text) => setField(k, { comment: text })}
+          onRetry={stepper.onRetry}
+          onNextCase={stepper.onNextCase}
+        />
+        {commentBlock && <div className="pt-1">{commentBlock}</div>}
+      </div>
+    );
+  }
   // An answer the save would refuse for having no reason is not finished yet.
   const isUnanswered = (ev: Evaluator) => {
     const k = fieldKey(item.uuid, ev.uuid);
