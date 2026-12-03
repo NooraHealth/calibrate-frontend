@@ -192,6 +192,21 @@ export function buildLabellingJobTour({
   };
 }
 
+/** Scrolls whatever holds the element back to its top, so the element can be seen. */
+async function scrollToTop(selector: string) {
+  let parent = document.querySelector(selector)?.parentElement ?? null;
+  while (parent) {
+    const overflow = getComputedStyle(parent).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && parent.scrollHeight > parent.clientHeight) {
+      parent.scrollTop = 0;
+      break;
+    }
+    parent = parent.parentElement;
+  }
+  // Let the page settle before the highlight measures it.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+}
+
 /**
  * The walkthrough of a ticket job. It follows the page as a rater meets it: the
  * list of cases, the ticket, the summary, the questions, then how answers are
@@ -247,11 +262,7 @@ function buildTicketTour({
         ? `Select ${pageButton(firstChoice.trueLabel ?? "Correct")} or ${pageButton(firstChoice.falseLabel ?? "Wrong")}.`
         : "",
       firstRating
-        ? `For a rating, ${
-            firstRating.scaleMin !== undefined && firstRating.scaleMax !== undefined
-              ? `${firstRating.scaleMin} is the lowest and ${firstRating.scaleMax} is the highest.`
-              : "pick the one that fits."
-          }`
+        ? "For a rating, pick the option that fits; each one has a short description."
         : "",
       "Select it again to clear it. Answered questions fold to one line, and you can click any of them to open it again.",
       takesReasons
@@ -263,7 +274,8 @@ function buildTicketTour({
       .filter(Boolean)
       .join(" ");
     steps.push({
-      anchor: '[data-tutorial="job-question"]',
+      // The question that is open, with its options, not the whole list.
+      anchor: '[data-tutorial="job-open-question"]',
       side: "left",
       title: "Answer the questions",
       description: how,
@@ -281,6 +293,8 @@ function buildTicketTour({
       anchor: '[data-tutorial="job-saved"]',
       side: "left",
       title: "Your answers save as you go",
+      // The line sits at the top of the questions, which may have been scrolled away.
+      prepare: () => scrollToTop('[data-tutorial="job-saved"]'),
       description:
         "This line says Saving or Saved. There is no Submit button, and what you have answered is kept if you close the page",
     });

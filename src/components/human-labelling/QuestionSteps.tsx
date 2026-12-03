@@ -171,6 +171,7 @@ function StepRow({
   return (
     <li
       id={`question-${step.uuid}`}
+      data-tutorial={isCurrent ? "job-open-question" : undefined}
       className={`relative pl-7 scroll-mt-[var(--ticket-card-height,0px)] ${isCurrent ? "pb-2.5" : ""}`}
     >
       <span

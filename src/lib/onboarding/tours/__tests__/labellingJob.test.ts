@@ -238,7 +238,7 @@ describe("buildLabellingJobTour", () => {
         '[data-tutorial="job-item"]',
         '[data-tutorial="item-details"]',
         '[data-tutorial="job-summary"]',
-        '[data-tutorial="job-question"]',
+        '[data-tutorial="job-open-question"]',
         '[data-tutorial="job-comments"]',
         '[data-tutorial="job-saved"]',
         '[data-tutorial="job-save"]',
@@ -250,17 +250,34 @@ describe("buildLabellingJobTour", () => {
       expect(titles(steps)).toEqual(["Pick a case", "Read the ticket", "Answer the questions", "Your answers save as you go", "Move to the next case"]);
     });
 
-    it("names the two answers and a rating's ends in the question step", () => {
+    it("names the two answers, and says nothing of a rating's numbers", () => {
       const q = [
         { ...binary, trueLabel: "Accurate", falseLabel: "Not accurate" },
-        { ...rating, scaleMin: 1, scaleMax: 5 },
+        { ...rating, scaleMin: 0, scaleMax: 3 },
       ];
       const d = ticket({ questions: q }).find((s) => s.title === "Answer the questions")!.description;
       expect(d).toContain(">Accurate</span>");
       expect(d).toContain(">Not accurate</span>");
-      expect(d).toContain("1 is the lowest and 5 is the highest");
-      const bare = ticket({ questions: [{ ...rating }] }).find((s) => s.title === "Answer the questions")!.description;
-      expect(bare).toContain("pick the one that fits");
+      expect(d).toContain("each one has a short description");
+      expect(d).not.toMatch(/lowest|highest|\b0\b|\b3\b/);
+    });
+
+    it("scrolls the questions back to the top before pointing at the save line", async () => {
+      const column = document.createElement("div");
+      column.style.overflowY = "auto";
+      Object.defineProperty(column, "scrollHeight", { value: 500, configurable: true });
+      Object.defineProperty(column, "clientHeight", { value: 100, configurable: true });
+      column.scrollTop = 80;
+      const line = document.createElement("div");
+      line.setAttribute("data-tutorial", "job-saved");
+      column.appendChild(line);
+      document.body.appendChild(column);
+      const step = ticket({ questions: [binary] }).find((s) => s.title === "Your answers save as you go")!;
+      await step.prepare?.();
+      expect(column.scrollTop).toBe(0);
+      column.remove();
+      // With nothing to scroll it simply carries on.
+      await step.prepare?.();
     });
 
     it("says a required reason is listed in the review, and an optional one is optional, inside the questions step", () => {
