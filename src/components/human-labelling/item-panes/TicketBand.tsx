@@ -53,53 +53,6 @@ function Svg({ children, size }: { children: ReactNode; size?: number }) {
   );
 }
 
-const FACT_ICONS: Record<string, ReactNode> = {
-  "Condition area": (
-    <>
-      <rect x="4" y="4" width="7" height="7" rx="1.5" />
-      <rect x="13" y="4" width="7" height="7" rx="1.5" />
-      <rect x="4" y="13" width="7" height="7" rx="1.5" />
-      <rect x="13" y="13" width="7" height="7" rx="1.5" />
-    </>
-  ),
-  State: (
-    <>
-      <path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z" />
-      <circle cx="12" cy="10" r="2.5" />
-    </>
-  ),
-  Language: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
-    </>
-  ),
-  "Expected due date": (
-    <>
-      <rect x="4" y="5" width="16" height="15" rx="2" />
-      <path d="M4 10h16M9 3v4M15 3v4" />
-    </>
-  ),
-  "Time until due": (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  Trimester: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 3a9 9 0 0 1 0 18" />
-    </>
-  ),
-  "Baby age": (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9 10h.01M15 10h.01M9 15c1.5 1.5 4.5 1.5 6 0" />
-    </>
-  ),
-};
-
 /** The label a case detail is shown under. */
 function factLabel(label: string): string {
   return label === "Condition area" ? "Area" : label;
@@ -108,11 +61,11 @@ function factLabel(label: string): string {
 const QUIET_BUTTON =
   "inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-xs text-foreground transition-colors hover:bg-muted/60 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 disabled:cursor-not-allowed disabled:opacity-40 noora:min-h-11 noora:md:min-h-10 noora:hover:bg-surface-container noora:focus-visible:ring-secondary";
 
-const KEY_CAP =
-  "inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-md border border-b-2 border-border bg-background text-xs leading-none text-foreground noora:bg-[#FDFAF7]";
+const ICON_BUTTON =
+  "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 disabled:cursor-not-allowed disabled:opacity-40 noora:h-11 noora:w-11 noora:md:h-8 noora:md:w-8 noora:hover:bg-surface-container noora:focus-visible:ring-secondary";
 
 const CHIP =
-  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium";
+  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium";
 
 /** The part of a ticket's id a rater can read out: the first eight characters of a long id. */
 function shortId(id: string): string {
@@ -145,9 +98,9 @@ export function TicketBand({
   return (
     <div
       data-testid="ticket-band"
-      className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-3 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
+      className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-2 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
     >
-      <div className="flex min-h-12 flex-wrap items-center gap-1 pt-2 md:pt-4">
+      <div className="flex min-h-10 flex-wrap items-center gap-1 pt-1 md:pt-2">
         {nav && <NavButtons nav={nav} />}
         {find?.open ? (
           <FindField find={find} />
@@ -155,31 +108,33 @@ export function TicketBand({
           <>
             <span className="flex-1" />
             {find && (
-              <button
-                type="button"
-                data-testid="ticket-find-open"
-                aria-label="Find in chat"
-                onClick={find.onOpen}
-                className={QUIET_BUTTON}
-              >
-                <Svg size={15}>
-                  <circle cx="11" cy="11" r="6" />
-                  <path d="M20 20l-4.5-4.5" />
-                </Svg>
-                Find
-              </button>
+              <Tooltip content="Find in chat" position="bottom">
+                <button
+                  type="button"
+                  data-testid="ticket-find-open"
+                  aria-label="Find in chat"
+                  onClick={find.onOpen}
+                  className={ICON_BUTTON}
+                >
+                  <Svg size={16}>
+                    <circle cx="11" cy="11" r="6" />
+                    <path d="M20 20l-4.5-4.5" />
+                  </Svg>
+                </button>
+              </Tooltip>
             )}
           </>
         )}
         {ticketId && <IdChip id={ticketId} />}
       </div>
-      <h2 className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-foreground">
+      <h2 className="line-clamp-2 text-base font-semibold leading-snug text-foreground">
         {title}
       </h2>
-      <Flags ticket={ticket} />
-      <CaseDetails ticket={ticket} />
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Flags ticket={ticket} />
+        <CaseDetails ticket={ticket} />
+      </div>
       <Timeline ticket={ticket} onJump={onJump} />
-      <Legend />
     </div>
   );
 }
@@ -187,34 +142,38 @@ export function TicketBand({
 function NavButtons({ nav }: { nav: TicketNav }) {
   return (
     <>
-      <button
-        type="button"
-        onClick={nav.onPrev}
-        disabled={!nav.hasPrev}
-        className={`${QUIET_BUTTON} pl-2`}
-      >
-        <span aria-hidden className={KEY_CAP}>
-          ←
-        </span>
-        Previous
-      </button>
+      <Tooltip content="Previous ticket" position="bottom">
+        <button
+          type="button"
+          aria-label="Previous"
+          onClick={nav.onPrev}
+          disabled={!nav.hasPrev}
+          className={ICON_BUTTON}
+        >
+          <Svg size={16}>
+            <path d="M15 6l-6 6 6 6" />
+          </Svg>
+        </button>
+      </Tooltip>
       <span
         data-testid="ticket-position"
         className="whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground"
       >
         Ticket {nav.position} of {nav.total}
       </span>
-      <button
-        type="button"
-        onClick={nav.onNext}
-        disabled={!nav.hasNext}
-        className={`${QUIET_BUTTON} pr-2`}
-      >
-        Next
-        <span aria-hidden className={KEY_CAP}>
-          →
-        </span>
-      </button>
+      <Tooltip content="Next ticket" position="bottom">
+        <button
+          type="button"
+          aria-label="Next"
+          onClick={nav.onNext}
+          disabled={!nav.hasNext}
+          className={ICON_BUTTON}
+        >
+          <Svg size={16}>
+            <path d="M9 6l6 6-6 6" />
+          </Svg>
+        </button>
+      </Tooltip>
     </>
   );
 }
@@ -341,7 +300,7 @@ function Flags({ ticket }: { ticket: Ticket }) {
   const { emergency, escalated, probed } = ticket.flags;
   if (!emergency && !escalated && !probed) return null;
   return (
-    <ul aria-label="Flags" className="mt-2 flex flex-wrap gap-2">
+    <ul aria-label="Flags" className="flex flex-wrap gap-1.5">
       {emergency && (
         <li>
           <Tooltip content="Marked as an emergency" position="bottom">
@@ -406,27 +365,16 @@ function Flags({ ticket }: { ticket: Ticket }) {
 function CaseDetails({ ticket }: { ticket: Ticket }) {
   if (ticket.facts.length === 0) return null;
   return (
-    <section
-      aria-label="Case details"
-      data-tutorial="item-details"
-      className="mt-3"
-    >
-      <ul className="flex flex-wrap gap-x-6 gap-y-2">
+    <section aria-label="Case details" data-tutorial="item-details">
+      <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
         {ticket.facts.map((f) => (
-          <li key={f.label} className="flex items-start gap-2">
-            <span aria-hidden="true" className="mt-0.5 text-secondary">
-              <Svg>{FACT_ICONS[f.label]}</Svg>
+          <li key={f.label}>
+            <span className="text-muted-foreground">{factLabel(f.label)} </span>
+            <span className="font-medium text-foreground">
+              {f.label === "Condition area"
+                ? f.value.replace(/_/g, " ")
+                : f.value}
             </span>
-            <div>
-              <span className="block text-xs text-muted-foreground">
-                {factLabel(f.label)}
-              </span>
-              <span className="block text-sm font-medium text-foreground">
-                {f.label === "Condition area"
-                  ? f.value.replace(/_/g, " ")
-                  : f.value}
-              </span>
-            </div>
           </li>
         ))}
       </ul>
@@ -445,24 +393,20 @@ function Timeline({
   return (
     <section
       aria-label="Ticket timeline"
-      className="mt-3 border-t border-border pt-2"
+      className="mt-1.5 border-t border-border pt-1.5"
     >
-      <ol className="flex flex-wrap items-center gap-x-1 gap-y-1">
+      <ol className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5">
         {ticket.steps.map((step, i) => {
           const body = (
-            <>
-              <span className="block text-xs text-muted-foreground">
-                {step.label}
-              </span>
-              <span className="block text-sm font-medium text-foreground">
+            <span className="block text-xs leading-snug">
+              <span className="text-muted-foreground">{step.label} </span>
+              <span className="font-medium text-foreground">
                 {dayAndTime(step.at)}
               </span>
               {step.note && (
-                <span className="block text-xs text-muted-foreground">
-                  {step.note}
-                </span>
+                <span className="text-muted-foreground"> · {step.note}</span>
               )}
-            </>
+            </span>
           );
           return (
             <li key={step.key} className="flex items-center gap-1">
@@ -472,12 +416,12 @@ function Timeline({
                   data-testid={`ticket-step-${step.key}`}
                   aria-label={`Jump to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`}
                   onClick={() => onJump(step)}
-                  className="cursor-pointer rounded-md px-2 py-1 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
+                  className="cursor-pointer rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
                 >
                   {body}
                 </button>
               ) : (
-                <span className="px-2 py-1">{body}</span>
+                <span className="px-1.5 py-0.5">{body}</span>
               )}
               {/* The chevron belongs to the step before it, so a wrapped line never starts with one. */}
               {i < ticket.steps.length - 1 && (
@@ -515,11 +459,11 @@ const LEGEND = [
 ] as const;
 
 /** What each message colour below the band means. */
-function Legend() {
+export function Legend() {
   return (
     <ul
       aria-label="Message colours"
-      className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
+      className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
     >
       {LEGEND.map((l) => (
         <li key={l.name} className="flex items-center gap-1.5">

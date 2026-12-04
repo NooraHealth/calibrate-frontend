@@ -9,7 +9,7 @@ import {
   type Ref,
   useMemo,
 } from "react";
-import { TicketBand, useBandHeight, type TicketNav } from "./TicketBand";
+import { Legend, TicketBand, useBandHeight, type TicketNav } from "./TicketBand";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
 import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
 import {
@@ -501,6 +501,13 @@ export function TicketItemPane({
             s={s}
           />
         </div>
+      </div>
+      {/* The colours, pinned under the chat so they stay in view without taking room from the band. */}
+      <div
+        data-testid="ticket-legend"
+        className="-mx-4 border-t border-border bg-background px-4 py-1.5 md:sticky md:bottom-0 md:z-10 md:-mx-6 md:px-6 noora:bg-surface-lowest"
+      >
+        <Legend />
       </div>
       <p
         data-testid="ticket-version"

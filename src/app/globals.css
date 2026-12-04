@@ -514,3 +514,9 @@ body {
   }
 }
 
+
+/* Quiet scrollbars on the labelling page, so they do not crowd the dividers. */
+.skin-noora * {
+  scrollbar-width: thin;
+  scrollbar-color: #C9CED4 transparent;
+}
