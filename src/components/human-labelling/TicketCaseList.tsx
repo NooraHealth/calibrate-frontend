@@ -184,6 +184,19 @@ export function TicketCaseList({
       <div
         className={`${panelClass} min-h-0 flex-1 flex-col`}
       >
+        <div className="hidden h-10 items-center justify-between border-b border-border pl-3 pr-2 md:flex">
+          <span className="text-xs font-semibold text-on-surface-variant">
+            Cases
+          </span>
+          <span className="relative h-7 w-7">
+            <PaneFoldButton
+              pane="cases"
+              folded={false}
+              onClick={() => onFoldedChange(true)}
+              className="!top-0 left-0"
+            />
+          </span>
+        </div>
         <div className="space-y-2 p-3">
           <div className="flex items-center gap-2">
             <input
@@ -312,12 +325,6 @@ export function TicketCaseList({
         <ResizeHandle
           onMouseDown={startDrag}
           label="Resize the list of cases"
-        />
-        <PaneFoldButton
-          pane="cases"
-          folded={false}
-          onClick={() => onFoldedChange(true)}
-          style={{ left: `calc(${percent}% - 12px)` }}
         />
       </>
     )}

@@ -11,6 +11,18 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.5.5 (not released)
+
+Slack note: The part at the top of each ticket is much shorter, so there is more room to read the messages. The colours of the messages are now shown in a strip under the chat. The lines between the three parts are thinner, the scrollbars are lighter, and the arrows that hide the case list and the questions now sit in a small header at the top of each part instead of on the line between them.
+
+For the team:
+
+- The ticket band is one tight block: Previous and Next as small arrows with the ticket number, then Find as an icon and the id chip, then the title, then the flags and case details on one wrapping line, then the timeline on one line. It uses 12px text with the 16px title only. Hover text names every icon.
+- The legend of message colours moved out of the band to a strip pinned under the chat (`ticket-legend`).
+- The fold arrows (`PaneFoldButton`) are 28px and sit in the top corner inside their own part, clear of the divider and scrollbar. The case list has a "Cases" header strip for its arrow.
+- In the Noora look the dividers are 1px (4px and blue when hovered or dragged) and every scrollbar is thin with no track.
+- Not changed, for the next round: where Previous and Next live, and the three ways to reach the next case.
+
 ## v0.5.4 (not released)
 
 Slack note: Round 1 of the page check. Questions you have not answered yet are easier to read, the Question and Saves as you go line no longer wraps awkwardly on a small window, the ticket id no longer gets cut off, and the button inside a question now says Next question and is quieter.

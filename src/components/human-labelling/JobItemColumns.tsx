@@ -72,14 +72,6 @@ export function JobItemColumns({
       {canResize && !folded && (
         <ResizeHandle onMouseDown={startDrag} label="Resize the columns" />
       )}
-      {canFold && !folded && (
-        <PaneFoldButton
-          pane="questions"
-          folded={false}
-          onClick={onToggleRightFolded}
-          style={{ right: `calc(${percent}% - 12px)` }}
-        />
-      )}
       {folded && (
         <div className="relative hidden w-9 shrink-0 border-l border-border bg-background md:block">
           <PaneFoldButton
@@ -99,6 +91,16 @@ export function JobItemColumns({
         }
         className={`${rightWidth} ${folded ? "md:hidden" : ""} md:min-h-0 md:overflow-y-auto md:scroll-pt-28 p-4 md:p-6`}
       >
+        {canFold && (
+          <div className="sticky top-0 z-10 hidden h-0 md:block">
+            <PaneFoldButton
+              pane="questions"
+              folded={false}
+              onClick={onToggleRightFolded}
+              className="-top-3 right-0"
+            />
+          </div>
+        )}
         {right}
       </div>
     </>

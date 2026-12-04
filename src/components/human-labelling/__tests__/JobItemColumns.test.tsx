@@ -96,9 +96,12 @@ describe("JobItemColumns", () => {
       expect(screen.queryByRole("button", { name: "Hide the questions" })).not.toBeInTheDocument();
     });
 
-    it("puts an arrow on the divider that asks the page to fold", () => {
+    it("puts an arrow inside the questions pane, clear of the divider, that asks the page to fold", () => {
       const onToggle = jest.fn();
-      draw("conversation", true, { folded: false, onToggle });
+      const rightRef = draw("conversation", true, { folded: false, onToggle });
+      expect(rightRef.current).toContainElement(
+        screen.getByRole("button", { name: "Hide the questions" }),
+      );
       fireEvent.click(screen.getByRole("button", { name: "Hide the questions" }));
       expect(onToggle).toHaveBeenCalledTimes(1);
     });

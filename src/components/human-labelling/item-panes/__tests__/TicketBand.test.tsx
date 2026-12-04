@@ -50,7 +50,7 @@ const find = (over: Partial<TicketFind> = {}): TicketFind => ({
 describe("TicketBand", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("shows the title, the flags with their hover text, every case detail and the legend", async () => {
+  it("shows the title, the flags with their hover text, every case detail, and keeps the legend out of the band", async () => {
     const user = setupUser();
     render(<TicketBand ticket={ticket} ticketId={payload.name} />);
     expect(screen.getByRole("heading", { name: "Help me" })).toBeInTheDocument();
@@ -64,8 +64,24 @@ describe("TicketBand", () => {
     for (const label of ["Area", "State", "Language", "Expected due date", "Time until due", "Trimester", "Baby age"]) {
       expect(within(facts).getByText(label)).toBeInTheDocument();
     }
-    const legend = screen.getByRole("list", { name: "Message colours" });
-    expect(legend).toHaveTextContent("UserMSEAutomatedInternal note");
+    // The colours are drawn under the chat, so the band stays short.
+    expect(screen.queryByRole("list", { name: "Message colours" })).not.toBeInTheDocument();
+  });
+
+  it("draws the legend of message colours in a strip under the chat", () => {
+    render(<TicketItemPane payload={payload} metadata={meta} />);
+    const strip = screen.getByTestId("ticket-legend");
+    expect(strip).toHaveTextContent("UserMSEAutomatedInternal note");
+    expect(within(strip).getByRole("list", { name: "Message colours" })).toBeInTheDocument();
+    expect(screen.getByTestId("ticket-band")).not.toContainElement(strip);
+  });
+
+  it("names its icon-only buttons, so a screen reader and a tooltip still say what they do", () => {
+    const nav = { position: 2, total: 5, hasPrev: true, hasNext: false, onPrev: jest.fn(), onNext: jest.fn() };
+    render(<TicketBand ticket={ticket} ticketId="x" nav={nav} />);
+    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 2 of 5");
   });
 
   it("says where an escalation went, and draws no flag row when nothing applies", () => {
