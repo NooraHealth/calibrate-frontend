@@ -103,14 +103,12 @@ describe("TicketInfoTabs", () => {
     expect(screen.queryByTestId("ticket-info-toggle")).not.toBeInTheDocument();
   });
 
-  it("draws a thin line only between two tabs that are both closed", async () => {
+  it("draws a thin line between every two neighbouring tabs", async () => {
     const u = setupUser();
     render(<TicketInfoTabs ticket={full()} />);
-    // Details open: only Summary and Profile are closed, so one line, between them.
-    expect(screen.getAllByTestId("ticket-tab-divider")).toHaveLength(1);
+    expect(screen.getAllByTestId("ticket-tab-divider")).toHaveLength(2);
     await u.click(screen.getByRole("tab", { name: "Full chat summary" }));
-    // Summary open: Details sits next to it, Profile is last, so no line at all.
-    expect(screen.queryAllByTestId("ticket-tab-divider")).toHaveLength(0);
+    expect(screen.getAllByTestId("ticket-tab-divider")).toHaveLength(2);
   });
 
   it("draws the open tab flat on the band's own ground, with an underline and no box around it", () => {
@@ -118,6 +116,8 @@ describe("TicketInfoTabs", () => {
     const open = screen.getByRole("tab", { name: "Case details" });
     expect(open).toHaveClass("border-b-2", "border-[#00607F]");
     expect(open.className).not.toMatch(/rounded|shadow/);
+    // Faded, close to the chat colour.
+    expect(open).toHaveClass("bg-[#F1EFEB]");
     expect(screen.getByTestId("ticket-info")).toHaveClass("bg-background");
     expect(screen.getByRole("tabpanel").className).not.toMatch(/bg-/);
   });

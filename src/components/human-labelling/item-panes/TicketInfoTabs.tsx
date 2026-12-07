@@ -157,19 +157,19 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
                 onClick={() => setActive(id)}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30 noora:focus-visible:ring-secondary ${
                   on
-                    ? "h-9 border-b-2 border-[#00607F] font-semibold text-[#00607F]"
+                    ? "h-9 border-b-2 border-[#00607F] bg-[#F1EFEB] font-semibold text-[#00607F]"
                     : "h-9 border-b-2 border-transparent font-medium text-muted-foreground hover:text-foreground noora:max-md:h-11"
                 }`}
               >
                 <Svg>{TAB_ICONS[id]}</Svg>
                 {TAB_LABELS[id]}
               </button>
-              {/* A thin line between two tabs that are both closed, as in a browser. */}
-              {next && !on && next !== active && (
+              {/* A thin, visible line between every two neighbouring tabs. */}
+              {next && (
                 <span
                   aria-hidden
                   data-testid="ticket-tab-divider"
-                  className="h-3.5 w-px bg-[#CFC9C1]"
+                  className="h-5 w-px bg-[#B9B2A8]"
                 />
               )}
             </span>
