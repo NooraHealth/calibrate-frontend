@@ -81,6 +81,26 @@ describe("QuestionSteps", () => {
     expect(p.onOpen).toHaveBeenCalledWith("d");
   });
 
+  it("draws a section once even when its questions are not next to each other", () => {
+    setup({
+      steps: [
+        step({ key: "a", section: "Message" }),
+        step({ key: "b" }),
+        step({ key: "c", section: "Message" }),
+      ],
+      currentKey: "a",
+    });
+    expect(screen.getAllByTestId("section-label")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Message" })).toHaveTextContent("Message");
+    expect(screen.getAllByTestId("question-section")).toHaveLength(2);
+  });
+
+  it("puts the answered mark at the right end of a row", () => {
+    setup();
+    const row = screen.getByRole("button", { name: /Q a/ });
+    expect(row.lastElementChild).toBe(screen.getByTestId("pin-u-a"));
+  });
+
   it("draws steps with no section as one card with no heading", () => {
     setup({ steps: [step({ key: "a" }), step({ key: "b" })], currentKey: "a" });
     expect(screen.queryByTestId("section-label")).toBeNull();

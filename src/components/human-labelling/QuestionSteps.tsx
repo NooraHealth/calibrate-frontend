@@ -181,17 +181,16 @@ function StepRow({
     <li
       id={`question-${step.uuid}`}
       data-tutorial={isCurrent ? "job-open-question" : undefined}
-      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-[#EEEAE5] first:border-t-0"
+      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-border first:border-t-0"
     >
       {!isCurrent ? (
         <button
           type="button"
           onClick={() => onOpen(step.key)}
-          className={`flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-9 ${
+          className={`flex min-h-11 w-full cursor-pointer items-center gap-3 px-3 py-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-9 ${
             answered ? "text-[#383838]" : "text-[#6B655C]"
-          } ${step.missing ? "text-[#9C1F18]" : ""}`}
+          } hover:bg-surface-container ${step.missing ? "text-[#9C1F18]" : ""}`}
         >
-          {mark}
           <span className="min-w-0 flex-1">{step.name}</span>
           {picked && (
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-white px-2.5 py-0.5 text-xs font-medium text-[#383838]" style={{ borderColor: colour }}>
@@ -199,11 +198,12 @@ function StepRow({
               {picked.label}
             </span>
           )}
+          {mark}
         </button>
       ) : (
         <div
           data-testid="open-question"
-          className={`border-l-[3px] border-l-[#00B9EA] bg-[#F2FAFD] px-3.5 py-3 ${
+          className={`border-l-4 border-l-[#00607F] bg-primary-container px-3 py-3 ${
             step.missing ? "outline outline-2 -outline-offset-2 outline-[#9C1F18]" : ""
           }`}
         >
@@ -368,8 +368,8 @@ export function QuestionSteps({
   const reasonNeeded = steps.some((s) => s.reasonNeeded);
 
   return (
-    <div className="bg-[#FDFAF7] px-5 pb-5 font-[inherit] text-sm text-[#383838]">
-      <div className="sticky top-0 z-[3] -mx-5 border-b border-[#E4DED5] bg-[#FDFAF7] px-5 pb-2 pt-2.5">
+    <div className="bg-surface-low pb-5 font-[inherit] text-sm text-[#383838]">
+      <div className="sticky top-0 z-[3] border-b border-border bg-surface-low px-3 pb-2 pt-2.5">
         {/* Two rows: the count first, then how saving is going. On a wide screen the "Hide questions" button sits at the right of the first row, so it leaves room for it. */}
         <div data-tutorial="job-saved" className="flex flex-col gap-0.5 text-sm md:pr-36">
           <span className="whitespace-nowrap text-[#6B655C]">{headLeft}</span>
@@ -379,11 +379,11 @@ export function QuestionSteps({
         </div>
       </div>
       {status === "error" && (
-        <div className="mt-3 rounded-[10px] bg-[#FDECEA] px-3.5 py-2.5 text-sm text-[#7A1812]">
+        <div className="mx-3 mt-3 rounded-[10px] bg-[#FDECEA] px-3.5 py-2.5 text-sm text-[#7A1812]">
           Connection lost. Your answers are kept in this browser and will be saved once you are back online
         </div>
       )}
-      <div data-tutorial="job-question" className="mt-1">
+      <div data-tutorial="job-question">
         {groupSteps(steps).map((g) => {
           const open = !g.label || g.items.some(({ step }) => step.key === currentKey);
           const done = g.items.filter(({ step }) => isAnswered(step)).length;
@@ -409,15 +409,15 @@ export function QuestionSteps({
               key={g.items[0].step.key}
               data-testid="question-section"
               data-open={open ? "true" : "false"}
-              className="mt-3 overflow-hidden rounded-xl border border-[#E4DED5] bg-white"
+              className="border-b border-border"
             >
               {g.label &&
                 (open ? (
                   <div
                     data-testid="section-label"
-                    className="flex items-center justify-between gap-2 bg-[#F6F3EF] px-3.5 py-2 text-xs font-semibold text-[#383838]"
+                    className="flex items-center justify-between gap-2 border-b border-border bg-surface-container px-3 py-2.5 text-sm font-bold text-foreground"
                   >
-                    <h3 className="m-0 text-xs font-semibold">{g.label}</h3>
+                    <h3 className="m-0 text-sm font-bold">{g.label}</h3>
                     {count}
                   </div>
                 ) : (
@@ -426,7 +426,7 @@ export function QuestionSteps({
                     data-testid="section-label"
                     aria-expanded="false"
                     onClick={() => onOpen(jumpTo)}
-                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-semibold text-[#383838] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-10"
+                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 bg-surface-container px-3 py-2.5 text-left text-sm font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-10"
                   >
                     <span>{g.label}</span>
                     <span className="inline-flex items-center gap-2">
@@ -464,7 +464,7 @@ export function QuestionSteps({
         aria-labelledby="question-review-heading"
         data-testid="question-review"
         data-variant={completedOnOpen ? "saved" : "review"}
-        className={`mt-6 rounded-[12px] border px-4 py-3.5 ${
+        className={`mx-3 mt-6 rounded-[12px] border px-4 py-3.5 ${
           completedOnOpen
             ? "border-[#BFE3D4] bg-[#EAF6F0]"
             : "border-[#9ED8EE] border-l-4 border-l-[#00B9EA] bg-white"
@@ -531,13 +531,17 @@ export function QuestionSteps({
 
 type StepGroup = { label: string | null; items: { step: Step; i: number }[] };
 
-/** Runs of neighbouring steps that share a section, each with its position in the whole list. */
+/**
+ * Steps grouped by section, in the order each section first appears. A section
+ * whose questions are not next to each other in the list (an old job lists them
+ * in Calibrate's own order) is still one group, so its heading is drawn once.
+ */
 function groupSteps(steps: Step[]): StepGroup[] {
   const groups: StepGroup[] = [];
   steps.forEach((step, i) => {
     const label = step.section ?? null;
-    const last = groups[groups.length - 1];
-    if (last && last.label === label) last.items.push({ step, i });
+    const same = groups.find((g) => g.label === label);
+    if (same) same.items.push({ step, i });
     else groups.push({ label, items: [{ step, i }] });
   });
   return groups;
