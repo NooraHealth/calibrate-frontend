@@ -341,7 +341,7 @@ describe("TicketItemPane", () => {
     );
     const timeline = screen.getByRole("region", { name: "Ticket timeline" });
     expect(timeline).toHaveTextContent("Probed");
-    expect(timeline).toHaveTextContent("16 Nov, 19:10");
+    expect(timeline).toHaveTextContent("19:10");
     expect(timeline).toHaveTextContent("2 questions");
   });
 

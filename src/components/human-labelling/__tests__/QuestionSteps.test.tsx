@@ -53,6 +53,16 @@ describe("QuestionSteps", () => {
     expect(screen.getByTestId("pin-u-c")).toHaveAttribute("data-state", "upcoming");
   });
 
+  it("puts the count and the saving status on two rows, leaving room for the fold arrow", () => {
+    setup();
+    const header = document.querySelector('[data-tutorial="job-saved"]') as HTMLElement;
+    expect(header).toHaveClass("flex-col", "md:pr-9");
+    const [count, status] = Array.from(header.children);
+    expect(count).toHaveTextContent("Question 2 of 3");
+    expect(status).toHaveTextContent("Saves as you go");
+    expect(status).toHaveAttribute("aria-live", "polite");
+  });
+
   it("expands only the current key and opens a folded row on click", async () => {
     const user = setupUser();
     void user;

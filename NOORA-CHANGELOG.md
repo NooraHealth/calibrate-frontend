@@ -11,6 +11,19 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.5.6 (not released)
+
+Slack note: The header above the questions no longer gets cut off: it shows the question number on one line and "Saves as you go" under it. The colours of the messages sit right at the bottom of the chat, with nothing showing underneath. The timeline shows only times, and a day when it is a different one from the day the ticket opened, so it takes less room. Its buttons are a little bigger to tap.
+
+For the team (UI audit, round 1 fixes):
+
+- The question header is two rows (`job-saved`). On a wide screen it leaves room on the right for the fold arrow, which used to sit on top of "Saves as you go" and cut it off at 1440.
+- The legend strip is `md:sticky md:-bottom-6`, which cancels the column's own bottom padding. It used to float 24px above the bottom with message text showing beneath it.
+- Timeline steps show `hh:mm`; a step on a different day from the first one shows the day as well. The spoken name of each button still has the full day. Each button is at least 28px tall on every screen size (it was 21px on a wide screen).
+- The "User" swatch in the legend is bubble-shaped, so it no longer looks like a tick box.
+- Measured on the page: at 1440 the band went from 165px to 150px; at 1024 from 207px to 198px, where the timeline still wraps to two lines.
+- Not changed, for the next round: where Previous and Next live, the three ways to reach the next case, and the phone layout.
+
 ## v0.5.5 (not released)
 
 Slack note: The part at the top of each ticket is much shorter, so there is more room to read the messages. The colours of the messages are now shown in a strip under the chat. The lines between the three parts are thinner, the scrollbars are lighter, and the arrows that hide the case list and the questions now sit in a small header at the top of each part instead of on the line between them.

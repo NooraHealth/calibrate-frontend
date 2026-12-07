@@ -76,6 +76,36 @@ describe("TicketBand", () => {
     expect(screen.getByTestId("ticket-band")).not.toContainElement(strip);
   });
 
+  it("pins the legend flush with the bottom of the scrolling column, with bubble-shaped swatches", () => {
+    render(<TicketItemPane payload={payload} metadata={meta} />);
+    const strip = screen.getByTestId("ticket-legend");
+    // md:-bottom-6 cancels the column's own md:pb-6, so no message shows beneath the strip.
+    expect(strip).toHaveClass("md:sticky", "md:-bottom-6");
+    const swatch = strip.querySelector("li i");
+    expect(swatch).toHaveClass("w-4", "h-3", "rounded-md");
+  });
+
+  it("shows each timeline step as a time, and adds the day only for a step on another day", () => {
+    const multiDay = parseTicket(payload, [
+      ...meta.filter((m) => m.key !== "Closed"),
+      { key: "Closed", value: "2026-11-17 09:10:00" },
+    ])!;
+    render(<TicketBand ticket={multiDay} ticketId="x" onJump={jest.fn()} />);
+    const timeline = screen.getByRole("region", { name: "Ticket timeline" });
+    expect(timeline).toHaveTextContent("Opened 19:00");
+    expect(timeline).not.toHaveTextContent("16 Nov");
+    expect(timeline).toHaveTextContent("Closed 17 Nov, 09:10");
+    // The spoken name keeps the full day, whatever is drawn.
+    expect(screen.getByRole("button", { name: "Jump to opened, 16 Nov, 19:00" })).toBeInTheDocument();
+  });
+
+  it("makes every timeline button at least 28px tall, on a wide screen too", () => {
+    render(<TicketBand ticket={ticket} ticketId="x" onJump={jest.fn()} />);
+    const buttons = within(screen.getByRole("region", { name: "Ticket timeline" })).getAllByRole("button");
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const b of buttons) expect(b).toHaveClass("min-h-7", "noora:md:min-h-7");
+  });
+
   it("names its icon-only buttons, so a screen reader and a tooltip still say what they do", () => {
     const nav = { position: 2, total: 5, hasPrev: true, hasNext: false, onPrev: jest.fn(), onNext: jest.fn() };
     render(<TicketBand ticket={ticket} ticketId="x" nav={nav} />);

@@ -390,18 +390,22 @@ function Timeline({
   onJump?: (step: TicketStep) => void;
 }) {
   if (ticket.steps.length === 0) return null;
+  // The chat already names the day the ticket opened, so a step shows only its time, and adds the day when it is a different one.
+  const firstDay = ticket.steps[0].at.slice(0, 10);
+  const shownAt = (at: string) =>
+    at.slice(0, 10) === firstDay ? hourMinute(at) : dayAndTime(at);
   return (
     <section
       aria-label="Ticket timeline"
       className="mt-1.5 border-t border-border pt-1.5"
     >
-      <ol className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5">
+      <ol className="flex flex-wrap items-center gap-x-0.5">
         {ticket.steps.map((step, i) => {
           const body = (
             <span className="block text-xs leading-snug">
               <span className="text-muted-foreground">{step.label} </span>
               <span className="font-medium text-foreground">
-                {dayAndTime(step.at)}
+                {shownAt(step.at)}
               </span>
               {step.note && (
                 <span className="text-muted-foreground"> · {step.note}</span>
@@ -416,12 +420,12 @@ function Timeline({
                   data-testid={`ticket-step-${step.key}`}
                   aria-label={`Jump to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`}
                   onClick={() => onJump(step)}
-                  className="cursor-pointer rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-0 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
+                  className="inline-flex min-h-7 cursor-pointer items-center rounded-md px-2 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-7 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
                 >
                   {body}
                 </button>
               ) : (
-                <span className="px-1.5 py-0.5">{body}</span>
+                <span className="inline-flex min-h-7 items-center px-2">{body}</span>
               )}
               {/* The chevron belongs to the step before it, so a wrapped line never starts with one. */}
               {i < ticket.steps.length - 1 && (
@@ -469,7 +473,7 @@ export function Legend() {
         <li key={l.name} className="flex items-center gap-1.5">
           <i
             aria-hidden
-            className={`inline-block h-3 w-3 rounded-[3px] border ${l.swatch}`}
+            className={`inline-block h-3 w-4 rounded-md border ${l.swatch}`}
           />
           {l.name}
         </li>

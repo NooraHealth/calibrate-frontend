@@ -4,7 +4,7 @@
  * upstream never touches it. Bump it with every release, add a line to
  * NOORA-CHANGELOG.md, and tag the commit `noora-v<version>`.
  */
-export const NOORA_VERSION = "0.5.5";
+export const NOORA_VERSION = "0.5.6";
 
 /** The first seven characters of the commit this build came from, when Vercel tells us; empty otherwise. */
 export function nooraCommit(): string {

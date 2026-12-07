@@ -502,10 +502,10 @@ export function TicketItemPane({
           />
         </div>
       </div>
-      {/* The colours, pinned under the chat so they stay in view without taking room from the band. */}
+      {/* The colours, pinned under the chat so they stay in view without taking room from the band. The offset is the scrolling column's bottom padding (md:pb-6), so the strip sits flush at the bottom with no text showing beneath it. */}
       <div
         data-testid="ticket-legend"
-        className="-mx-4 border-t border-border bg-background px-4 py-1.5 md:sticky md:bottom-0 md:z-10 md:-mx-6 md:px-6 noora:bg-surface-lowest"
+        className="-mx-4 border-t border-border bg-background px-4 py-1.5 md:sticky md:-bottom-6 md:z-10 md:-mx-6 md:px-6 noora:bg-surface-lowest"
       >
         <Legend />
       </div>
