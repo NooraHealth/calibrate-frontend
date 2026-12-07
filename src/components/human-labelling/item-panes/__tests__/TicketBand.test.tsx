@@ -154,9 +154,10 @@ describe("TicketBand", () => {
     const opened = within(timeline).getByRole("button", { name: "Jump to opened, 16 Nov, 19:00" });
     expect(opened).toHaveTextContent("19:00");
     expect(opened.querySelector("svg")).not.toBeNull();
-    // Four steps: the probe is a chip above, not a step on the line.
+    // Four steps: opened, escalated, probed and closed. The first reply is not drawn.
     expect(within(timeline).getAllByRole("button")).toHaveLength(4);
-    expect(within(timeline).queryByTestId("ticket-step-probed")).not.toBeInTheDocument();
+    expect(within(timeline).getByTestId("ticket-step-probed")).toBeInTheDocument();
+    expect(within(timeline).queryByTestId("ticket-step-first-reply")).not.toBeInTheDocument();
     // The name is not drawn, but it is in the hover text.
     await user.hover(opened);
     // The spoken text and the hover text.
@@ -199,7 +200,7 @@ describe("TicketBand", () => {
     await user.click(screen.getByTestId("ticket-step-closed"));
     expect(onJump).toHaveBeenCalledWith(expect.objectContaining({ key: "closed" }));
     // The probed chip jumps to the question too.
-    await user.click(screen.getByRole("button", { name: /^Jump to probed/ }));
+    await user.click(screen.getByRole("list", { name: "Flags" }).querySelector("[data-testid='ticket-step-probed']") as HTMLElement);
     expect(onJump).toHaveBeenLastCalledWith(expect.objectContaining({ key: "probed" }));
     unmount();
     render(<TicketBand ticket={ticket} />);

@@ -41,6 +41,7 @@ describe("JobItemColumns", () => {
     "gives a labeller on a %s task a divider and a %s right column",
     (type, width) => {
       const rightRef = draw(type, true);
+      expect(rightRef.current).toHaveClass("md:p-6");
       expect(
         screen.getByRole("separator", { name: "Resize the columns" }),
       ).toBeInTheDocument();
@@ -104,6 +105,12 @@ describe("JobItemColumns", () => {
       );
       fireEvent.click(screen.getByRole("button", { name: "Hide questions" }));
       expect(onToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps its own top padding off a foldable column, so the header stays at the very top while the questions scroll", () => {
+      const folding = draw("conversation", true, { folded: false, onToggle: jest.fn() });
+      expect(folding.current).toHaveClass("md:p-0");
+      expect(folding.current).not.toHaveClass("md:p-6");
     });
 
     it("hides the questions but keeps them drawn, and gives the item the row", () => {

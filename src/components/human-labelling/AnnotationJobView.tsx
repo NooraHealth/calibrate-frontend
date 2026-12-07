@@ -1442,7 +1442,7 @@ function AnnotateView({
   return (
     <div className={wrapperClass}>
       {!isAdmin && (
-        <header className="px-4 md:px-6 pt-4 md:pt-6 pb-3 shrink-0 flex items-center justify-between gap-4 noora:flex-wrap noora:md:flex-nowrap noora:gap-y-3">
+        <header className="px-4 md:px-6 pt-4 md:pt-6 pb-3 shrink-0 flex items-center justify-between gap-4 noora:flex-wrap noora:md:flex-nowrap noora:gap-y-3 noora:p-4 noora:md:p-4">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             {skin && (
               <>
@@ -1452,7 +1452,7 @@ function AnnotateView({
                   width={716}
                   height={203}
                   priority
-                  className="h-8 md:h-9 w-auto max-w-none shrink-0"
+                  className="h-8 w-auto max-w-none shrink-0"
                 />
                 <span
                   aria-hidden
@@ -1464,7 +1464,7 @@ function AnnotateView({
               // A rubric ticket's header is set in the same sans-serif as the
               // rest of the page, at a clear weight: the display serif read as
               // cursive. Any other job keeps the display face.
-              className={`text-lg md:text-xl font-semibold noora:text-xl noora:md:text-2xl noora:leading-8 ${
+              className={`text-lg md:text-xl font-semibold noora:text-base noora:md:text-lg noora:leading-6 ${
                 skin && hasRubricTickets
                   ? // Wraps on a phone so the whole name can be read; cut short only from the medium breakpoint up.
                     "md:truncate noora:font-semibold noora:tracking-normal"

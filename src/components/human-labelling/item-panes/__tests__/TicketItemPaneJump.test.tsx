@@ -84,7 +84,7 @@ describe("TicketItemPane timeline jumps", () => {
   it("draws each step as a button that says where it goes", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(
-      screen.getByRole("button", { name: /^Jump to probed, 16 Nov, 10:30/ }),
+      within(screen.getByRole("region", { name: "Ticket timeline" })).getByRole("button", { name: /^Jump to probed, 16 Nov, 10:30/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^Jump to opened/ }),
@@ -97,7 +97,7 @@ describe("TicketItemPane timeline jumps", () => {
   it("scrolls to the message a step names, lights it and announces it", async () => {
     const user = setupUser();
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    await user.click(screen.getByTestId("ticket-step-probed"));
+    await user.click(within(screen.getByRole("region", { name: "Ticket timeline" })).getByTestId("ticket-step-probed"));
     const target = lastScrolled().el as HTMLElement;
     expect(target).toHaveTextContent("Does the baby have a fever?");
     expect(lastScrolled().arg).toMatchObject({
@@ -126,7 +126,7 @@ describe("TicketItemPane timeline jumps", () => {
   it("stops lighting the message after a moment", () => {
     jest.useFakeTimers();
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    fireEvent.click(screen.getByTestId("ticket-step-first-reply"));
+    fireEvent.click(within(screen.getByRole("region", { name: "Ticket timeline" })).getByTestId("ticket-step-escalated"));
     const target = lastScrolled().el as HTMLElement;
     expect(target.dataset.ticketFlash).toBe("on");
     act(() => {
@@ -185,7 +185,7 @@ describe("TicketItemPane timeline jumps", () => {
     try {
       const user = setupUser();
       render(<TicketItemPane payload={payload} metadata={metadata} />);
-      await user.click(screen.getByTestId("ticket-step-probed"));
+      await user.click(within(screen.getByRole("region", { name: "Ticket timeline" })).getByTestId("ticket-step-probed"));
       expect(lastScrolled().arg.behavior).toBe("auto");
     } finally {
       window.matchMedia = original;
@@ -201,7 +201,7 @@ describe("TicketItemPane timeline jumps", () => {
     try {
       const user = setupUser();
       render(<TicketItemPane payload={payload} metadata={metadata} />);
-      await user.click(screen.getByTestId("ticket-step-probed"));
+      await user.click(within(screen.getByRole("region", { name: "Ticket timeline" })).getByTestId("ticket-step-probed"));
       expect(lastScrolled().el).toHaveTextContent(
         "Does the baby have a fever?",
       );

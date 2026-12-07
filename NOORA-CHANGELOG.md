@@ -13,6 +13,8 @@ Each entry has a note written for raters and the team, short enough to paste int
 
 ## v0.6.2 (not released)
 
+Also: the "Question n of N" header and the Hide questions button stay fixed at the top of the questions column; the questions scroll underneath instead of showing above them. Text sizes on the ticket page are now one scale: 14px for the case list titles, messages, tabs and questions, and 12px for small details such as times and labels. The page header is more compact, with equal space around the logo. The timeline now shows "Probed" (a speech bubble with a question mark) instead of "First reply".
+
 Slack note: The top of each ticket is tidier. "Overview" now sits on one row with the condition area, language and flags right after it, and "Ticket n of N" with the search icon next to them. The timeline has more room and a clearer date. The three tabs under it (Case details, Full chat summary, Profile) are always there, work like browser tabs, and say "None" when there is nothing to show. The arrow that hid them is gone.
 
 For the team:

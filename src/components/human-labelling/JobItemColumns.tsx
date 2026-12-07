@@ -88,11 +88,14 @@ export function JobItemColumns({
             ? ({ "--right-column-width": `${percent}%` } as CSSProperties)
             : undefined
         }
-        className={`${rightWidth} ${folded ? "md:hidden" : ""} md:min-h-0 md:overflow-y-auto md:scroll-pt-28 p-4 md:p-6`}
+        className={`${rightWidth} ${folded ? "md:hidden" : ""} md:min-h-0 md:overflow-y-auto md:scroll-pt-28 p-4 ${
+          // A ticket job has no padding of its own above the questions, so the header that stays at the top covers the whole column and nothing scrolls past it.
+          canFold ? "md:p-0" : "md:p-6"
+        }`}
       >
         {canFold && (
           <div className="sticky top-0 z-10 hidden h-0 md:block">
-            <div className="absolute -top-3 right-0">
+            <div className="absolute right-3 top-2">
               <PaneFoldButton
                 pane="questions"
                 folded={false}

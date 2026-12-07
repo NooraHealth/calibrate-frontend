@@ -80,7 +80,8 @@ describe("TicketItemPane", () => {
     expect(screen.getByTestId("ticket-info")).toHaveTextContent("None");
     const timeline = screen.getByRole("region", { name: "Ticket timeline" });
     expect(within(timeline).getByRole("button", { name: /^Jump to escalated/ })).toBeInTheDocument();
-    expect(within(timeline).getByRole("button", { name: /^Jump to first reply/ })).toBeInTheDocument();
+    // The first reply is no longer a step on the line.
+    expect(within(timeline).queryByRole("button", { name: /first reply/i })).not.toBeInTheDocument();
   });
 
   it("marks when the ticket opened and closed", () => {
@@ -348,8 +349,9 @@ describe("TicketItemPane", () => {
         metadata={metadata}
       />,
     );
-    expect(screen.getByRole("button", { name: /^Jump to probed, 16 Nov, 19:10/ })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Ticket timeline" })).toHaveTextContent("19:01");
+    const timeline = screen.getByRole("region", { name: "Ticket timeline" });
+    expect(within(timeline).getByRole("button", { name: /^Jump to probed, 16 Nov, 19:10/ })).toBeInTheDocument();
+    expect(timeline).toHaveTextContent("19:01");
   });
 
   it("is comfortable by default and tightens its spacing when compact", () => {

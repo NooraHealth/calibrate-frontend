@@ -96,7 +96,7 @@ const SPACING = {
     bubble: "px-3 py-1.5",
     fold: "px-3 py-1",
     pill: "px-2.5 py-0.5",
-    body: "text-[13px] leading-5",
+    body: "text-sm leading-5",
   },
 } as const;
 type Spacing = (typeof SPACING)[TicketDensity];

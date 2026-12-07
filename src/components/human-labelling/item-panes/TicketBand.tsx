@@ -139,7 +139,7 @@ export function TicketBand({
       {(hasChips || find || nav) && (
         <section
           aria-label="Overview"
-          className="flex min-h-8 flex-nowrap items-center gap-3 pt-1"
+          className="flex min-h-9 flex-nowrap items-center gap-3 pt-2"
         >
           <h3 className={`${SECTION_LABEL} flex-none`}>Overview</h3>
           {hasChips && <Chips ticket={ticket} onJump={onJump} />}
@@ -391,11 +391,11 @@ const STEP_ICON: Record<string, ReactNode> = {
     </>
   ),
   escalated: <path d="M7 17 17 7M7 7h10v10" />,
-  // A paper plane: the first message the MSE sent.
-  "first-reply": (
+  // A speech bubble with a question mark: the MSE asked the user something.
+  probed: (
     <>
-      <path d="M21 3 10 14" />
-      <path d="m21 3-7 18-4-7-7-4z" />
+      <path d="M4 5h16v11H10l-4 4v-4H4z" />
+      <path d="M10 9.5a2 2 0 1 1 3 1.7c-.6.3-1 .7-1 1.3M12 14.3h.01" />
     </>
   ),
   closed: (
@@ -413,13 +413,13 @@ function Timeline({
   ticket: Ticket;
   onJump?: (step: TicketStep) => void;
 }) {
-  // Probed is a chip above, so the line holds only the steps that have an icon.
+  // The line holds the steps that have an icon: opened, escalated, probed and closed. The first reply is not drawn.
   const steps = ticket.steps.filter((t) => t.key in STEP_ICON);
   if (steps.length === 0) return null;
   return (
     <section
       aria-label="Ticket timeline"
-      className="mt-1 flex items-center gap-3 border-t border-border pt-1.5"
+      className="mt-1.5 flex items-center gap-3 border-t border-border pt-2.5"
     >
       <h3 className={SECTION_LABEL}>Timeline</h3>
       <ol className="flex min-w-0 flex-nowrap items-center overflow-x-auto">
@@ -434,7 +434,7 @@ function Timeline({
                 <span className="font-medium tabular-nums text-foreground">
                   {hourMinute(step.at)}
                 </span>
-                <span className="text-[11px] font-medium text-[#4A4A4A]">
+                <span className="text-xs font-medium text-[#4A4A4A]">
                   {dayMonth(step.at)}
                 </span>
               </span>
@@ -464,7 +464,7 @@ function Timeline({
               {next && (
                 <span
                   data-testid={`ticket-gap-${step.key}`}
-                  className="mx-3.5 inline-flex items-center gap-1 text-[11px] tabular-nums text-muted-foreground"
+                  className="mx-3.5 inline-flex items-center gap-1 text-xs tabular-nums text-muted-foreground"
                 >
                   <span aria-hidden className="h-px w-3 bg-[#A89E91]" />
                   {gapLabel(step.at, next.at)}
