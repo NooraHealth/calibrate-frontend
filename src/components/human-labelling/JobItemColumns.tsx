@@ -13,7 +13,7 @@ const MAX_PERCENT = 70;
  * The item on the left and the evaluators on the right of a labelling job,
  * each scrolling on its own. Stacked on a phone. A labeller can drag the
  * divider between them; someone only reading gets fixed widths and no divider.
- * Given `onToggleRightFolded` (a ticket job), an arrow on the divider folds the
+ * Given `onToggleRightFolded` (a ticket job), a "Hide questions" button folds the
  * evaluators away, leaving the item the whole row. They stay drawn, only
  * hidden, so nothing the labeller has typed is lost.
  */
@@ -72,21 +72,12 @@ export function JobItemColumns({
       {canResize && !folded && (
         <ResizeHandle onMouseDown={startDrag} label="Resize the columns" />
       )}
-      {canFold && !folded && (
-        <PaneFoldButton
-          pane="questions"
-          folded={false}
-          onClick={onToggleRightFolded}
-          style={{ right: `calc(${percent}% - 12px)` }}
-        />
-      )}
       {folded && (
-        <div className="relative hidden w-9 shrink-0 border-l border-border bg-background md:block">
+        <div className="hidden w-14 shrink-0 justify-center border-l border-border bg-background p-2 md:flex">
           <PaneFoldButton
             pane="questions"
             folded
             onClick={onToggleRightFolded}
-            className="left-1.5"
           />
         </div>
       )}
@@ -97,8 +88,22 @@ export function JobItemColumns({
             ? ({ "--right-column-width": `${percent}%` } as CSSProperties)
             : undefined
         }
-        className={`${rightWidth} ${folded ? "md:hidden" : ""} md:min-h-0 md:overflow-y-auto md:scroll-pt-28 p-4 md:p-6`}
+        className={`${rightWidth} ${folded ? "md:hidden" : ""} md:min-h-0 md:overflow-y-auto md:scroll-pt-28 p-4 ${
+          // A ticket job has no padding of its own above the questions, so the header that stays at the top covers the whole column and nothing scrolls past it.
+          canFold ? "md:p-0" : "md:p-6"
+        }`}
       >
+        {canFold && (
+          <div className="sticky top-0 z-10 hidden h-0 md:block">
+            <div className="absolute right-3 top-2">
+              <PaneFoldButton
+                pane="questions"
+                folded={false}
+                onClick={onToggleRightFolded}
+              />
+            </div>
+          </div>
+        )}
         {right}
       </div>
     </>

@@ -11,7 +11,82 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
-## v0.5.3 (not released)
+## v0.6.2 (not released)
+
+Also: the "Question n of N" header and the Hide questions button stay fixed at the top of the questions column; the questions scroll underneath instead of showing above them. The three groups at the top (Overview, Timeline, tabs) share one background; the open tab is a flat blue underline with no box, and the search box keeps what you typed visible when there are no matches. Text sizes on the ticket page are now one scale: 14px for the case list titles, messages, tabs and questions, and 12px for small details such as times and labels. The page header is more compact, with equal space around the logo. The timeline now shows "Probed" (a speech bubble with a question mark) instead of "First reply".
+
+Questions panel: each section is its own white card with a tinted heading and an "n of m" count, and a tick once it is complete. Only the section you are in is open; the others fold to one line with an arrow, still listing the questions already answered in them, and clicking the heading jumps to its first unanswered question. Each section is outlined with rounded corners and a darker heading so the groups are easy to tell apart. Answered questions show a green tick and the answer as a coloured tag. The open question is its own block with a blue bar, "Question n" above it, and a dot in each option's colour. A section is drawn once even when an older job lists its questions apart. The Comments box has its own margin. The Overview row now starts with the country when the ticket has one.
+
+Questions: "How the MSE handled it" is gone. "Medical officer escalation required" now sits under "The user's message", and probing is asked under each response ("Response 1 – Probing needed and done", "Response 2 – ..."). Those two questions still have to be added in Calibrate; until then an old "Probing needed and done" question stays where Calibrate lists it. The page puts the questions in that order itself; the evaluators in Calibrate are unchanged.
+
+Slack note: The top of each ticket is tidier. "Overview" now sits on one row with the condition area, language and flags right after it, and "Ticket n of N" with the search icon next to them. The timeline has more room and a clearer date. The three tabs under it (Case details, Full chat summary, Profile) are always there, work like browser tabs, and say "None" when there is nothing to show. The arrow that hid them is gone.
+
+For the team:
+
+- Overview is one non-wrapping row: label and `Chips` (the only part that scrolls sideways) on the left, the switcher, a divider and find grouped on the right (`ml-auto`). The date sits beside the time on each timeline step, and the band has no padding below the tabs.
+- Timeline: more space around it, and the date under each time is larger and darker.
+- `TicketInfoTabs`: all three tabs are always drawn; an empty one shows "None". The open tab shares the panel's background, the closed ones sit lower on a tinted strip with a thin line between two closed tabs. The hide arrow, `ticket-info-toggle` and the `calibrate:ticket-info-hidden` browser setting are removed. Case details are larger and more spaced; summary and profile text is dark blue-green.
+
+## v0.6.1 (not released)
+
+Slack note: The top of each ticket now has two labelled parts. "Overview" holds the condition area (written out in full, such as Hypertension), the language and the flags, with Previous and Next arrows, "Ticket n of N" and the search icon at the right. "Timeline" shows every step with its date under the time, even when it all happened on one day.
+
+For the team:
+
+- Band: an Overview line (label left; `TicketSwitcher` and Find right) above the chips, and a Timeline label before the steps. `TicketBand` takes `nav` again (`TicketNav`), passed `ItemPane` to `TicketItemPane` from `AnnotationJobView`; the arrows are disabled while the walkthrough runs, like the keyboard arrows.
+- The area chip uses `conditionName`, the same names as the case list and its filter, instead of the stored code with underscores removed.
+- Every timeline step shows `dayMonth` under its time; the old rule that hid the day for the opening day is gone.
+
+## v0.6.0 (not released)
+
+Slack note: The ticket page is rearranged. The case list is a fixed width with a clear "Hide cases" button, and "Hide questions" does the same on the right. At the top of each ticket you now see the area, language and flags, then a timeline with icons and the time between each step. Under it are three tabs: Case details, Full chat summary and Profile. Translations are always shown, so the English switch is gone. The two responses sit in one box that you can show stacked or side by side. When the two responses are exactly the same you answer the response questions once. There is no Next case button at the top any more: pick the next case from the list. A clipboard icon on each row copies the ticket ID.
+
+For the team:
+
+- Case list: fixed 320px, not resizable (`TicketCaseList`). Hide and Show are one shared labelled button (`PaneFoldButton`) on both sides.
+- Band: Area (green), Language, Escalated and Probed chips; timeline of icons and times with a `gapLabel` between steps; no title, position, Previous/Next, "Not answered" or ID chip. Case details (State, due date, time until due, trimester) moved into the first of three tabs (`TicketInfoTabs`); summary and profile moved there from the questions panel (`TicketContextCard` is no longer drawn).
+- Translations are always shown; `showEnglish` is gone from the pane and from Find.
+- Responses box (`ticket-responses`): Stacked by default, Side by side remembered in the browser; one response when they match (`responsesAreIdentical`).
+- Identical responses: Response 2 and the two comparison questions are not asked. Answers and reasons given on Response 1 are saved for Response 2 as well (`src/lib/identicalResponses.ts`). The comparison questions are saved with the note "Exact same response so cant be compared" and the answer row whose name says the responses are the same. If the comparison evaluator has no such row, nothing can be saved for it and it is not required.
+- Needs Calibrate (not in this change): the "Exact same response" row on the two comparison evaluators, and "No query" on the Urgency question. Both mean new evaluator versions and new jobs.
+- Not changed: the questions themselves, the probing question, the right panel's own look.
+
+## v0.5.6 (not released)
+
+Slack note: The header above the questions no longer gets cut off: it shows the question number on one line and "Saves as you go" under it. The colours of the messages sit right at the bottom of the chat, with nothing showing underneath. The timeline shows only times, and a day when it is a different one from the day the ticket opened, so it takes less room. Its buttons are a little bigger to tap.
+
+For the team (UI audit, round 1 fixes):
+
+- The question header is two rows (`job-saved`). On a wide screen it leaves room on the right for the fold arrow, which used to sit on top of "Saves as you go" and cut it off at 1440.
+- The legend strip is `md:sticky md:-bottom-6`, which cancels the column's own bottom padding. It used to float 24px above the bottom with message text showing beneath it.
+- Timeline steps show `hh:mm`; a step on a different day from the first one shows the day as well. The spoken name of each button still has the full day. Each button is at least 28px tall on every screen size (it was 21px on a wide screen).
+- The "User" swatch in the legend is bubble-shaped, so it no longer looks like a tick box.
+- Measured on the page: at 1440 the band went from 165px to 150px; at 1024 from 207px to 198px, where the timeline still wraps to two lines.
+- Not changed, for the next round: where Previous and Next live, the three ways to reach the next case, and the phone layout.
+
+## v0.5.5 (not released)
+
+Slack note: The part at the top of each ticket is much shorter, so there is more room to read the messages. The colours of the messages are now shown in a strip under the chat. The lines between the three parts are thinner, the scrollbars are lighter, and the arrows that hide the case list and the questions now sit in a small header at the top of each part instead of on the line between them.
+
+For the team:
+
+- The ticket band is one tight block: Previous and Next as small arrows with the ticket number, then Find as an icon and the id chip, then the title, then the flags and case details on one wrapping line, then the timeline on one line. It uses 12px text with the 16px title only. Hover text names every icon.
+- The legend of message colours moved out of the band to a strip pinned under the chat (`ticket-legend`).
+- The fold arrows (`PaneFoldButton`) are 28px and sit in the top corner inside their own part, clear of the divider and scrollbar. The case list has a "Cases" header strip for its arrow.
+- In the Noora look the dividers are 1px (4px and blue when hovered or dragged) and every scrollbar is thin with no track.
+- Not changed, for the next round: where Previous and Next live, and the three ways to reach the next case.
+
+## v0.5.4 (not released)
+
+Slack note: Round 1 of the page check. Questions you have not answered yet are easier to read, the Question and Saves as you go line no longer wraps awkwardly on a small window, the ticket id no longer gets cut off, and the button inside a question now says Next question and is quieter.
+
+For the team:
+
+- Folded question rows not yet answered use `#6B655C` instead of `#8A857C` (the old grey was 3.5:1 on the page colour, below the 4.5:1 minimum).
+- The "Question n of N" and status line wraps as two clean lines instead of breaking inside a phrase. The top row of the ticket band wraps, so the id chip is never clipped under the fold button on a narrow window.
+- The button inside an open question is `Next question`, drawn like the review's Next case button rather than a filled blue one.
+
+## v0.5.3 (released)
 
 Slack note: The walkthrough for a ticket job is updated to match the page. It now shows the list of cases, the ticket, the summary, the questions, how answers save as you go, and how to move to the next case. The welcome window shows a picture of the real page in Noora's colours. There is no Submit step any more. Open it again with How this works.
 
