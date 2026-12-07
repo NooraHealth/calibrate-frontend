@@ -43,14 +43,48 @@ describe("QuestionSteps", () => {
   it("draws every step, a label per section change, and the answer of folded rows", () => {
     setup();
     expect(screen.getAllByTestId("section-label")).toHaveLength(2);
-    expect(screen.getByText("Tone", { selector: "li" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Safety" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tone/ })).toHaveTextContent("0 of 1");
     expect(screen.getByRole("button", { name: /Q a/ })).toHaveTextContent("Yes");
     expect(screen.getByText("Question 2 of 3")).toBeInTheDocument();
     expect(document.querySelector('[data-tutorial="job-question"]')).not.toBeNull();
     expect(document.getElementById("question-u-a")).not.toBeNull();
     expect(screen.getByTestId("pin-u-a")).toHaveAttribute("data-state", "answered");
-    expect(screen.getByTestId("pin-u-b")).toHaveAttribute("data-state", "current");
-    expect(screen.getByTestId("pin-u-c")).toHaveAttribute("data-state", "upcoming");
+    expect(screen.getByTestId("open-question")).toHaveTextContent("Question 2");
+  });
+
+  it("opens only the section holding the current question, folding the rest to one line", () => {
+    setup();
+    const [safety, tone] = screen.getAllByTestId("question-section");
+    expect(safety).toHaveAttribute("data-open", "true");
+    expect(tone).toHaveAttribute("data-open", "false");
+    expect(safety).toHaveTextContent("1 of 2");
+    expect(document.getElementById("question-u-c")).toBeNull();
+  });
+
+  it("jumps to the first unanswered question of a folded section, and shows a tick once it is complete", async () => {
+    const p = setup({
+      steps: [
+        step({ key: "a", section: "Safety", value: true }),
+        step({ key: "b", section: "Tone", value: true }),
+        step({ key: "c", section: "Tone" }),
+        step({ key: "d", section: "Done", value: false }),
+      ],
+      currentKey: "a",
+    });
+    await setupUser().click(screen.getByRole("button", { name: /Tone/ }));
+    expect(p.onOpen).toHaveBeenCalledWith("c");
+    const done = screen.getByRole("button", { name: /Done/ });
+    expect(done).toHaveTextContent("1 of 1");
+    expect(done.querySelector("svg path")).not.toBeNull();
+    await setupUser().click(done);
+    expect(p.onOpen).toHaveBeenCalledWith("d");
+  });
+
+  it("draws steps with no section as one card with no heading", () => {
+    setup({ steps: [step({ key: "a" }), step({ key: "b" })], currentKey: "a" });
+    expect(screen.queryByTestId("section-label")).toBeNull();
+    expect(screen.getByRole("button", { name: /Q b/ })).toBeInTheDocument();
   });
 
   it("puts the count and the saving status on two rows, leaving room for the Hide questions button", () => {
@@ -68,8 +102,8 @@ describe("QuestionSteps", () => {
     void user;
     const p = setup();
     expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
-    await setupUser().click(within(document.querySelector("ol") as HTMLElement).getByRole("button", { name: /Q c/ }));
-    expect(p.onOpen).toHaveBeenCalledWith("c");
+    await setupUser().click(within(document.querySelector("ol") as HTMLElement).getByRole("button", { name: /Q a/ }));
+    expect(p.onOpen).toHaveBeenCalledWith("a");
   });
 
   it("picks, and tapping the picked option clears it", async () => {

@@ -122,6 +122,8 @@ export type Ticket = {
   title: string;
   flags: TicketFlags;
   language: string;
+  /** The country the ticket came from, from the item's details. Empty when it has none. */
+  country: string;
   facts: TicketFact[];
   /** Summary and profile notes, in the order they were sent, kept out of the timeline. */
   panel: TicketPanelNote[];
@@ -466,6 +468,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
       probed: probes.length > 0,
     },
     language: metaValue(metadata, "Language"),
+    country: metaValue(metadata, "Country"),
     facts,
     panel,
     landsOnOpened,

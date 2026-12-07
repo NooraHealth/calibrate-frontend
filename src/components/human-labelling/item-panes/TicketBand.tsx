@@ -275,10 +275,10 @@ function areaOf(ticket: Ticket): string {
 
 function hasAnyChip(ticket: Ticket): boolean {
   const { escalated, probed } = ticket.flags;
-  return !!(areaOf(ticket) || ticket.language || escalated || probed);
+  return !!(ticket.country || areaOf(ticket) || ticket.language || escalated || probed);
 }
 
-/** Area, language, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways. */
+/** Country, area, language, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways. */
 function Chips({
   ticket,
   onJump,
@@ -334,6 +334,17 @@ function Chips({
       aria-label="Flags"
       className="flex min-w-0 flex-initial flex-nowrap items-center gap-1.5 overflow-x-auto"
     >
+      {ticket.country &&
+        chip(
+          "chip-country",
+          "bg-[#EAF0F4] text-[#2C5568]",
+          "Country",
+          <>
+            <circle cx="12" cy="12" r="10" />
+            <path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" />
+          </>,
+          ticket.country,
+        )}
       {area &&
         chip(
           "chip-area",

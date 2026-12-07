@@ -233,6 +233,13 @@ describe("parseTicket", () => {
       { label: "Trimester", value: "3" },
     ]);
     expect(t.language).toBe("hindi");
+    expect(t.country).toBe("");
+  });
+
+  it("reads the country from the details but keeps it out of the case details strip", () => {
+    const t = parseTicket(ticketPayload(), [...META, { key: "Country", value: "Bangladesh" }])!;
+    expect(t.country).toBe("Bangladesh");
+    expect(t.facts.map((f) => f.label)).not.toContain("Country");
   });
 
   it("treats everything as during when no opening or closing time is given", () => {

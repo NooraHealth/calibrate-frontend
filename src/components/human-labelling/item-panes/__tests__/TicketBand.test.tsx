@@ -102,8 +102,24 @@ describe("TicketBand", () => {
     ]);
     expect(screen.getByTestId("chip-area")).toHaveClass("bg-[#E2F3EC]", "text-[#00634A]");
     expect(screen.getByTestId("chip-language")).toHaveClass("bg-[#F1E8FB]");
+    expect(screen.queryByTestId("chip-country")).toBeNull();
     await user.hover(screen.getByTestId("flag-probed"));
     expect(await screen.findByText("The MSE asked a question")).toBeInTheDocument();
+  });
+
+  it("puts the country first when the item has one, and shows it as the only chip when nothing else applies", () => {
+    const withCountry = parseTicket(payload, [...meta, { key: "Country", value: "Nepal" }]);
+    const { unmount } = render(<TicketBand ticket={withCountry} />);
+    const items = within(screen.getByRole("list", { name: "Flags" })).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Nepal");
+    expect(screen.getByTestId("chip-country")).toHaveClass("bg-[#EAF0F4]");
+    unmount();
+    const only = parseTicket(
+      payload,
+      [{ key: "Country", value: "India" }],
+    );
+    render(<TicketBand ticket={only} />);
+    expect(screen.getByTestId("chip-country")).toHaveTextContent("India");
   });
 
   it("says where an escalation went, and draws no chip row when nothing applies", () => {

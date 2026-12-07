@@ -3859,9 +3859,11 @@ describe("AnnotationJobView support tickets", () => {
 
       it("asks every question as usual when the responses differ", async () => {
         await run(withResponses("Rest", "Drink water"));
+        // Only the open section lists its questions; the others are one line each.
         expect(screen.getByText("Response 1 – Clinical accuracy")).toBeInTheDocument();
-        expect(screen.getByText("Response 2 – Clinical accuracy")).toBeInTheDocument();
-        expect(screen.getByText("Clinical preference between responses")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Response 2/ })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Compare the responses/ })).toBeInTheDocument();
+        expect(screen.queryByText("Response – Clinical accuracy")).not.toBeInTheDocument();
       });
 
       it("does not require the comparison when its rubric has no row for the same response", async () => {
