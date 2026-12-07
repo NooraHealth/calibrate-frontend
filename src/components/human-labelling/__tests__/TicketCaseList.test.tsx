@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { render, screen, setupUser, within } from "@/test-utils";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
+import { reportError } from "@/lib/reportError";
 import { TicketCaseList, type CaseRow } from "../TicketCaseList";
+
+jest.mock("../../../lib/reportError", () => ({ reportError: jest.fn() }));
+jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
 const rows: CaseRow[] = [
   { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Antenatal care", conditionCode: "anc", searchText: "ticket aaaa fever since yesterday" },
@@ -158,38 +163,82 @@ describe("TicketCaseList", () => {
     expect(box).not.toHaveFocus();
   });
 
-  it("folds the list away with the arrow on its edge and brings it back", async () => {
+  it("has a fixed width of 320px and no divider to drag", () => {
+    window.localStorage.clear();
+    setup();
+    const list = screen.getByTestId("ticket-case-list");
+    expect(list).toHaveClass("md:w-80", "shrink-0");
+    expect(list.getAttribute("style")).toBeNull();
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it("folds with the labelled Hide cases button into a rail, and Show cases brings it back", async () => {
     const { user } = setup();
     const list = screen.getByTestId("ticket-case-list");
-    expect(list.className).toContain("md:w-[var(--case-list-width)]");
-    await user.click(screen.getByRole("button", { name: "Hide the case list" }));
-    expect(list.className).toContain("md:w-9");
-    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show the case list" }));
-    expect(list.className).toContain("md:w-[var(--case-list-width)]");
-    expect(screen.getByRole("separator", { name: "Resize the list of cases" })).toBeInTheDocument();
+    const hide = screen.getByRole("button", { name: "Hide cases" });
+    expect(hide).toHaveTextContent("Hide cases");
+    expect(hide).toHaveClass("h-8", "rounded-lg", "text-xs", "font-semibold");
+    await user.click(hide);
+    expect(list).toHaveClass("md:w-14");
+    expect(list).not.toHaveClass("md:w-80");
+    // The list itself is hidden on a wide screen while folded.
+    expect(list.querySelector(".md\\:hidden.min-h-0")).not.toBeNull();
+    const show = screen.getByRole("button", { name: "Show cases" });
+    expect(show).toHaveTextContent("Show cases");
+    expect(screen.getByTestId("fold-count")).toHaveTextContent("3");
+    await user.click(show);
+    expect(list).toHaveClass("md:w-80");
+    expect(screen.getByRole("button", { name: "Hide cases" })).toBeInTheDocument();
   });
 
   it("opens a folded list when / is pressed to search", () => {
     setup("a", true);
-    expect(screen.getByRole("button", { name: "Show the case list" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show cases" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "/" });
-    expect(screen.getByRole("button", { name: "Hide the case list" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide cases" })).toBeInTheDocument();
   });
 
-  it("starts at about a fifth of the row, and is wider once dragged and saved", () => {
-    window.localStorage.clear();
-    setup();
-    const list = screen.getByTestId("ticket-case-list");
-    expect(list.style.getPropertyValue("--case-list-width")).toBe("22%");
-    const handle = screen.getByRole("separator", { name: "Resize the list of cases" });
-    handle.parentElement!.getBoundingClientRect = () =>
-      ({ left: 0, width: 1000 }) as DOMRect;
-    fireEvent.mouseDown(handle);
-    fireEvent.mouseMove(document, { clientX: 300 });
-    fireEvent.mouseUp(document);
-    expect(list.style.getPropertyValue("--case-list-width")).toBe("30%");
-    expect(window.localStorage.getItem("calibrate:ticket-case-list-width")).toBe("30");
+  describe("copying a ticket ID", () => {
+    const withIds = rows.map((r) => ({ ...r, ticketId: `full-id-${r.uuid}` }));
+    const drawWithIds = () => {
+      const onSelect = jest.fn();
+      render(
+        <TicketCaseList rows={withIds} currentUuid="b" onSelect={onSelect} folded={false} onFoldedChange={jest.fn()} />,
+      );
+      return onSelect;
+    };
+    beforeEach(() => jest.clearAllMocks());
+    afterEach(() => jest.restoreAllMocks());
+
+    it("draws no copy button for a row with no ticket ID", () => {
+      setup();
+      expect(screen.queryByTestId("copy-ticket-id")).not.toBeInTheDocument();
+    });
+
+    it("copies the full ID, says so, and does not select the row", async () => {
+      const user = setupUser();
+      const writeText = jest.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+      const onSelect = drawWithIds();
+      const buttons = screen.getAllByRole("button", { name: "Copy ticket ID" });
+      expect(buttons).toHaveLength(3);
+      // Only the selected row stays visible on a touch screen.
+      expect(buttons[1].closest(".absolute")).toHaveClass("[@media(hover:none)]:opacity-100");
+      expect(buttons[0].closest(".absolute")).not.toHaveClass("[@media(hover:none)]:opacity-100");
+      await user.click(buttons[0]);
+      expect(writeText).toHaveBeenCalledWith("full-id-a");
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ticket ID copied"));
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("stays silent when the browser refuses the copy", async () => {
+      const user = setupUser();
+      const writeText = jest.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+      drawWithIds();
+      await user.click(screen.getAllByRole("button", { name: "Copy ticket ID" })[0]);
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(reportError).toHaveBeenCalled();
+    });
   });
 
   it("opens behind an All cases button on a phone, and closes once a case is picked", async () => {

@@ -1,16 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { toast } from "sonner";
 import { Tooltip } from "@/components/Tooltip";
-import { ResizeHandle } from "@/components/test-results/shared";
-import { useSavedColumnWidth } from "@/hooks/useSavedColumnWidth";
+import { reportError } from "@/lib/reportError";
 import { typingInto } from "@/lib/typingInto";
 import { PaneFoldButton } from "./PaneFoldButton";
-
-const WIDTH_KEY = "calibrate:ticket-case-list-width";
-const MIN_PERCENT = 14;
-const MAX_PERCENT = 40;
 
 export type CaseStatus = "completed" | "in progress" | null;
 
@@ -19,6 +15,8 @@ export type CaseRow = {
   /** Its place in the job, from 1. */
   position: number;
   title: string;
+  /** The ticket's full ID, which the row's copy button puts on the clipboard. */
+  ticketId?: string;
   status: CaseStatus;
   preview: string;
   /** A short keyword shown under the title, such as the condition area. */
@@ -59,11 +57,11 @@ function StatusBar({ status }: { status: CaseStatus }) {
 
 /**
  * The list of cases on the left of a ticket job, in the style of the standalone
- * safety viewer: one row per ticket with what the user first wrote, when it
- * opened and how long it stayed open, and its state. It can be searched (press
- * `/`), narrowed to the cases still to do, folded away with the arrow on its
- * edge, and made wider or narrower by dragging that edge. On a phone it sits
- * above the ticket behind an "All cases" button.
+ * safety viewer: one row per ticket with what the user first wrote, its
+ * condition area and its state. It has a fixed width. It can be searched (press
+ * `/`), narrowed to the cases still to do, and folded away with the "Hide cases"
+ * button into a narrow rail. Each row has a button that copies the ticket's ID.
+ * On a phone it sits above the ticket behind an "All cases" button.
  */
 export function TicketCaseList({
   rows,
@@ -78,13 +76,6 @@ export function TicketCaseList({
   folded: boolean;
   onFoldedChange: (folded: boolean) => void;
 }) {
-  const { percent, startDrag } = useSavedColumnWidth(
-    WIDTH_KEY,
-    22,
-    MIN_PERCENT,
-    MAX_PERCENT,
-    "left",
-  );
   const [query, setQuery] = useState("");
   const [condition, setCondition] = useState("");
   const [filter, setFilter] = useState<"all" | "unfinished" | "finished">("all");
@@ -144,18 +135,12 @@ export function TicketCaseList({
   // Written out in full so Tailwind can see every class.
   const panelClass = `${phoneOpen ? "flex" : "hidden"} ${folded ? "md:hidden" : "md:flex"}`;
   return (
-    <>
     <nav
       aria-label="List of cases"
       data-tutorial="case-list"
       data-testid="ticket-case-list"
-      style={
-        folded
-          ? undefined
-          : ({ "--case-list-width": `${percent}%` } as CSSProperties)
-      }
       className={`relative shrink-0 border-b md:border-b-0 md:border-r border-border bg-surface-low md:flex md:flex-col md:min-h-0 ${
-        folded ? "md:w-9" : "md:w-[var(--case-list-width)]"
+        folded ? "md:w-14" : "md:w-80"
       }`}
     >
       {/* Phone: one button opens the list above the ticket. */}
@@ -171,19 +156,29 @@ export function TicketCaseList({
         </span>
       </button>
 
-      {/* Desktop, folded away: one arrow brings it back. */}
+      {/* Desktop, folded away: a narrow rail with one pill brings it back. */}
       {folded && (
-        <PaneFoldButton
-          pane="cases"
-          folded
-          onClick={() => onFoldedChange(false)}
-          className="left-1.5"
-        />
+        <div className="hidden justify-center p-2 md:flex">
+          <PaneFoldButton
+            pane="cases"
+            folded
+            count={rows.length}
+            onClick={() => onFoldedChange(false)}
+          />
+        </div>
       )}
 
       <div
         className={`${panelClass} min-h-0 flex-1 flex-col`}
       >
+        <div className="hidden h-12 items-center justify-between border-b border-border pl-3 pr-2 md:flex">
+          <span className="text-sm font-bold text-foreground">Cases</span>
+          <PaneFoldButton
+            pane="cases"
+            folded={false}
+            onClick={() => onFoldedChange(true)}
+          />
+        </div>
         <div className="space-y-2 p-3">
           <div className="flex items-center gap-2">
             <input
@@ -268,7 +263,7 @@ export function TicketCaseList({
               return (
                 <li
                   key={r.uuid}
-                  className="relative border-b border-border last:border-b-0"
+                  className="group relative border-b border-border last:border-b-0"
                 >
                   <button
                     type="button"
@@ -300,6 +295,12 @@ export function TicketCaseList({
                       </span>
                     </span>
                   </button>
+                  {r.ticketId && (
+                    <CopyIdButton
+                      id={r.ticketId}
+                      selected={current}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -307,21 +308,56 @@ export function TicketCaseList({
         )}
       </div>
     </nav>
-    {!folded && (
-      <>
-        <ResizeHandle
-          onMouseDown={startDrag}
-          label="Resize the list of cases"
-        />
-        <PaneFoldButton
-          pane="cases"
-          folded={false}
-          onClick={() => onFoldedChange(true)}
-          style={{ left: `calc(${percent}% - 12px)` }}
-        />
-      </>
-    )}
-    </>
+  );
+}
+
+/**
+ * The clipboard button at the right end of a row, shown while the row is hovered
+ * or holds the keyboard focus, and always on the selected row of a touch screen.
+ * It copies the ticket's full ID without selecting the row. A copy the browser
+ * refuses changes nothing on screen.
+ */
+function CopyIdButton({ id, selected }: { id: string; selected: boolean }) {
+  const copy = async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(id);
+      toast.success("Ticket ID copied");
+    } catch (error) {
+      reportError("Copying the ticket ID failed", error);
+    }
+  };
+  return (
+    <span
+      className={`absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
+        selected ? "[@media(hover:none)]:opacity-100" : ""
+      }`}
+    >
+      <Tooltip content="Copy ticket ID" position="left">
+        <button
+          type="button"
+          aria-label="Copy ticket ID"
+          data-testid="copy-ticket-id"
+          onClick={copy}
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-outline-variant bg-background text-on-surface-variant outline-none hover:bg-primary-container hover:text-secondary focus-visible:ring-2 focus-visible:ring-secondary"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+          </svg>
+        </button>
+      </Tooltip>
+    </span>
   );
 }
 

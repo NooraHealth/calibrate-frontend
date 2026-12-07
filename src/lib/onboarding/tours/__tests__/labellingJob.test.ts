@@ -241,7 +241,7 @@ describe("buildLabellingJobTour", () => {
         '[data-tutorial="job-open-question"]',
         '[data-tutorial="job-comments"]',
         '[data-tutorial="job-saved"]',
-        '[data-tutorial="job-save"]',
+        '[data-tutorial="case-list"]',
       ]);
     });
 

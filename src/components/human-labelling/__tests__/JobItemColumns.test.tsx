@@ -41,6 +41,7 @@ describe("JobItemColumns", () => {
     "gives a labeller on a %s task a divider and a %s right column",
     (type, width) => {
       const rightRef = draw(type, true);
+      expect(rightRef.current).toHaveClass("md:p-6");
       expect(
         screen.getByRole("separator", { name: "Resize the columns" }),
       ).toBeInTheDocument();
@@ -91,16 +92,25 @@ describe("JobItemColumns", () => {
   );
 
   describe("folding the questions away", () => {
-    it("draws no arrow unless the page asks for one", () => {
+    it("draws no button unless the page asks for one", () => {
       draw("conversation", true);
-      expect(screen.queryByRole("button", { name: "Hide the questions" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Hide questions" })).not.toBeInTheDocument();
     });
 
-    it("puts an arrow on the divider that asks the page to fold", () => {
+    it("puts the labelled Hide questions button inside the questions pane that asks the page to fold", () => {
       const onToggle = jest.fn();
-      draw("conversation", true, { folded: false, onToggle });
-      fireEvent.click(screen.getByRole("button", { name: "Hide the questions" }));
+      const rightRef = draw("conversation", true, { folded: false, onToggle });
+      expect(rightRef.current).toContainElement(
+        screen.getByRole("button", { name: "Hide questions" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Hide questions" }));
       expect(onToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps its own top padding off a foldable column, so the header stays at the very top while the questions scroll", () => {
+      const folding = draw("conversation", true, { folded: false, onToggle: jest.fn() });
+      expect(folding.current).toHaveClass("md:p-0");
+      expect(folding.current).not.toHaveClass("md:p-6");
     });
 
     it("hides the questions but keeps them drawn, and gives the item the row", () => {
@@ -112,14 +122,14 @@ describe("JobItemColumns", () => {
       expect(
         screen.getByText("the item").closest("[data-tutorial]"),
       ).toHaveClass("md:max-w-3xl");
-      fireEvent.click(screen.getByRole("button", { name: "Show the questions" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show questions" }));
       expect(onToggle).toHaveBeenCalledTimes(1);
     });
 
     it("never folds for someone only reading", () => {
       const rightRef = draw("conversation", false, { folded: true, onToggle: jest.fn() });
       expect(rightRef.current).not.toHaveClass("md:hidden");
-      expect(screen.queryByRole("button", { name: /the questions/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /questions/ })).not.toBeInTheDocument();
     });
   });
 });

@@ -5,6 +5,7 @@ import {
   toRatingScale,
   type BinaryScaleEntryLike,
 } from "@/lib/binaryLabels";
+import { SHARED_SECTION } from "@/lib/identicalResponses";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import type {
   ReasoningMode,
@@ -17,21 +18,26 @@ import type {
  * Noora team like the help text: keyed by the question's name as the job shows
  * it (compared without regard to case or surrounding spaces), and a question
  * with no entry simply carries on under the previous heading. Changing a
- * heading never touches a layout.
+ * heading never touches a layout. The order of the entries is the order the
+ * questions are asked in (see `inTicketOrder`).
  */
 export const TICKET_SECTIONS: Record<string, string> = {
   "Symptoms or concerns reported by the user": "The user's message",
   "Urgency of the case": "The user's message",
-  "Probing needed and done": "How the MSE handled it",
-  "Medical officer escalation required": "How the MSE handled it",
+  "Medical officer escalation required": "The user's message",
   "Summarized query: is it accurate?": "The summary",
   "Summarized query: includes everything important?": "The summary",
   "Response 1 – Clinical accuracy": "Response 1",
   "Response 1 – Relevance and completeness": "Response 1",
   "Response 1 – Communication quality": "Response 1",
+  "Response 1 – Probing needed and done": "Response 1",
   "Response 2 – Clinical accuracy": "Response 2",
   "Response 2 – Relevance and completeness": "Response 2",
   "Response 2 – Communication quality": "Response 2",
+  "Response 2 – Probing needed and done": "Response 2",
+  "Response – Clinical accuracy": SHARED_SECTION,
+  "Response – Relevance and completeness": SHARED_SECTION,
+  "Response – Communication quality": SHARED_SECTION,
   "Clinical preference between responses": "Compare the responses",
   "Communication preference between responses": "Compare the responses",
 };
@@ -46,6 +52,25 @@ export const TICKET_NEUTRAL_QUESTIONS = [
 ];
 
 const normalise = (name: string) => name.trim().toLowerCase();
+
+/**
+ * Puts the questions of the safety review in the order of `TICKET_SECTIONS`, so
+ * a heading never appears twice whatever order the evaluators were added to the
+ * task in. A job with any question the table does not know keeps the order it
+ * came in, so every other job is untouched.
+ */
+export function inTicketOrder<T extends { name: string }>(
+  steps: T[],
+  table: Record<string, string> = TICKET_SECTIONS,
+): T[] {
+  const order = Object.keys(table).map(normalise);
+  const rank = steps.map((s) => order.indexOf(normalise(s.name)));
+  if (rank.some((r) => r < 0)) return steps;
+  return steps
+    .map((s, i) => ({ s, r: rank[i], i }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.s);
+}
 
 /** The heading for a question, or null when the team has written none. */
 export function ticketSectionFor(
@@ -170,7 +195,9 @@ export function buildSteps(args: {
   missing: Set<string>;
   useHelp: boolean;
 }): Step[] {
-  return args.questions.map(({ ev, outputType }) => {
+  return inTicketOrder(
+    args.questions.map((q) => ({ ...q, name: q.ev.name })),
+  ).map(({ ev, outputType }) => {
     const key = args.keyFor(ev.uuid);
     const f = args.field(key);
     const value =
