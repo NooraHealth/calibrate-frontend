@@ -139,7 +139,7 @@ export function TicketBand({
       {(hasChips || find || nav) && (
         <section
           aria-label="Overview"
-          className="flex min-h-8 flex-nowrap items-center gap-3 pt-1 md:pt-2"
+          className="flex min-h-8 flex-nowrap items-center gap-3 pt-1"
         >
           <h3 className={`${SECTION_LABEL} flex-none`}>Overview</h3>
           {hasChips && <Chips ticket={ticket} onJump={onJump} />}
@@ -391,10 +391,11 @@ const STEP_ICON: Record<string, ReactNode> = {
     </>
   ),
   escalated: <path d="M7 17 17 7M7 7h10v10" />,
+  // A paper plane: the first message the MSE sent.
   "first-reply": (
     <>
-      <path d="M9 17 4 12l5-5" />
-      <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+      <path d="M21 3 10 14" />
+      <path d="m21 3-7 18-4-7-7-4z" />
     </>
   ),
   closed: (
@@ -418,7 +419,7 @@ function Timeline({
   return (
     <section
       aria-label="Ticket timeline"
-      className="mt-2.5 flex items-center gap-3 border-t border-border pt-3"
+      className="mt-1 flex items-center gap-3 border-t border-border pt-1.5"
     >
       <h3 className={SECTION_LABEL}>Timeline</h3>
       <ol className="flex min-w-0 flex-nowrap items-center overflow-x-auto">
@@ -449,7 +450,7 @@ function Timeline({
                     data-testid={`ticket-step-${step.key}`}
                     aria-label={`Jump to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`}
                     onClick={() => onJump(step)}
-                    className="inline-flex min-h-7 cursor-pointer items-center rounded-md px-2 py-1 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-7 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
+                    className="inline-flex min-h-7 cursor-pointer items-center rounded-md px-2 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-7 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
                   >
                     {body}
                   </button>

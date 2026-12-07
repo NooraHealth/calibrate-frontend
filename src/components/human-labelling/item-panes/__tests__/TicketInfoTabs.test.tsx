@@ -57,7 +57,7 @@ describe("TicketInfoTabs", () => {
     expect(panel).not.toHaveTextContent("Area");
     expect(panel).not.toHaveTextContent("Language");
     // Short, and scrolls inside itself.
-    expect(panel).toHaveClass("max-h-24", "overflow-y-auto");
+    expect(panel).toHaveClass("max-h-20", "overflow-y-auto");
   });
 
   it("shows the English summary in preference to the original, and the profile in its own tab", async () => {

@@ -95,9 +95,9 @@ const TAB_ORDER: TabId[] = ["details", "summary", "profile"];
 
 /** The band's own colour: the open tab wears it, and the panel starts from it so the two read as one. */
 const TAB_BG = "bg-background noora:bg-surface-lowest";
-/** The panel fades from the band's colour towards the chat's, and stops short of it. */
+/** The panel stays close to the band's colour, with only a faint fade towards the chat. */
 const PANEL_BG =
-  "bg-linear-to-b from-background to-[#F5F3F0] noora:from-surface-lowest noora:to-[#F5F3F0]";
+  "bg-linear-to-b from-background to-[#FBF9F7] noora:from-surface-lowest noora:to-[#FBF9F7]";
 
 /**
  * The three small panels under the band: the case details, the summary of what
@@ -137,13 +137,13 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
       aria-label="Ticket information"
       data-tutorial="job-summary"
       data-testid="ticket-info"
-      className="mt-2 -mx-4 md:-mx-6"
+      className="mt-1 -mx-4 md:-mx-6"
     >
       <div
         role="tablist"
         aria-label="Ticket information"
         onKeyDown={onKeyDown}
-        className="flex items-end gap-0.5 overflow-x-auto border-t border-border bg-[#EFEBE6] px-4 pt-1.5 md:px-6"
+        className="flex items-end gap-0.5 overflow-x-auto border-t border-border bg-[#F3F0EC] px-4 pt-1 md:px-6"
       >
         {TAB_ORDER.map((id, i) => {
           const on = id === active;
@@ -160,8 +160,8 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
                 onClick={() => setActive(id)}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30 noora:focus-visible:ring-secondary ${
                   on
-                    ? `h-9 rounded-t-[10px] ${TAB_BG} font-semibold text-[#00607F] shadow-[0_-1px_0_#E3E0DB,-1px_0_0_#E3E0DB,1px_0_0_#E3E0DB]`
-                    : "mb-0 h-[30px] rounded-lg font-medium text-muted-foreground hover:bg-black/5 noora:max-md:h-11"
+                    ? `h-8 rounded-t-[10px] ${TAB_BG} font-semibold text-[#00607F] shadow-[0_-1px_0_#E3E0DB,-1px_0_0_#E3E0DB,1px_0_0_#E3E0DB]`
+                    : "mb-0 h-7 rounded-lg font-medium text-muted-foreground hover:bg-black/5 noora:max-md:h-11"
                 }`}
               >
                 <Svg>{TAB_ICONS[id]}</Svg>
@@ -186,7 +186,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
         data-testid="ticket-tabpanel"
         // Focusable, so someone using a keyboard can scroll a long text. Never taller than about four lines.
         tabIndex={0}
-        className={`max-h-24 overflow-y-auto overscroll-contain border-b border-border ${PANEL_BG} px-4 py-3 text-[13px] leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
+        className={`max-h-20 overflow-y-auto overscroll-contain border-b border-border ${PANEL_BG} px-4 py-2 text-[13px] leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
       >
         {empty ? (
           <p data-testid="ticket-tab-none" className="text-muted-foreground">
