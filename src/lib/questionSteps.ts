@@ -5,6 +5,7 @@ import {
   toRatingScale,
   type BinaryScaleEntryLike,
 } from "@/lib/binaryLabels";
+import { SHARED_SECTION } from "@/lib/identicalResponses";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import type {
   ReasoningMode,
@@ -32,6 +33,9 @@ export const TICKET_SECTIONS: Record<string, string> = {
   "Response 2 – Clinical accuracy": "Response 2",
   "Response 2 – Relevance and completeness": "Response 2",
   "Response 2 – Communication quality": "Response 2",
+  "Response – Clinical accuracy": SHARED_SECTION,
+  "Response – Relevance and completeness": SHARED_SECTION,
+  "Response – Communication quality": SHARED_SECTION,
   "Clinical preference between responses": "Compare the responses",
   "Communication preference between responses": "Compare the responses",
 };

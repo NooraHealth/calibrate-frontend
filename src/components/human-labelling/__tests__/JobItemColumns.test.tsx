@@ -91,18 +91,18 @@ describe("JobItemColumns", () => {
   );
 
   describe("folding the questions away", () => {
-    it("draws no arrow unless the page asks for one", () => {
+    it("draws no button unless the page asks for one", () => {
       draw("conversation", true);
-      expect(screen.queryByRole("button", { name: "Hide the questions" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Hide questions" })).not.toBeInTheDocument();
     });
 
-    it("puts an arrow inside the questions pane, clear of the divider, that asks the page to fold", () => {
+    it("puts the labelled Hide questions button inside the questions pane that asks the page to fold", () => {
       const onToggle = jest.fn();
       const rightRef = draw("conversation", true, { folded: false, onToggle });
       expect(rightRef.current).toContainElement(
-        screen.getByRole("button", { name: "Hide the questions" }),
+        screen.getByRole("button", { name: "Hide questions" }),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Hide the questions" }));
+      fireEvent.click(screen.getByRole("button", { name: "Hide questions" }));
       expect(onToggle).toHaveBeenCalledTimes(1);
     });
 
@@ -115,14 +115,14 @@ describe("JobItemColumns", () => {
       expect(
         screen.getByText("the item").closest("[data-tutorial]"),
       ).toHaveClass("md:max-w-3xl");
-      fireEvent.click(screen.getByRole("button", { name: "Show the questions" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show questions" }));
       expect(onToggle).toHaveBeenCalledTimes(1);
     });
 
     it("never folds for someone only reading", () => {
       const rightRef = draw("conversation", false, { folded: true, onToggle: jest.fn() });
       expect(rightRef.current).not.toHaveClass("md:hidden");
-      expect(screen.queryByRole("button", { name: /the questions/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /questions/ })).not.toBeInTheDocument();
     });
   });
 });

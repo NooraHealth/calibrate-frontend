@@ -65,17 +65,22 @@ describe("occurrenceStarts", () => {
 describe("shownTexts", () => {
   const events = [...ticket.earlier, ...ticket.during, ...ticket.later];
   const translated = events.find((e) => e.kind === "message" && e.english)!;
-  it("lists the translation first and the original under it, or the original alone with it off", () => {
-    expect(shownTexts(translated, true)).toEqual([
+  it("lists the translation first and the original under it, always", () => {
+    expect(shownTexts(translated)).toEqual([
       "Does the baby have a fever?",
       "Bukhar hai kya?",
     ]);
-    expect(shownTexts(translated, false)).toEqual(["Bukhar hai kya?"]);
+  });
+
+  it("lists a translated note the same way", () => {
+    expect(
+      shownTexts({ kind: "note", text: "Dawa lein", english: "Take medicine" } as never),
+    ).toEqual(["Take medicine", "Dawa lein"]);
   });
 
   it("lists a note's text and nothing for a file with no words or an escalation", () => {
     expect(
-      shownTexts({ kind: "note", text: "Call back" } as never, true),
+      shownTexts({ kind: "note", text: "Call back", english: null } as never),
     ).toEqual(["Call back"]);
     expect(
       shownTexts(
@@ -85,17 +90,16 @@ describe("shownTexts", () => {
           placeholder: true,
           text: "[audio]",
           english: null,
-        } as never,
-        true,
+        } as never
       ),
     ).toEqual([]);
-    expect(shownTexts({ kind: "escalation" } as never, true)).toEqual([]);
+    expect(shownTexts({ kind: "escalation" } as never)).toEqual([]);
   });
 });
 
 describe("findOccurrences", () => {
   it("gives one hit for each appearance, so a message holding the word twice is two stops", () => {
-    expect(findOccurrences(ticket, "fever", true)).toEqual([
+    expect(findOccurrences(ticket, "fever")).toEqual([
       { id: "ev-1", nth: 0 },
       { id: "ev-2", nth: 0 },
     ]);
@@ -113,27 +117,54 @@ describe("findOccurrences", () => {
       },
       [{ key: "Opened", value: "2026-11-16 09:00:00" }],
     )!;
-    expect(findOccurrences(twice, "fever", true)).toEqual([
+    expect(findOccurrences(twice, "fever")).toEqual([
       { id: "ev-0", nth: 0 },
       { id: "ev-0", nth: 1 },
     ]);
   });
 
-  it("counts the text that is drawn: the translation and the original, or the original alone", () => {
-    expect(findOccurrences(ticket, "bukhar", true)).toEqual([
+  it("counts the text that is drawn: the translation and the original", () => {
+    expect(findOccurrences(ticket, "bukhar")).toEqual([
       { id: "ev-2", nth: 0 },
     ]);
-    // The translation has the word too, with it on; with it off only the original is read.
-    expect(findOccurrences(ticket, "does the baby", true)).toEqual([
+    // The translation is always drawn, so its words are found too.
+    expect(findOccurrences(ticket, "does the baby")).toEqual([
       { id: "ev-2", nth: 0 },
     ]);
-    expect(findOccurrences(ticket, "does the baby", false)).toEqual([]);
   });
 
   it("finds nothing for a search shorter than two letters or an empty one", () => {
-    expect(findOccurrences(ticket, "f", true)).toEqual([]);
-    expect(findOccurrences(ticket, "   ", true)).toEqual([]);
-    expect(findOccurrences(ticket, "zzzz", true)).toEqual([]);
+    expect(findOccurrences(ticket, "f")).toEqual([]);
+    expect(findOccurrences(ticket, "   ")).toEqual([]);
+    expect(findOccurrences(ticket, "zzzz")).toEqual([]);
+  });
+});
+
+describe("findOccurrences with two identical responses", () => {
+  const note = (label: string, text: string, ts: number) => ({
+    role: "note", label, kind: "note", content: text, ...at("2026-11-16 10:00:00"), ts,
+  });
+  const build = (second: string) =>
+    parseTicket(
+      {
+        name: "r",
+        transcript: [
+          note("Response 1", "Drink water", 1),
+          note("Response 2", second, 2),
+        ],
+      },
+      [],
+    )!;
+
+  it("counts the drawn response once", () => {
+    expect(findOccurrences(build("Drink water"), "water")).toEqual([{ id: "ev-0", nth: 0 }]);
+  });
+
+  it("counts both when they differ", () => {
+    expect(findOccurrences(build("Drink more water"), "water")).toEqual([
+      { id: "ev-0", nth: 0 },
+      { id: "ev-1", nth: 0 },
+    ]);
   });
 });
 

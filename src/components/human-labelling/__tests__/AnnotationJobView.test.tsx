@@ -3093,7 +3093,7 @@ describe("AnnotationJobView support tickets", () => {
     );
   });
 
-  it("folds the list of cases and the questions with their arrows, and remembers it", async () => {
+  it("folds the list of cases and the questions with their labelled buttons, and remembers it", async () => {
     window.localStorage.removeItem("calibrate:ticket-cases-folded");
     window.localStorage.removeItem("calibrate:ticket-questions-folded");
     const user = setupUser();
@@ -3102,28 +3102,28 @@ describe("AnnotationJobView support tickets", () => {
     await waitFor(() =>
       expect(screen.getByTestId("ticket-pane")).toBeInTheDocument(),
     );
-    await user.click(screen.getByRole("button", { name: "Hide the case list" }));
-    expect(screen.getByRole("button", { name: "Show the case list" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide cases" }));
+    expect(screen.getByRole("button", { name: "Show cases" })).toBeInTheDocument();
     expect(window.localStorage.getItem("calibrate:ticket-cases-folded")).toBe("1");
-    await user.click(screen.getByRole("button", { name: "Hide the questions" }));
-    expect(screen.getByRole("button", { name: "Show the questions" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide questions" }));
+    expect(screen.getByRole("button", { name: "Show questions" })).toBeInTheDocument();
     expect(window.localStorage.getItem("calibrate:ticket-questions-folded")).toBe("1");
     // The chat stays.
     expect(screen.getByTestId("ticket-pane")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show the questions" }));
-    expect(screen.getByRole("button", { name: "Hide the questions" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show questions" }));
+    expect(screen.getByRole("button", { name: "Hide questions" })).toBeInTheDocument();
     window.localStorage.removeItem("calibrate:ticket-cases-folded");
     window.localStorage.removeItem("calibrate:ticket-questions-folded");
   });
 
-  it("offers no pane arrows on a job that holds no tickets", async () => {
+  it("offers no fold buttons on a job that holds no tickets", async () => {
     fetchMock.mockResolvedValue(jsonResponse(jobResponse()));
     render(<AnnotationJobView token="tok" mode="public" />);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "How this works" })).toBeInTheDocument(),
     );
-    expect(screen.queryByRole("button", { name: "Hide the questions" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Hide the case list" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide questions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide cases" })).not.toBeInTheDocument();
   });
 
   it("has no Settings for a job that holds no tickets", async () => {
@@ -3188,15 +3188,24 @@ describe("AnnotationJobView support tickets", () => {
     expect(screen.queryByTestId("mobile-case-strip")).not.toBeInTheDocument();
   });
 
-  it("puts the main button in a bar fixed to the bottom of a phone, in a ticket job only", async () => {
+  it("has no top row in the card of a ticket job, while an ordinary job keeps its buttons and its position", async () => {
     fetchMock.mockResolvedValue(jsonResponse(ticketJob()));
     const first = render(<AnnotationJobView token="tok" mode="public" />);
-    const bar = await screen.findByTestId("submit-bar");
-    expect(bar.className).toContain("noora:max-md:fixed");
-    expect(within(bar).getByRole("button", { name: "Next case" })).toBeInTheDocument();
-    // The numbers stand in for the words on a phone.
-    expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 1 of 1");
+    await screen.findByTestId("ticket-pane");
+    expect(screen.queryByTestId("submit-bar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("case-status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next case" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Previous" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Case \d+ of \d+$/)).not.toBeInTheDocument();
     first.unmount();
+
+    fetchMock.mockResolvedValue(jsonResponse(jobResponse()));
+    render(<AnnotationJobView token="tok" mode="public" />);
+    const bar = await screen.findByTestId("submit-bar");
+    expect(within(bar).getByRole("button", { name: /Submit/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
   });
 
   it("opens the welcome again from the Settings menu", async () => {
@@ -3253,10 +3262,29 @@ describe("AnnotationJobView support tickets", () => {
     render(<AnnotationJobView token="tok" mode="public" />);
     const list = await screen.findByTestId("ticket-case-list");
     expect(within(list).getByText("Is my baby ok")).toBeInTheDocument();
-    expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 1 of 2");
+    expect(within(list).getByRole("button", { name: "Case 1, not answered" })).toHaveAttribute("aria-current", "true");
     await user.click(within(list).getByRole("button", { name: "Case 2, not answered" }));
-    expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 2 of 2");
     expect(within(list).getByRole("button", { name: "Case 2, not answered" })).toHaveAttribute("aria-current", "true");
+    expect(within(list).getByRole("button", { name: "Case 1, not answered" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("copies a ticket's full ID from the button on its row, without selecting the row", async () => {
+    const longId = "77286594-f7cd-4880-4d30-40705fd6c6e8";
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        jobResponse({
+          task: { uuid: "task-1", name: "Tickets", type: "conversation" },
+          items: [{ ...ticketItem, payload: { ...ticketItem.payload, name: longId } }],
+        }),
+      ),
+    );
+    const user = setupUser();
+    const writeText = jest.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    render(<AnnotationJobView token="tok" mode="public" />);
+    const list = await screen.findByTestId("ticket-case-list");
+    await user.click(within(list).getByRole("button", { name: "Copy ticket ID" }));
+    expect(writeText).toHaveBeenCalledWith(longId);
+    writeText.mockRestore();
   });
 
   it("keeps the ticket list out of the reviewer's own view of a ticket job", async () => {
@@ -3266,14 +3294,15 @@ describe("AnnotationJobView support tickets", () => {
     expect(screen.queryByTestId("ticket-case-list")).not.toBeInTheDocument();
   });
 
-  it("says where the case being read stands, and follows the case as it is answered", async () => {
+  it("shows where a case stands in its row of the list, which follows the case as it is answered, and not in the top row", async () => {
     fetchMock.mockResolvedValue(jsonResponse(ticketJob()));
     const user = setupUser();
     render(<AnnotationJobView token="tok" mode="public" />);
-    const chip = await screen.findByTestId("case-status");
-    expect(chip).toHaveTextContent("Not answered");
+    const list = await screen.findByTestId("ticket-case-list");
+    expect(within(list).getByRole("button", { name: "Case 1, not answered" })).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Correct" }));
-    expect(screen.getByTestId("case-status")).toHaveTextContent("In progress");
+    expect(within(list).getByRole("button", { name: "Case 1, in progress" })).toBeInTheDocument();
+    expect(screen.queryByTestId("case-status")).not.toBeInTheDocument();
   });
 
   it("shows no status chip on an ordinary job or in the reviewer's own view", async () => {
@@ -3289,7 +3318,7 @@ describe("AnnotationJobView support tickets", () => {
     expect(screen.queryByTestId("case-status")).not.toBeInTheDocument();
   });
 
-  it("names a ticket by what the user wrote, with its short id in a chip that copies the whole id", async () => {
+  it("names a ticket in the list by what the user wrote, and never shows its long id", async () => {
     const longId = "77286594-f7cd-4880-4d30-40705fd6c6e8";
     fetchMock.mockResolvedValue(
       jsonResponse(
@@ -3300,13 +3329,12 @@ describe("AnnotationJobView support tickets", () => {
       ),
     );
     render(<AnnotationJobView token="tok" mode="public" />);
-    const band = await screen.findByTestId("ticket-band");
-    expect(within(band).getByRole("heading", { name: "Is my baby ok" })).toBeInTheDocument();
-    expect(within(band).getByTestId("ticket-id-chip")).toHaveTextContent("77286594");
+    const list = await screen.findByTestId("ticket-case-list");
+    expect(within(list).getByText("Is my baby ok")).toBeInTheDocument();
     expect(screen.queryByText(longId)).not.toBeInTheDocument();
   });
 
-  it("moves between tickets with the buttons in the band, which replace the ones in the page header", async () => {
+  it("moves between tickets only through the list, with no Previous or Next in the band or the page", async () => {
     window.history.replaceState(null, "", "/");
     const second = { ...ticketItem, id: 2, uuid: "ticket-2" };
     fetchMock.mockResolvedValue(
@@ -3320,18 +3348,14 @@ describe("AnnotationJobView support tickets", () => {
     const user = setupUser();
     render(<AnnotationJobView token="tok" mode="public" />);
     const band = await screen.findByTestId("ticket-band");
-    // One pair of buttons, in the band.
-    expect(screen.getAllByRole("button", { name: /^Next(?! (case|question))/ })).toHaveLength(1);
-    expect(within(band).getByRole("button", { name: /Previous/ })).toBeDisabled();
-    await user.click(within(band).getByRole("button", { name: /Next/ }));
-    await waitFor(() =>
-      expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 2 of 2"),
-    );
-    expect(within(screen.getByTestId("ticket-band")).getByRole("button", { name: /Next/ })).toBeDisabled();
-    await user.click(within(screen.getByTestId("ticket-band")).getByRole("button", { name: /Previous/ }));
-    await waitFor(() =>
-      expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 1 of 2"),
-    );
+    expect(screen.queryByRole("button", { name: /^Next(?! (case|question))/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Previous(?! question)/ })).not.toBeInTheDocument();
+    expect(within(band).queryByTestId("ticket-position")).not.toBeInTheDocument();
+    const list = screen.getByTestId("ticket-case-list");
+    await user.click(within(list).getByRole("button", { name: "Case 2, not answered" }));
+    expect(within(list).getByRole("button", { name: "Case 2, not answered" })).toHaveAttribute("aria-current", "true");
+    await user.click(within(list).getByRole("button", { name: "Case 1, not answered" }));
+    expect(within(list).getByRole("button", { name: "Case 1, not answered" })).toHaveAttribute("aria-current", "true");
   });
 
   it("keeps the page header's own Previous and Next in the reviewer's view of a ticket job", async () => {
@@ -3456,44 +3480,28 @@ describe("AnnotationJobView support tickets", () => {
         items: [item],
       });
 
-    it("puts the summary and profile in a card above the first question, and not in the ticket", async () => {
-      fetchMock.mockResolvedValue(
-        jsonResponse(
-          jobWith(
-            withNotes([
-              ["Summarized query (English)", "Baby has a fever"],
-              ["Response 1", "First candidate text"],
-              ["Response 2", "Second candidate text"],
-              ["Profile summary", "Second pregnancy"],
-            ]),
-          ),
-        ),
-      );
-      render(<AnnotationJobView token="tok" mode="public" />);
-      const card = await screen.findByTestId("ticket-context");
-      expect(within(card).getByText("Summarized query (English)")).toBeInTheDocument();
-      expect(within(card).getByText("Baby has a fever")).toBeInTheDocument();
-      expect(within(card).getByText("Profile summary")).toBeInTheDocument();
-      expect(within(card).getByText("Second pregnancy")).toBeInTheDocument();
-      // Above the first question.
-      expect(
-        card.compareDocumentPosition(screen.getAllByText("Correctness")[0]) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      // Not in the conversation; the two responses are.
-      const pane = screen.getByTestId("ticket-pane");
-      expect(within(pane).queryByText("Baby has a fever")).not.toBeInTheDocument();
-      expect(within(pane).queryByText("Second pregnancy")).not.toBeInTheDocument();
-      expect(within(pane).getAllByTestId("ticket-response")).toHaveLength(2);
-      expect(within(card).queryByTestId("ticket-response")).not.toBeInTheDocument();
-    });
-
-    it("shows the card in the reviewer's own view as well", async () => {
-      fetchMock.mockResolvedValue(
-        jsonResponse(jobWith(withNotes([["Profile summary", "Second pregnancy"]]))),
-      );
-      render(<AnnotationJobView token="tok" mode="admin" />);
-      expect(await screen.findByTestId("ticket-context")).toHaveTextContent("Second pregnancy");
+    it("keeps the summary and profile out of the questions panel, in the public and the reviewer's view and with no evaluators", async () => {
+      const notes = withNotes([
+        ["Summarized query (English)", "Baby has a fever"],
+        ["Profile summary", "Second pregnancy"],
+      ]);
+      const first = render(<AnnotationJobView token="tok" mode="public" />);
+      first.unmount();
+      for (const [mode, extra] of [
+        ["public", {}],
+        ["admin", {}],
+        ["public", { evaluators: [] }],
+      ] as const) {
+        fetchMock.mockResolvedValue(jsonResponse({ ...jobWith(notes), ...extra }));
+        const { container, unmount } = render(<AnnotationJobView token="tok" mode={mode} />);
+        await screen.findByTestId("ticket-pane");
+        expect(screen.queryByTestId("ticket-context")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("ticket-panel-head")).not.toBeInTheDocument();
+        const panel = container.querySelector(".md\\:overflow-y-auto.md\\:scroll-pt-28") as HTMLElement;
+        expect(within(panel).queryByText("Baby has a fever")).not.toBeInTheDocument();
+        expect(within(panel).queryByText("Second pregnancy")).not.toBeInTheDocument();
+        unmount();
+      }
     });
 
     it("draws no card for a ticket with no summary or profile", async () => {
@@ -3524,17 +3532,6 @@ describe("AnnotationJobView support tickets", () => {
       expect(screen.queryByTestId("ticket-context")).not.toBeInTheDocument();
     });
 
-    it("draws the card above the no-evaluators message too", async () => {
-      fetchMock.mockResolvedValue(
-        jsonResponse({
-          ...jobWith(withNotes([["Profile summary", "Second pregnancy"]])),
-          evaluators: [],
-        }),
-      );
-      render(<AnnotationJobView token="tok" mode="public" />);
-      expect(await screen.findByTestId("ticket-context")).toHaveTextContent("Second pregnancy");
-      expect(screen.getByText("No evaluators are attached to this task.")).toBeInTheDocument();
-    });
   });
 
   describe("landing on Ticket opened, in the job view", () => {
@@ -3560,13 +3557,14 @@ describe("AnnotationJobView support tickets", () => {
       { uuid: "a1", job_id: "job-1", item_id: itemUuid, evaluator_id: "ev-1", value: { value: true }, created_at: "", updated_at: "" },
     ];
     const rightPane = (el: HTMLElement) => el.closest(".md\\:overflow-y-auto") as HTMLElement;
+    const current = (n: number) => within(screen.getByTestId("ticket-case-list")).getByRole("button", { name: new RegExp(`^Case ${n},`) });
 
     it("opens a started ticket with candidate responses at the top of the questions, not on the first question left", async () => {
       fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1)], { annotations: answered("ticket-1") })));
       const scroll = jest.mocked(Element.prototype.scrollIntoView);
       scroll.mockClear();
       const { container } = render(<AnnotationJobView token="tok" mode="public" />);
-      await screen.findByTestId("ticket-context");
+      await screen.findByTestId("ticket-pane");
       expect(scroll.mock.contexts).not.toContain(container.querySelector("#question-ev-2"));
     });
 
@@ -3583,45 +3581,36 @@ describe("AnnotationJobView support tickets", () => {
       fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1), candidate(2)])));
       const user = setupUser();
       render(<AnnotationJobView token="tok" mode="public" />);
-      const card = await screen.findByTestId("ticket-context");
-      expect(card).toHaveTextContent("Summary 1");
-      const pane = rightPane(card);
+      const pane = rightPane((await screen.findAllByText("Correctness"))[0]);
       const row = pane.parentElement as HTMLElement;
       pane.scrollTop = 400;
       row.scrollTop = 400;
-      await user.click(screen.getByRole("button", { name: "Next" }));
-      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 2"));
+      await user.click(current(2));
+      await waitFor(() => expect(current(2)).toHaveAttribute("aria-current", "true"));
       expect(pane.scrollTop).toBe(0);
       expect(row.scrollTop).toBe(400);
     });
 
-    it("does the same on Previous, and on picking a ticket in the list", async () => {
+    it("puts the questions back at the top on picking tickets in the list, forwards and back", async () => {
       fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1), candidate(2), candidate(3)])));
       const user = setupUser();
       render(<AnnotationJobView token="tok" mode="public" />);
-      const pane = rightPane(await screen.findByTestId("ticket-context"));
-      pane.scrollTop = 300;
-      await user.click(screen.getByRole("button", { name: "Next" }));
-      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 2"));
-      expect(pane.scrollTop).toBe(0);
-      pane.scrollTop = 300;
-      await user.click(screen.getByRole("button", { name: "Previous" }));
-      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 1"));
-      expect(pane.scrollTop).toBe(0);
-      pane.scrollTop = 300;
-      const list = screen.getByTestId("ticket-case-list");
-      await user.click(within(list).getByRole("button", { name: "Case 3, not answered" }));
-      await waitFor(() => expect(screen.getByTestId("ticket-context")).toHaveTextContent("Summary 3"));
-      expect(pane.scrollTop).toBe(0);
+      const pane = rightPane((await screen.findAllByText("Correctness"))[0]);
+      for (const n of [2, 1, 3]) {
+        pane.scrollTop = 300;
+        await user.click(current(n));
+        await waitFor(() => expect(current(n)).toHaveAttribute("aria-current", "true"));
+        expect(pane.scrollTop).toBe(0);
+      }
     });
 
     it("opens the ticket named by the ?item= link, at the top of the questions", async () => {
       setSearch("?" + ITEM_PARAM + "=ticket-2");
       fetchMock.mockResolvedValue(jsonResponse(jobOf([candidate(1), candidate(2)])));
       render(<AnnotationJobView token="tok" mode="public" />);
-      const card = await screen.findByTestId("ticket-context");
-      expect(card).toHaveTextContent("Summary 2");
-      expect(rightPane(card).scrollTop).toBe(0);
+      const question = (await screen.findAllByText("Correctness"))[0];
+      expect(current(2)).toHaveAttribute("aria-current", "true");
+      expect(rightPane(question).scrollTop).toBe(0);
       expect(screen.getByTestId("ticket-opened")).toBeInTheDocument();
       setSearch("");
     });
@@ -3634,7 +3623,7 @@ describe("AnnotationJobView support tickets", () => {
       const row = pane.parentElement as HTMLElement;
       pane.scrollTop = 400;
       row.scrollTop = 400;
-      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(current(2));
       await waitFor(() => expect(pane.scrollTop).toBe(0));
       expect(row.scrollTop).toBe(0);
     });
@@ -3661,8 +3650,8 @@ describe("AnnotationJobView support tickets", () => {
         jsonResponse(jobResponse({ task: { uuid: "task-1", name: "Tickets", type: "conversation" }, items: [item] })),
       );
       const { container } = render(<AnnotationJobView token="tok" mode="public" />);
-      await screen.findByTestId("ticket-response-comparison");
-      expect(screen.getByTestId("ticket-response-comparison")).toHaveTextContent("There are two responses to review for this query.");
+      await screen.findByTestId("ticket-responses");
+      expect(screen.getByTestId("ticket-responses-title")).toHaveTextContent("Two responses to review for this query");
       expect(screen.getByText("Probed")).toBeInTheDocument();
       expect(container.textContent).not.toMatch(/co-?pilot|\bAI\b|\bai-|generat(?:e|ed)|\bdraft/i);
     });
@@ -3688,20 +3677,6 @@ describe("AnnotationJobView support tickets", () => {
     const withoutNotes = (n: number) => ({ ...ticketItem, id: n, uuid: `ticket-${n}`, payload: { ...ticketItem.payload, name: `t-${n}` } });
     const jobOf = (list: unknown[], extra: Record<string, unknown> = {}, name = "Tickets") =>
       jobResponse({ task: { uuid: "task-1", name, type: "conversation" }, items: list, ...extra });
-    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
-
-    it("holds the summary card in one head that sticks to the top, with the question list after it and no number strip", async () => {
-      fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)])));
-      render(<AnnotationJobView token="tok" mode="public" />);
-      const head = await screen.findByTestId("ticket-panel-head");
-      const card = within(head).getByTestId("ticket-context");
-      expect(card).toBeInTheDocument();
-      expect(head).toHaveClass("sticky", "top-0", "bg-background");
-      // The step list replaces the strip of question numbers.
-      expect(head.querySelector('[data-tutorial="job-progress"]')).toBeNull();
-      // The questions come after it.
-      expect(head.compareDocumentPosition(screen.getAllByText("Correctness")[0]) & FOLLOWING).toBeTruthy();
-    });
 
     it("draws no head, and no strip, for a ticket without a summary or profile", async () => {
       fetchMock.mockResolvedValue(jsonResponse(jobOf([withoutNotes(1)])));
@@ -3720,67 +3695,20 @@ describe("AnnotationJobView support tickets", () => {
       expect(document.querySelector('[data-tutorial="job-progress"]')).toHaveClass("sticky", "top-0");
     });
 
-    it("draws the head in the reviewer's own view too, holding the card and no strip", async () => {
+    it("no longer draws the summary card or its head in the questions panel, in either view, and keeps the step list", async () => {
+      for (const mode of ["public", "admin"] as const) {
+        fetchMock.mockResolvedValue(jsonResponse(mode === "admin" ? { ...jobOf([rubric(1)]), evaluators: [] } : jobOf([rubric(1)])));
+        const { unmount } = render(<AnnotationJobView token="tok" mode={mode} />);
+        await screen.findByTestId("ticket-pane");
+        expect(screen.queryByTestId("ticket-panel-head")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("ticket-context")).not.toBeInTheDocument();
+        unmount();
+      }
       fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)])));
-      render(<AnnotationJobView token="tok" mode="admin" />);
-      const head = await screen.findByTestId("ticket-panel-head");
-      expect(within(head).getByTestId("ticket-context")).toBeInTheDocument();
-      expect(head.querySelector('[data-tutorial="job-progress"]')).toBeNull();
-    });
-
-    it("draws the head above the no-evaluators message", async () => {
-      fetchMock.mockResolvedValue(jsonResponse({ ...jobOf([rubric(1)]), evaluators: [] }));
       render(<AnnotationJobView token="tok" mode="public" />);
-      const head = await screen.findByTestId("ticket-panel-head");
-      expect(within(head).getByTestId("ticket-context")).toBeInTheDocument();
-      expect(head.compareDocumentPosition(screen.getByText("No evaluators are attached to this task.")) & FOLLOWING).toBeTruthy();
-    });
-
-    describe("a jump to a question lands below the card", () => {
-      // Other parts of the page watch sizes too, so every watcher is kept.
-      let observerCallbacks: (() => void)[] = [];
-      const realObserver = global.ResizeObserver;
-      let height: jest.SpyInstance;
-      beforeEach(() => {
-        observerCallbacks = [];
-        (global as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
-          constructor(cb: () => void) {
-            observerCallbacks.push(cb);
-          }
-          observe() {}
-          unobserve() {}
-          disconnect() {}
-        };
-        height = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(90);
-      });
-      afterEach(() => {
-        height.mockRestore();
-        global.ResizeObserver = realObserver;
-      });
-
-      it("keeps the card's height in a variable on the panel, and follows it as the card changes size", async () => {
-        fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1)])));
-        render(<AnnotationJobView token="tok" mode="public" />);
-        const head = await screen.findByTestId("ticket-panel-head");
-        const panel = head.parentElement as HTMLElement;
-        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("90px");
-        height.mockReturnValue(130);
-        act(() => observerCallbacks.forEach((cb) => cb()));
-        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("130px");
-        expect(document.getElementById("question-ev-1")).toHaveClass("scroll-mt-[var(--ticket-card-height,0px)]");
-      });
-
-      it("drops the variable, and the margin, on moving to a ticket without a card", async () => {
-        const user = setupUser();
-        fetchMock.mockResolvedValue(jsonResponse(jobOf([rubric(1), withoutNotes(2)])));
-        render(<AnnotationJobView token="tok" mode="public" />);
-        const head = await screen.findByTestId("ticket-panel-head");
-        const panel = head.parentElement as HTMLElement;
-        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("90px");
-        await user.click(screen.getByRole("button", { name: "Next" }));
-        await waitFor(() => expect(screen.queryByTestId("ticket-panel-head")).not.toBeInTheDocument());
-        expect(panel.style.getPropertyValue("--ticket-card-height")).toBe("");
-      });
+      await screen.findByTestId("ticket-pane");
+      expect(document.querySelector('[data-tutorial="job-progress"]')).toBeNull();
+      expect(document.querySelector('[data-tutorial="job-question"]')).not.toBeNull();
     });
 
     describe("the header", () => {
@@ -3859,11 +3787,90 @@ describe("AnnotationJobView support tickets", () => {
       await waitFor(() => expect(posts()).toHaveLength(1), { timeout: 3000 });
       expect(bodyOf(0)).toEqual({ item_id: "ticket-1", annotations: [{ evaluator_id: "ev-1", value: { value: true } }] });
       expect(await screen.findByText("Saved")).toBeInTheDocument();
-      expect(screen.getByTestId("case-status")).toHaveTextContent("Completed");
+      expect(within(screen.getByTestId("ticket-case-list")).getByRole("button", { name: "Case 1, completed" })).toBeInTheDocument();
 
       await user.click(screen.getByRole("radio", { name: "Correct" }));
       await waitFor(() => expect(posts()).toHaveLength(2), { timeout: 3000 });
       expect(bodyOf(1).annotations).toEqual([{ evaluator_id: "ev-1", value: null }]);
+    });
+
+    describe("a ticket whose two responses are the same", () => {
+      const ev = (uuid: string, name: string, extra: Record<string, unknown> = {}) => ({
+        uuid,
+        name,
+        description: null,
+        evaluator_type: "custom",
+        output_type: "binary" as const,
+        ...extra,
+      });
+      const rubric = [
+        ev("r1", "Response 1 – Clinical accuracy"),
+        ev("r2", "Response 2 – Clinical accuracy"),
+        ev("cmp", "Clinical preference between responses", {
+          output_config: {
+            scale: [
+              { value: true, name: "Exact same response", description: "" },
+              { value: false, name: "Different", description: "" },
+            ],
+          },
+        }),
+      ];
+      const noteRow = (label: string, content: string) => ({ role: "note", label, kind: "note", content, at_ist: "2026-11-16 19:02:00", ts: Date.UTC(2026, 10, 16, 13, 32, 0) });
+      const withResponses = (one: string, two: string) => ({
+        ...ticketItem,
+        payload: { ...ticketItem.payload, transcript: [...ticketItem.payload.transcript, noteRow("Response 1", one), noteRow("Response 2", two)] },
+      });
+      const run = async (item: unknown, evs = rubric) => {
+        serve(jobWith(evs, [item]), saved);
+        const user = setupUser();
+        render(<AnnotationJobView token="tok" mode="public" />);
+        await screen.findByTestId("ticket-pane");
+        return user;
+      };
+
+      it("asks the response question once and saves it for both, with the note on the comparison", async () => {
+        const user = await run(withResponses("Rest and drink water", "Rest and drink water"));
+        expect(screen.getAllByText("Response – Clinical accuracy").length).toBeGreaterThan(0);
+        expect(screen.queryByText("Response 2 – Clinical accuracy")).not.toBeInTheDocument();
+        expect(screen.queryByText("Clinical preference between responses")).not.toBeInTheDocument();
+        expect(screen.getByText(/exactly the same, so you answer once/)).toBeInTheDocument();
+        await user.click(screen.getByRole("radio", { name: "Correct" }));
+        await waitFor(() => expect(posts()).toHaveLength(1), { timeout: 3000 });
+        expect(bodyOf(0).annotations).toEqual(
+          expect.arrayContaining([
+            { evaluator_id: "r1", value: { value: true } },
+            { evaluator_id: "r2", value: { value: true } },
+            { evaluator_id: "cmp", value: { value: true, reasoning: "Exact same response so cant be compared" } },
+          ]),
+        );
+      });
+
+      it("copies a cleared answer and a reason to the second response too", async () => {
+        const user = await run(withResponses("Same", "Same"));
+        await user.click(screen.getByRole("radio", { name: "Correct" }));
+        await waitFor(() => expect(posts()).toHaveLength(1), { timeout: 3000 });
+        await user.click(screen.getByRole("radio", { name: "Correct" }));
+        await waitFor(() => expect(posts()).toHaveLength(2), { timeout: 3000 });
+        expect(bodyOf(1).annotations).toEqual(expect.arrayContaining([{ evaluator_id: "r1", value: null }, { evaluator_id: "r2", value: null }]));
+      });
+
+      it("asks every question as usual when the responses differ", async () => {
+        await run(withResponses("Rest", "Drink water"));
+        expect(screen.getByText("Response 1 – Clinical accuracy")).toBeInTheDocument();
+        expect(screen.getByText("Response 2 – Clinical accuracy")).toBeInTheDocument();
+        expect(screen.getByText("Clinical preference between responses")).toBeInTheDocument();
+      });
+
+      it("does not require the comparison when its rubric has no row for the same response", async () => {
+        const plain = [rubric[0], rubric[1], ev("cmp", "Clinical preference between responses")];
+        const user = await run(withResponses("Same", "Same"), plain);
+        await user.click(screen.getByRole("radio", { name: "Correct" }));
+        await waitFor(() => expect(posts()).toHaveLength(1), { timeout: 3000 });
+        const sent = bodyOf(0).annotations.map((a: { evaluator_id: string }) => a.evaluator_id);
+        expect(sent).toEqual(expect.arrayContaining(["r1", "r2"]));
+        expect(sent).not.toContain("cmp");
+        expect(within(screen.getByTestId("ticket-case-list")).getByRole("button", { name: "Case 1, completed" })).toBeInTheDocument();
+      });
     });
 
     it("saves a case that is only partly answered", async () => {
@@ -3874,7 +3881,7 @@ describe("AnnotationJobView support tickets", () => {
       await user.click(screen.getByRole("radio", { name: "Correct" }));
       await waitFor(() => expect(posts()).toHaveLength(1), { timeout: 3000 });
       expect(bodyOf(0).annotations).toHaveLength(1);
-      expect(screen.getByTestId("case-status")).toHaveTextContent("In progress");
+      expect(within(screen.getByTestId("ticket-case-list")).getByRole("button", { name: "Case 1, in progress" })).toBeInTheDocument();
     });
 
     it("says when a save failed, keeps the answer, and saves again on Try again", async () => {
@@ -3914,27 +3921,27 @@ describe("AnnotationJobView support tickets", () => {
       await user.click(screen.getByRole("radio", { name: "Correct" }));
       expect(await screen.findByText("Saved. A reason is needed", undefined, { timeout: 3000 })).toBeInTheDocument();
       expect(bodyOf(0).annotations).toEqual([{ evaluator_id: "ev-1", value: { value: true } }]);
-      expect(screen.getByTestId("case-status")).toHaveTextContent("In progress");
+      expect(within(screen.getByTestId("ticket-case-list")).getByRole("button", { name: "Case 1, in progress" })).toBeInTheDocument();
 
       await user.type(screen.getByRole("textbox", { name: "Reason (required)" }), "It is right");
       await waitFor(() => expect(posts()).toHaveLength(2), { timeout: 3000 });
       expect(bodyOf(1).annotations).toEqual([{ evaluator_id: "ev-1", value: { value: true, reasoning: "It is right" } }]);
-      await waitFor(() => expect(screen.getByTestId("case-status")).toHaveTextContent("Completed"));
+      await waitFor(() => expect(within(screen.getByTestId("ticket-case-list")).getByRole("button", { name: "Case 1, completed" })).toBeInTheDocument());
       expect(screen.getByText("Saved")).toBeInTheDocument();
     });
 
-    it("moves on with Next case, saving what is on screen first, and never blocks on a failed save", async () => {
+    it("moves on with the Next case button after the last question, saving first, and never blocks on a failed save", async () => {
       serve(jobWith([evaluators[0]], [ticketItem, second]), () => jsonResponse({}, 500));
       const user = setupUser();
       render(<AnnotationJobView token="tok" mode="public" />);
       await screen.findByTestId("ticket-pane");
-      expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 1 of 2");
+      const list = screen.getByTestId("ticket-case-list");
+      expect(within(list).getByRole("button", { name: /^Case 1,/ })).toHaveAttribute("aria-current", "true");
       await user.click(screen.getByRole("radio", { name: "Correct" }));
-      await user.click(within(screen.getByTestId("submit-bar")).getByRole("button", { name: "Next case" }));
-      await waitFor(() => expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 2 of 2"));
+      await user.click(await screen.findByRole("button", { name: "Next case" }));
+      await waitFor(() => expect(within(list).getByRole("button", { name: /^Case 2,/ })).toHaveAttribute("aria-current", "true"));
       expect(posts().length).toBeGreaterThanOrEqual(1);
-      expect(within(screen.getByTestId("submit-bar")).getByRole("button", { name: "Next case" })).toBeDisabled();
-      // The next case opens on its own first question.
+      // The next case opens on its own first question, and the last case has no Next case.
       expect(screen.getByRole("radio", { name: "Correct" })).toBeInTheDocument();
     });
 

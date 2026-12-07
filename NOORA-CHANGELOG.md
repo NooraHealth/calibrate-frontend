@@ -11,6 +11,20 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.0 (not released)
+
+Slack note: The ticket page is rearranged. The case list is a fixed width with a clear "Hide cases" button, and "Hide questions" does the same on the right. At the top of each ticket you now see the area, language and flags, then a timeline with icons and the time between each step. Under it are three tabs: Case details, Full chat summary and Profile. Translations are always shown, so the English switch is gone. The two responses sit in one box that you can show stacked or side by side. When the two responses are exactly the same you answer the response questions once. There is no Next case button at the top any more: pick the next case from the list. A clipboard icon on each row copies the ticket ID.
+
+For the team:
+
+- Case list: fixed 320px, not resizable (`TicketCaseList`). Hide and Show are one shared labelled button (`PaneFoldButton`) on both sides.
+- Band: Area (green), Language, Escalated and Probed chips; timeline of icons and times with a `gapLabel` between steps; no title, position, Previous/Next, "Not answered" or ID chip. Case details (State, due date, time until due, trimester) moved into the first of three tabs (`TicketInfoTabs`); summary and profile moved there from the questions panel (`TicketContextCard` is no longer drawn).
+- Translations are always shown; `showEnglish` is gone from the pane and from Find.
+- Responses box (`ticket-responses`): Stacked by default, Side by side remembered in the browser; one response when they match (`responsesAreIdentical`).
+- Identical responses: Response 2 and the two comparison questions are not asked. Answers and reasons given on Response 1 are saved for Response 2 as well (`src/lib/identicalResponses.ts`). The comparison questions are saved with the note "Exact same response so cant be compared" and the answer row whose name says the responses are the same. If the comparison evaluator has no such row, nothing can be saved for it and it is not required.
+- Needs Calibrate (not in this change): the "Exact same response" row on the two comparison evaluators, and "No query" on the Urgency question. Both mean new evaluator versions and new jobs.
+- Not changed: the questions themselves, the probing question, the right panel's own look.
+
 ## v0.5.6 (not released)
 
 Slack note: The header above the questions no longer gets cut off: it shows the question number on one line and "Saves as you go" under it. The colours of the messages sit right at the bottom of the chat, with nothing showing underneath. The timeline shows only times, and a day when it is a different one from the day the ticket opened, so it takes less room. Its buttons are a little bigger to tap.

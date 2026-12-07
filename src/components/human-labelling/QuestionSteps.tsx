@@ -358,8 +358,8 @@ export function QuestionSteps({
   return (
     <div className="bg-[#FDFAF7] px-5 pb-5 font-[inherit] text-sm text-[#383838]">
       <div className="sticky top-0 z-[3] -mx-5 border-b border-[#E4DED5] bg-[#FDFAF7] px-5 pb-2 pt-2.5">
-        {/* Two rows: the count first, then how saving is going. On a wide screen the fold arrow sits at the right of the first row, so it leaves room for it. */}
-        <div data-tutorial="job-saved" className="flex flex-col gap-0.5 text-sm md:pr-9">
+        {/* Two rows: the count first, then how saving is going. On a wide screen the "Hide questions" button sits at the right of the first row, so it leaves room for it. */}
+        <div data-tutorial="job-saved" className="flex flex-col gap-0.5 text-sm md:pr-36">
           <span className="whitespace-nowrap text-[#6B655C]">{headLeft}</span>
           <span aria-live="polite" className="text-xs">
             <StatusText status={status} reasonNeeded={reasonNeeded} onRetry={onRetry} />

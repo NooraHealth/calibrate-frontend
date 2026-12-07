@@ -13,7 +13,7 @@ const MAX_PERCENT = 70;
  * The item on the left and the evaluators on the right of a labelling job,
  * each scrolling on its own. Stacked on a phone. A labeller can drag the
  * divider between them; someone only reading gets fixed widths and no divider.
- * Given `onToggleRightFolded` (a ticket job), an arrow on the divider folds the
+ * Given `onToggleRightFolded` (a ticket job), a "Hide questions" button folds the
  * evaluators away, leaving the item the whole row. They stay drawn, only
  * hidden, so nothing the labeller has typed is lost.
  */
@@ -73,12 +73,11 @@ export function JobItemColumns({
         <ResizeHandle onMouseDown={startDrag} label="Resize the columns" />
       )}
       {folded && (
-        <div className="relative hidden w-9 shrink-0 border-l border-border bg-background md:block">
+        <div className="hidden w-14 shrink-0 justify-center border-l border-border bg-background p-2 md:flex">
           <PaneFoldButton
             pane="questions"
             folded
             onClick={onToggleRightFolded}
-            className="left-1.5"
           />
         </div>
       )}
@@ -93,12 +92,13 @@ export function JobItemColumns({
       >
         {canFold && (
           <div className="sticky top-0 z-10 hidden h-0 md:block">
-            <PaneFoldButton
-              pane="questions"
-              folded={false}
-              onClick={onToggleRightFolded}
-              className="-top-3 right-0"
-            />
+            <div className="absolute -top-3 right-0">
+              <PaneFoldButton
+                pane="questions"
+                folded={false}
+                onClick={onToggleRightFolded}
+              />
+            </div>
           </div>
         )}
         {right}

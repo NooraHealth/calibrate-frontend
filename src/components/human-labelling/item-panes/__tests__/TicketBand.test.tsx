@@ -1,15 +1,10 @@
 import React from "react";
 import { act } from "@testing-library/react";
-import { toast } from "sonner";
 import { render, screen, setupUser, within } from "@/test-utils";
 import { istToMs, parseTicket } from "@/lib/ticketView";
 import { TicketBand, useBandHeight, type TicketFind } from "../TicketBand";
 import { TicketItemPane } from "../TicketItemPane";
 
-jest.mock("sonner", () => ({
-  toast: { success: jest.fn(), error: jest.fn() },
-}));
-jest.mock("../../../../lib/reportError", () => ({ reportError: jest.fn() }));
 
 const at = (s: string) => ({ at_ist: s, ts: istToMs(s) });
 const meta = [
@@ -50,21 +45,54 @@ const find = (over: Partial<TicketFind> = {}): TicketFind => ({
 describe("TicketBand", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("shows the title, the flags with their hover text, every case detail, and keeps the legend out of the band", async () => {
+  it("draws no title, no ticket id, no position and no Previous or Next", () => {
+    render(<TicketBand ticket={ticket} />);
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-id-chip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-position")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Previous|Next/ })).not.toBeInTheDocument();
+    // The emergency is never shown.
+    expect(screen.queryByTestId("flag-emergency")).not.toBeInTheDocument();
+    expect(screen.queryByText("Emergency")).not.toBeInTheDocument();
+  });
+
+  it("draws area, then language, then escalated and probed, as chips on one line that scrolls sideways", async () => {
     const user = setupUser();
-    render(<TicketBand ticket={ticket} ticketId={payload.name} />);
-    expect(screen.getByRole("heading", { name: "Help me" })).toBeInTheDocument();
-    for (const id of ["flag-emergency", "flag-escalated", "flag-probed"]) {
-      expect(screen.getByTestId(id)).toBeInTheDocument();
-    }
-    expect(screen.getByTestId("flag-escalated")).toHaveTextContent("Escalated · 19:30");
+    render(<TicketBand ticket={ticket} />);
+    const chips = screen.getByRole("list", { name: "Flags" });
+    expect(chips).toHaveClass("flex-nowrap", "overflow-x-auto");
+    expect(within(chips).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "anc edd",
+      "hindi",
+      "Escalated · 19:30",
+      "Probed",
+    ]);
+    expect(screen.getByTestId("chip-area")).toHaveClass("bg-[#E2F3EC]", "text-[#00634A]");
+    expect(screen.getByTestId("chip-language")).toHaveClass("bg-[#F1E8FB]");
     await user.hover(screen.getByTestId("flag-probed"));
     expect(await screen.findByText("The MSE asked a question")).toBeInTheDocument();
-    const facts = screen.getByRole("region", { name: "Case details" });
-    for (const label of ["Area", "State", "Language", "Expected due date", "Time until due", "Trimester", "Baby age"]) {
-      expect(within(facts).getByText(label)).toBeInTheDocument();
-    }
-    // The colours are drawn under the chat, so the band stays short.
+  });
+
+  it("says where an escalation went, and draws no chip row when nothing applies", () => {
+    const other = parseTicket(payload, [
+      ...meta.filter((m) => m.key !== "Escalated to"),
+      { key: "Escalated to", value: "Doctor" },
+    ])!;
+    const { unmount } = render(<TicketBand ticket={other} />);
+    expect(screen.getByTestId("flag-escalated")).toBeInTheDocument();
+    unmount();
+    const quiet = parseTicket(
+      { transcript: [{ role: "user", label: "User", kind: "message", content: "Hi", ...at("2026-11-16 19:05:00") }] },
+      [],
+    )!;
+    render(<TicketBand ticket={quiet} />);
+    expect(screen.queryByRole("list", { name: "Flags" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Ticket timeline" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-info")).not.toBeInTheDocument();
+  });
+
+  it("keeps the legend out of the band", () => {
+    render(<TicketBand ticket={ticket} />);
     expect(screen.queryByRole("list", { name: "Message colours" })).not.toBeInTheDocument();
   });
 
@@ -85,98 +113,87 @@ describe("TicketBand", () => {
     expect(swatch).toHaveClass("w-4", "h-3", "rounded-md");
   });
 
+  it("draws each timeline step as an icon and a time, with its name only in the hover text and the spoken label", async () => {
+    const user = setupUser();
+    render(<TicketBand ticket={ticket} onJump={jest.fn()} />);
+    const timeline = screen.getByRole("region", { name: "Ticket timeline" });
+    expect(timeline.querySelector("ol")).toHaveClass("flex-nowrap", "overflow-x-auto");
+    const opened = within(timeline).getByRole("button", { name: "Jump to opened, 16 Nov, 19:00" });
+    expect(opened).toHaveTextContent("19:00");
+    expect(opened.querySelector("svg")).not.toBeNull();
+    // Four steps: the probe is a chip above, not a step on the line.
+    expect(within(timeline).getAllByRole("button")).toHaveLength(4);
+    expect(within(timeline).queryByTestId("ticket-step-probed")).not.toBeInTheDocument();
+    // The name is not drawn, but it is in the hover text.
+    await user.hover(opened);
+    // The spoken text and the hover text.
+    expect(await screen.findAllByText("Opened")).toHaveLength(2);
+  });
+
+  it("writes the time taken on the line between two steps", () => {
+    render(<TicketBand ticket={ticket} onJump={jest.fn()} />);
+    // Opened 19:00, escalated 19:30, first reply 19:10 (so first reply comes before escalated), closed 22:00.
+    const gaps = screen.getAllByTestId(/^ticket-gap-/).map((g) => g.textContent);
+    expect(gaps).toEqual(["10 min", "20 min", "2h 30m"]);
+    expect(screen.queryByTestId("ticket-gap-closed")).not.toBeInTheDocument();
+  });
+
   it("shows each timeline step as a time, and adds the day only for a step on another day", () => {
     const multiDay = parseTicket(payload, [
       ...meta.filter((m) => m.key !== "Closed"),
       { key: "Closed", value: "2026-11-17 09:10:00" },
     ])!;
-    render(<TicketBand ticket={multiDay} ticketId="x" onJump={jest.fn()} />);
+    render(<TicketBand ticket={multiDay} onJump={jest.fn()} />);
     const timeline = screen.getByRole("region", { name: "Ticket timeline" });
-    expect(timeline).toHaveTextContent("Opened 19:00");
+    expect(timeline).toHaveTextContent("19:00");
     expect(timeline).not.toHaveTextContent("16 Nov");
-    expect(timeline).toHaveTextContent("Closed 17 Nov, 09:10");
+    expect(timeline).toHaveTextContent("17 Nov, 09:10");
+    expect(screen.getByTestId("ticket-gap-escalated")).toHaveTextContent("13h 40m");
     // The spoken name keeps the full day, whatever is drawn.
     expect(screen.getByRole("button", { name: "Jump to opened, 16 Nov, 19:00" })).toBeInTheDocument();
   });
 
+  it("jumps to a step's message, and draws plain steps with no jump", async () => {
+    const user = setupUser();
+    const onJump = jest.fn();
+    const { unmount } = render(<TicketBand ticket={ticket} onJump={onJump} />);
+    await user.click(screen.getByTestId("ticket-step-closed"));
+    expect(onJump).toHaveBeenCalledWith(expect.objectContaining({ key: "closed" }));
+    // The probed chip jumps to the question too.
+    await user.click(screen.getByRole("button", { name: /^Jump to probed/ }));
+    expect(onJump).toHaveBeenLastCalledWith(expect.objectContaining({ key: "probed" }));
+    unmount();
+    render(<TicketBand ticket={ticket} />);
+    const timeline = screen.getByRole("region", { name: "Ticket timeline" });
+    expect(within(timeline).queryByRole("button")).not.toBeInTheDocument();
+    expect(timeline).toHaveTextContent("Opened");
+  });
+
   it("makes every timeline button at least 28px tall, on a wide screen too", () => {
-    render(<TicketBand ticket={ticket} ticketId="x" onJump={jest.fn()} />);
+    render(<TicketBand ticket={ticket} onJump={jest.fn()} />);
     const buttons = within(screen.getByRole("region", { name: "Ticket timeline" })).getAllByRole("button");
     expect(buttons.length).toBeGreaterThan(0);
     for (const b of buttons) expect(b).toHaveClass("min-h-7", "noora:md:min-h-7");
   });
 
-  it("names its icon-only buttons, so a screen reader and a tooltip still say what they do", () => {
-    const nav = { position: 2, total: 5, hasPrev: true, hasNext: false, onPrev: jest.fn(), onNext: jest.fn() };
-    render(<TicketBand ticket={ticket} ticketId="x" nav={nav} />);
-    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 2 of 5");
-  });
-
-  it("says where an escalation went, and draws no flag row when nothing applies", () => {
-    const other = parseTicket(payload, [
-      ...meta.filter((m) => m.key !== "Escalated to"),
-      { key: "Escalated to", value: "Doctor" },
-    ])!;
-    const { unmount } = render(<TicketBand ticket={other} ticketId="x" />);
-    expect(screen.getByTestId("flag-escalated")).toBeInTheDocument();
-    unmount();
+  it("puts find at the right end of the chips row, and draws the row for find alone", () => {
     const quiet = parseTicket(
       { transcript: [{ role: "user", label: "User", kind: "message", content: "Hi", ...at("2026-11-16 19:05:00") }] },
       [],
     )!;
-    render(<TicketBand ticket={quiet} ticketId="" />);
-    expect(screen.queryByRole("list", { name: "Flags" })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("ticket-id-chip")).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Case details" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Ticket timeline" })).not.toBeInTheDocument();
-  });
-
-  it("falls back to the ticket's short id for a title when nobody wrote anything", () => {
-    const empty = parseTicket(
-      { transcript: [{ role: "assistant", label: "MSE", kind: "message", content: "Hi", ...at("2026-11-16 19:05:00") }] },
-      [],
-    )!;
-    render(<TicketBand ticket={empty} ticketId={payload.name} />);
-    expect(screen.getByRole("heading", { name: "Ticket 77286594" })).toBeInTheDocument();
-  });
-
-  it("steps between tickets with the buttons, and disables them at either end", async () => {
-    const user = setupUser();
-    const nav = { position: 1, total: 2, hasPrev: false, hasNext: true, onPrev: jest.fn(), onNext: jest.fn() };
-    render(<TicketBand ticket={ticket} ticketId="x" nav={nav} />);
-    expect(screen.getByTestId("ticket-position")).toHaveTextContent("Ticket 1 of 2");
-    expect(screen.getByRole("button", { name: /Previous/ })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: /Next/ }));
-    expect(nav.onNext).toHaveBeenCalledTimes(1);
-  });
-
-  it("copies the whole ticket id and says so, or says it could not", async () => {
-    const user = setupUser();
-    render(<TicketBand ticket={ticket} ticketId={payload.name} />);
-    const write = jest.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
-    const chip = screen.getByTestId("ticket-id-chip");
-    expect(chip).toHaveTextContent("77286594");
-    await user.click(chip);
-    expect(write).toHaveBeenCalledWith(payload.name);
-    expect(toast.success).toHaveBeenCalledWith("Ticket ID copied");
-
-    write.mockRejectedValue(new Error("no"));
-    await user.click(chip);
-    expect(toast.error).toHaveBeenCalledWith("Could not copy the ticket ID");
+    render(<TicketBand ticket={quiet} find={find()} />);
+    expect(screen.getByRole("button", { name: "Find in chat" })).toHaveClass("ml-auto");
   });
 
   it("opens find from its button, and the field steps, clears and closes", async () => {
     const user = setupUser();
     const closed = find();
-    const { rerender } = render(<TicketBand ticket={ticket} ticketId="x" find={closed} />);
+    const { rerender } = render(<TicketBand ticket={ticket} find={closed} />);
     await user.click(screen.getByRole("button", { name: "Find in chat" }));
     expect(closed.onOpen).toHaveBeenCalled();
 
     const open = find({ open: true, query: "baby", count: 3, cursor: 1, searching: true });
-    rerender(<TicketBand ticket={ticket} ticketId="x" find={open} />);
+    rerender(<TicketBand ticket={ticket} find={open} />);
     const box = screen.getByRole("searchbox", { name: "Find in chat" });
     expect(box).toHaveFocus();
     expect(screen.getByText("2 of 3")).toBeInTheDocument();
@@ -194,10 +211,10 @@ describe("TicketBand", () => {
     expect(open.onClose).toHaveBeenCalledTimes(1);
 
     const empty = find({ open: true });
-    rerender(<TicketBand ticket={ticket} ticketId="x" find={empty} />);
+    rerender(<TicketBand ticket={ticket} find={empty} />);
     await user.type(screen.getByRole("searchbox"), "{Escape}");
     expect(empty.onClose).toHaveBeenCalled();
-    rerender(<TicketBand ticket={ticket} ticketId="x" find={find({ open: true, query: "zz", searching: true, count: 0 })} />);
+    rerender(<TicketBand ticket={ticket} find={find({ open: true, query: "zz", searching: true, count: 0 })} />);
     expect(screen.getByText("No matches")).toBeInTheDocument();
   });
 });

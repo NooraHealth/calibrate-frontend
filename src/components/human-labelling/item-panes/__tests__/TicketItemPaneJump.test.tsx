@@ -223,7 +223,7 @@ describe("TicketItemPane version and switches", () => {
     window.history.replaceState(null, "", "/?noora_view=classic");
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(
-      within(screen.getByRole("region", { name: "Ticket timeline" })).getByText("Probed"),
+      within(screen.getByRole("list", { name: "Flags" })).getByText("Probed"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("ticket-step-probed")).not.toBeInTheDocument();
     expect(

@@ -52,6 +52,8 @@ export type TicketNote = {
   atIst: string;
   label: string;
   text: string;
+  /** The English translation, when there is one and it differs. */
+  english: string | null;
   variant: TicketNoteVariant;
 };
 
@@ -198,6 +200,25 @@ export function dayAndTime(at: string): string {
   return `${Number(at.slice(8, 10))} ${month}, ${hourMinute(at)}`;
 }
 
+/**
+ * How long it took to get from one time to the next, for the line between two
+ * timeline steps: "same time" under a minute, "12 min" under an hour,
+ * "1h 39m" under a day, then "2d 3h". Whole units are left off ("2h", not
+ * "2h 0m"). Empty when either time cannot be read.
+ */
+export function gapLabel(from: string, to: string): string {
+  const ms = istToMs(to) - istToMs(from);
+  if (Number.isNaN(ms)) return "";
+  const minutes = Math.floor(Math.max(ms, 0) / 60000);
+  if (minutes < 1) return "same time";
+  if (minutes < 60) return `${minutes} min`;
+  const join = (big: number, bigUnit: string, small: number, smallUnit: string) =>
+    small === 0 ? `${big}${bigUnit}` : `${big}${bigUnit} ${small}${smallUnit}`;
+  if (minutes < 24 * 60) return join(Math.floor(minutes / 60), "h", minutes % 60, "m");
+  const hours = Math.floor(minutes / 60);
+  return join(Math.floor(hours / 24), "d", hours % 24, "h");
+}
+
 /** "Mon, 16 Nov 2026" from "2026-11-16 19:01:00". */
 export function dayHeading(at: string): string {
   const y = Number(at.slice(0, 4));
@@ -218,6 +239,8 @@ function readTurn(turn: unknown): TicketEvent | null {
   const ts = typeof t.ts === "number" ? t.ts : istToMs(str(t.at_ist));
   const atIst = str(t.at_ist);
   const text = str(t.content).trim();
+  const versions = asRecord(t.versions);
+  const english = str(versions?.[ENGLISH_VERSION]).trim();
   if (kind === "note") {
     const label = str(t.label) || "Note";
     return text
@@ -228,13 +251,12 @@ function readTurn(turn: unknown): TicketEvent | null {
           atIst,
           label,
           text,
+          english: english && english !== text ? english : null,
           variant: noteVariant(label),
         }
       : null;
   }
   if (kind !== "message") return null;
-  const versions = asRecord(t.versions);
-  const english = str(versions?.[ENGLISH_VERSION]).trim();
   const label = str(t.label);
   const who =
     t.role === "user"
@@ -521,4 +543,27 @@ export function ticketRowSummary(
       .join(" ")
       .toLowerCase(),
   };
+}
+
+/** The candidate responses of a ticket, in the order they were sent, wherever they sit in the chat. */
+export function responseNotes(ticket: Ticket): TicketNote[] {
+  return [...ticket.earlier, ...ticket.during, ...ticket.later].filter(
+    (e): e is TicketNote => e.kind === "note" && e.variant === "response",
+  );
+}
+
+/**
+ * True only when Response 1 and Response 2 are both there and say exactly the
+ * same thing: the same text, trimmed, and the same English translation. Such a
+ * pair is drawn, and asked about, as one response.
+ */
+export function responsesAreIdentical(ticket: Ticket): boolean {
+  const notes = responseNotes(ticket);
+  const one = notes.find((n) => n.label.trim() === "Response 1");
+  const two = notes.find((n) => n.label.trim() === "Response 2");
+  if (!one || !two) return false;
+  return (
+    one.text.trim() === two.text.trim() &&
+    (one.english ?? "").trim() === (two.english ?? "").trim()
+  );
 }
