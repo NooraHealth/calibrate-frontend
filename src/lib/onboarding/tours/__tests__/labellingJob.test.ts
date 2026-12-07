@@ -151,12 +151,21 @@ describe("buildLabellingJobTour", () => {
 
   it.each([
     ["conversation", "Read the conversation"],
+    ["ticket", "Read the ticket"],
     ["llm-general", "Read the input and output"],
     ["stt", "Compare the transcripts"],
     ["tts", "Listen to the audio"],
     ["tool-call", "Compare the two answers"],
   ] as const)("opens a %s job with its own reading step", (kind, title) => {
     expect(build({ kind })[0].title).toBe(title);
+  });
+
+  it("says nothing of the Co-pilot or an AI in a ticket's walkthrough", () => {
+    const text = build({ kind: "ticket" })
+      .map((step) => `${step.title} ${step.description}`)
+      .join(" ");
+    expect(text.length).toBeGreaterThan(100);
+    expect(text).not.toMatch(/co-?pilot|\bAI\b|generat(?:e|ed)|\bdraft/i);
   });
 
   it("draws what a card names the way the page draws it", () => {
@@ -194,5 +203,96 @@ describe("buildLabellingJobTour", () => {
     const steps = build({ questions: [] });
     expect(titles(steps)).not.toContain("Check your progress");
     expect(steps[steps.length - 1].actionLabel).toBe("Start labelling");
+  });
+
+  describe("a ticket job that saves as it goes", () => {
+    const ticket = (o: Partial<Parameters<typeof buildLabellingJobTour>[0]> = {}) =>
+      build({ kind: "ticket", autosave: true, ...o });
+
+    it("follows the page in order and never mentions submitting", () => {
+      const steps = ticket({
+        hasItemDetails: true,
+        hasSummary: true,
+        commentsEnabled: true,
+        questions: [{ ...binary, reasoningMode: "optional" }],
+      });
+      expect(titles(steps)).toEqual([
+        "Pick a case",
+        "Read the ticket",
+        "Case details",
+        "Summary and profile",
+        "Answer the questions",
+        "Leave a comment",
+        "Your answers save as you go",
+        "Move to the next case",
+      ]);
+      const text = steps.map((s) => `${s.title} ${s.description}`).join(" ");
+      expect(text).not.toMatch(/submit your answers|press this to submit/i);
+      expect(steps[steps.length - 1].actionLabel).toBe("Start labelling");
+    });
+
+    it("points each step at a part of the page that carries its anchor", () => {
+      const anchors = ticket({ hasItemDetails: true, hasSummary: true, commentsEnabled: true, questions: [{ ...binary, reasoningMode: "optional" }] }).map((s) => s.anchor);
+      expect(anchors).toEqual([
+        '[data-tutorial="case-list"]',
+        '[data-tutorial="job-item"]',
+        '[data-tutorial="item-details"]',
+        '[data-tutorial="job-summary"]',
+        '[data-tutorial="job-open-question"]',
+        '[data-tutorial="job-comments"]',
+        '[data-tutorial="job-saved"]',
+        '[data-tutorial="case-list"]',
+      ]);
+    });
+
+    it("leaves out what the ticket does not have", () => {
+      const steps = ticket({ questions: [binary] });
+      expect(titles(steps)).toEqual(["Pick a case", "Read the ticket", "Answer the questions", "Your answers save as you go", "Move to the next case"]);
+    });
+
+    it("names the two answers, and says nothing of a rating's numbers", () => {
+      const q = [
+        { ...binary, trueLabel: "Accurate", falseLabel: "Not accurate" },
+        { ...rating, scaleMin: 0, scaleMax: 3 },
+      ];
+      const d = ticket({ questions: q }).find((s) => s.title === "Answer the questions")!.description;
+      expect(d).toContain(">Accurate</span>");
+      expect(d).toContain(">Not accurate</span>");
+      expect(d).toContain("each one has a short description");
+      expect(d).not.toMatch(/lowest|highest|\b0\b|\b3\b/);
+    });
+
+    it("scrolls the questions back to the top before pointing at the save line", async () => {
+      const column = document.createElement("div");
+      column.style.overflowY = "auto";
+      Object.defineProperty(column, "scrollHeight", { value: 500, configurable: true });
+      Object.defineProperty(column, "clientHeight", { value: 100, configurable: true });
+      column.scrollTop = 80;
+      const line = document.createElement("div");
+      line.setAttribute("data-tutorial", "job-saved");
+      column.appendChild(line);
+      document.body.appendChild(column);
+      const step = ticket({ questions: [binary] }).find((s) => s.title === "Your answers save as you go")!;
+      await step.prepare?.();
+      expect(column.scrollTop).toBe(0);
+      column.remove();
+      // With nothing to scroll it simply carries on.
+      await step.prepare?.();
+    });
+
+    it("says a required reason is listed in the review, and an optional one is optional, inside the questions step", () => {
+      const req = ticket({ questions: [{ ...binary, reasoningMode: "required" }] }).find((s) => s.title === "Answer the questions")!.description;
+      expect(req).toContain("lists any left blank");
+      const opt = ticket({ questions: [{ ...binary, reasoningMode: "optional" }] }).find((s) => s.title === "Answer the questions")!.description;
+      expect(opt).toContain("which is optional");
+      const none = ticket({ questions: [binary] }).find((s) => s.title === "Answer the questions")!.description;
+      expect(none).not.toContain("reason");
+      expect(titles(ticket({ questions: [{ ...binary, reasoningMode: "optional" }] }))).not.toContain("Add a reason");
+    });
+
+    it("has no saving step when there are no questions, and keeps the other jobs' tour for a ticket without autosave", () => {
+      expect(titles(ticket({ questions: [] }))).not.toContain("Your answers save as you go");
+      expect(titles(build({ kind: "ticket" }))).toContain("Submit your answers");
+    });
   });
 });

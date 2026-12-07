@@ -1395,7 +1395,7 @@ export function ResizeHandle({
       aria-orientation="vertical"
       aria-label={label}
       onMouseDown={onMouseDown}
-      className="hidden md:block w-1 shrink-0 cursor-col-resize bg-border hover:bg-accent active:bg-accent transition-colors"
+      className="hidden md:block w-1 shrink-0 cursor-col-resize bg-border hover:bg-accent active:bg-accent transition-colors noora:w-px noora:bg-outline-variant noora:hover:w-1 noora:hover:bg-secondary noora:active:bg-secondary"
     />
   );
 }
