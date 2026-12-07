@@ -2,6 +2,7 @@ import {
   buildSteps,
   fallbackColour,
   stepOptions,
+  inTicketOrder,
   ticketSectionFor,
   type StepEvaluator,
 } from "../questionSteps";
@@ -25,6 +26,38 @@ describe("ticketSectionFor", () => {
   });
   it("returns null for an unknown question", () => {
     expect(ticketSectionFor("Something else")).toBeNull();
+  });
+});
+
+describe("where the escalation and probing questions sit", () => {
+  it("asks about escalation with the user's message and probing under each response", () => {
+    expect(ticketSectionFor("Medical officer escalation required")).toBe("The user's message");
+    expect(ticketSectionFor("Response 1 – Probing needed and done")).toBe("Response 1");
+    expect(ticketSectionFor("Response 2 – Probing needed and done")).toBe("Response 2");
+    expect(ticketSectionFor("Probing needed and done")).toBeNull();
+    expect(ticketSectionFor("How the MSE handled it")).toBeNull();
+  });
+
+  it("puts the questions in the table's order, so no heading comes twice", () => {
+    const names = [
+      "Clinical preference between responses",
+      "Response 2 – Probing needed and done",
+      "Response 1 – Clinical accuracy",
+      "Medical officer escalation required",
+      "Symptoms or concerns reported by the user",
+    ].map((name) => ({ name }));
+    expect(inTicketOrder(names).map((n) => n.name)).toEqual([
+      "Symptoms or concerns reported by the user",
+      "Medical officer escalation required",
+      "Response 1 – Clinical accuracy",
+      "Response 2 – Probing needed and done",
+      "Clinical preference between responses",
+    ]);
+  });
+
+  it("leaves a job with any question the table does not know in the order it came", () => {
+    const names = [{ name: "Urgency of the case" }, { name: "Something else" }, { name: "Symptoms or concerns reported by the user" }];
+    expect(inTicketOrder(names)).toBe(names);
   });
 });
 

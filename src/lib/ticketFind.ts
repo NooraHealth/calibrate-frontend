@@ -1,4 +1,10 @@
-import type { Ticket, TicketEvent, TicketStep } from "./ticketView";
+import {
+  responseNotes,
+  responsesAreIdentical,
+  type Ticket,
+  type TicketEvent,
+  type TicketStep,
+} from "./ticketView";
 
 /**
  * Every place on a ticket a reader can be taken to, in the order they happen:
@@ -21,14 +27,15 @@ export const MIN_FIND_LENGTH = 2;
 
 /**
  * The pieces of an event's words the page draws, in the order it draws them.
- * With the translation on it comes first and the original sits underneath.
+ * The translation always comes first and the original sits underneath.
  * A file with no words of its own draws none.
  */
-export function shownTexts(e: TicketEvent, showEnglish: boolean): string[] {
-  if (e.kind === "note") return [e.text];
+export function shownTexts(e: TicketEvent): string[] {
+  if (e.kind === "note")
+    return e.english !== null ? [e.english, e.text] : [e.text];
   if (e.kind !== "message") return [];
   if (e.media && e.placeholder) return [];
-  const translated = showEnglish && !e.placeholder && e.english !== null;
+  const translated = !e.placeholder && e.english !== null;
   return translated ? [e.english as string, e.text] : [e.text];
 }
 
@@ -61,14 +68,18 @@ export type FindHit = {
 export function findOccurrences(
   ticket: Ticket,
   query: string,
-  showEnglish: boolean,
 ): FindHit[] {
   const q = query.trim().toLowerCase();
   if (q.length < MIN_FIND_LENGTH) return [];
   const hits: FindHit[] = [];
+  // Two identical responses are drawn as one, so the second is not a place to go.
+  const hidden = responsesAreIdentical(ticket)
+    ? responseNotes(ticket)[1].id
+    : null;
   for (const e of [...ticket.earlier, ...ticket.during, ...ticket.later]) {
+    if (e.id === hidden) continue;
     let nth = 0;
-    for (const text of shownTexts(e, showEnglish)) {
+    for (const text of shownTexts(e)) {
       for (let k = occurrenceStarts(text, q).length; k > 0; k--) {
         hits.push({ id: e.id, nth: nth++ });
       }

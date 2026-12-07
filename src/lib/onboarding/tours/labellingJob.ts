@@ -251,10 +251,10 @@ function buildTicketTour({
   if (hasSummary)
     steps.push({
       anchor: '[data-tutorial="job-summary"]',
-      side: "left",
+      side: "bottom",
       title: "Summary and profile",
       description:
-        "What the user asked and what is known about them. Use the arrow to open or fold it",
+        "The tabs under the timeline hold what the user asked and what is known about them. Use the arrow at the end of the tabs to hide or show them",
     });
   if (questions.length > 0) {
     const how = [
@@ -299,12 +299,11 @@ function buildTicketTour({
         "This line says Saving or Saved. There is no Submit button, and what you have answered is kept if you close the page",
     });
   steps.push({
-    anchor: '[data-tutorial="job-save"]',
-    side: "bottom",
-    align: "end",
+    anchor: '[data-tutorial="case-list"]',
+    side: "right",
     title: "Move to the next case",
     description:
-      "After the last question a short review lists anything left blank. Then use Next case here, or Previous and Next above the chat",
+      "After the last question a short review lists anything left blank, with a button to go to the next case. You can also pick any case from this list at any time",
     actionLabel: "Start labelling",
   });
   return {

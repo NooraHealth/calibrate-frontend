@@ -132,6 +132,7 @@ type RowProps = {
 
 function StepRow({
   step,
+  index,
   isCurrent,
   prevKey,
   nextKey,
@@ -146,15 +147,24 @@ function StepRow({
   const picked = pickedOption(step);
   const colour = colourOf(picked);
 
-  const pinStyle = answered
-    ? { backgroundColor: colour, borderColor: colour }
-    : undefined;
-  let pinClass =
-    "absolute left-[3px] top-[7px] z-[1] h-3.5 w-3.5 rounded-full border-2 border-[#BFB8AC] bg-[#FDFAF7]";
-  if (isCurrent) {
-    pinClass =
-      "absolute left-px top-1.5 z-[1] h-[18px] w-[18px] rounded-full border-[5px] border-[#00607F] bg-white";
-  }
+  // The mark at the start of a row: a green tick once answered, a hollow circle
+  // before that. The open question carries a blue bar on its block instead.
+  const mark = (
+    <span
+      aria-hidden="true"
+      data-testid={`pin-${step.uuid}`}
+      data-state={isCurrent ? "current" : answered ? "answered" : "upcoming"}
+      className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full ${
+        answered ? "bg-[#00956E] text-white" : "border-2 border-[#B9B2A8]"
+      }`}
+    >
+      {answered && (
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+          <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
 
   const showReasonBox =
     answered &&
@@ -171,37 +181,38 @@ function StepRow({
     <li
       id={`question-${step.uuid}`}
       data-tutorial={isCurrent ? "job-open-question" : undefined}
-      className={`relative pl-7 scroll-mt-[var(--ticket-card-height,0px)] ${isCurrent ? "pb-2.5" : ""}`}
+      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-[#E4DED5] first:border-t-0"
     >
-      <span
-        aria-hidden="true"
-        data-testid={`pin-${step.uuid}`}
-        data-state={isCurrent ? "current" : answered ? "answered" : "upcoming"}
-        className={pinClass}
-        style={isCurrent ? undefined : pinStyle}
-      />
       {!isCurrent ? (
         <button
           type="button"
           onClick={() => onOpen(step.key)}
-          className={`flex min-h-7 w-full cursor-pointer items-baseline justify-between gap-4 rounded py-[3px] text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#00607F] ${
+          className={`flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-9 ${
             answered ? "text-[#383838]" : "text-[#6B655C]"
           } ${step.missing ? "text-[#9C1F18]" : ""}`}
         >
-          <span>{step.name}</span>
-          {picked && <span className="text-right font-semibold text-[#383838]">{picked.label}</span>}
+          {mark}
+          <span className="min-w-0 flex-1">{step.name}</span>
+          {picked && (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-white px-2.5 py-0.5 text-xs font-medium text-[#383838]" style={{ borderColor: colour }}>
+              <i aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: colour }} />
+              {picked.label}
+            </span>
+          )}
         </button>
       ) : (
         <div
-          className={
-            step.missing ? "rounded-[10px] outline outline-2 outline-[#9C1F18] -outline-offset-2 px-2 -mx-2" : ""
-          }
+          data-testid="open-question"
+          className={`border-l-[3px] border-l-[#00B9EA] bg-white px-3.5 py-3 ${
+            step.missing ? "outline outline-2 -outline-offset-2 outline-[#9C1F18]" : ""
+          }`}
         >
-          <h3 className="m-0 pt-0.5 text-[17px] font-semibold leading-[1.3] text-[#383838]">
+          <p className="m-0 text-xs font-semibold text-[#00607F]">Question {index + 1}</p>
+          <h3 className="m-0 mt-0.5 text-sm font-semibold leading-[1.35] text-[#383838]">
             {step.name}
           </h3>
           {step.description && (
-            <p className="mt-1 text-sm text-[#6B655C]">{step.description}</p>
+            <p className="mt-0.5 text-xs text-[#6B655C]">{step.description}</p>
           )}
           {step.help && (
             <div className="mt-1">
@@ -248,6 +259,7 @@ function StepRow({
                     on ? "font-semibold" : ""
                   } ${helpOpen ? "justify-between" : ""}`}
                 >
+                  <i aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c }} />
                   <span>
                     <span>{o.label}</span>
                     {helpOpen && o.description && (
@@ -358,8 +370,8 @@ export function QuestionSteps({
   return (
     <div className="bg-[#FDFAF7] px-5 pb-5 font-[inherit] text-sm text-[#383838]">
       <div className="sticky top-0 z-[3] -mx-5 border-b border-[#E4DED5] bg-[#FDFAF7] px-5 pb-2 pt-2.5">
-        {/* Two rows: the count first, then how saving is going. On a wide screen the fold arrow sits at the right of the first row, so it leaves room for it. */}
-        <div data-tutorial="job-saved" className="flex flex-col gap-0.5 text-sm md:pr-9">
+        {/* Two rows: the count first, then how saving is going. On a wide screen the "Hide questions" button sits at the right of the first row, so it leaves room for it. */}
+        <div data-tutorial="job-saved" className="flex flex-col gap-0.5 text-sm md:pr-36">
           <span className="whitespace-nowrap text-[#6B655C]">{headLeft}</span>
           <span aria-live="polite" className="text-xs">
             <StatusText status={status} reasonNeeded={reasonNeeded} onRetry={onRetry} />
@@ -371,36 +383,101 @@ export function QuestionSteps({
           Connection lost. Your answers are kept in this browser and will be saved once you are back online
         </div>
       )}
-      <div className="relative mt-3">
-        <div
-          aria-hidden="true"
-          className="absolute bottom-3.5 left-[9px] top-3.5 w-0.5 bg-[#E4DED5]"
-        />
-        <ol data-tutorial="job-question" className="relative m-0 list-none p-0">
-          {steps.map((step, i) => {
-            const prev = i > 0 ? steps[i - 1] : null;
-            const newSection =
-              !!step.section && step.section !== (prev ? prev.section : undefined);
-            return (
-              <SectionAndRow
-                key={step.key}
-                label={newSection ? step.section ?? null : null}
-              >
-                <StepRow
-                  step={step}
-                  index={i}
-                  total={total}
-                  isCurrent={step.key === currentKey}
-                  prevKey={prev ? prev.key : null}
-                  nextKey={i < total - 1 ? steps[i + 1].key : null}
-                  onOpen={onOpen}
-                  onPick={onPick}
-                  onComment={onComment}
-                />
-              </SectionAndRow>
-            );
-          })}
-        </ol>
+      <div data-tutorial="job-question" className="mt-1">
+        {groupSteps(steps).map((g) => {
+          const open = !g.label || g.items.some(({ step }) => step.key === currentKey);
+          const done = g.items.filter(({ step }) => isAnswered(step)).length;
+          const complete = done === g.items.length;
+          const jumpTo = (g.items.find(({ step }) => !isAnswered(step)) ?? g.items[0]).step.key;
+          const count = (
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-[#6B655C]">
+              {done} of {g.items.length}
+              {complete && (
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#00956E] text-white"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                    <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              )}
+            </span>
+          );
+          return (
+            <section
+              key={g.items[0].step.key}
+              data-testid="question-section"
+              data-open={open ? "true" : "false"}
+              className="mt-3 overflow-hidden rounded-xl border border-[#D9D2C8] bg-[#F7F4EF]"
+            >
+              {g.label &&
+                (open ? (
+                  <div
+                    data-testid="section-label"
+                    className="flex items-center justify-between gap-2 border-b border-[#D9D2C8] bg-[#EAE5DC] px-3.5 py-2.5 text-sm font-semibold text-[#383838]"
+                  >
+                    <h3 className="m-0 text-sm font-semibold">{g.label}</h3>
+                    {count}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="section-label"
+                    aria-expanded="false"
+                    onClick={() => onOpen(jumpTo)}
+                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-semibold text-[#383838] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-10"
+                  >
+                    <span>{g.label}</span>
+                    <span className="inline-flex items-center gap-2">
+                      {count}
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B655C" strokeWidth="2.5" aria-hidden="true">
+                        <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                ))}
+              {!open && done > 0 && (
+                <ol aria-label={`${g.label}, answered`} className="m-0 list-none p-0">
+                  {g.items
+                    .filter(({ step }) => isAnswered(step))
+                    .map(({ step, i }) => (
+                      <StepRow
+                        key={step.key}
+                        step={step}
+                        index={i}
+                        total={total}
+                        isCurrent={false}
+                        prevKey={i > 0 ? steps[i - 1].key : null}
+                        nextKey={i < total - 1 ? steps[i + 1].key : null}
+                        onOpen={onOpen}
+                        onPick={onPick}
+                        onComment={onComment}
+                      />
+                    ))}
+                </ol>
+              )}
+              {open && (
+                <ol className="m-0 list-none p-0">
+                  {g.items.map(({ step, i }) => (
+                    <StepRow
+                      key={step.key}
+                      step={step}
+                      index={i}
+                      total={total}
+                      isCurrent={step.key === currentKey}
+                      prevKey={i > 0 ? steps[i - 1].key : null}
+                      nextKey={i < total - 1 ? steps[i + 1].key : null}
+                      onOpen={onOpen}
+                      onPick={onPick}
+                      onComment={onComment}
+                    />
+                  ))}
+                </ol>
+              )}
+            </section>
+          );
+        })}
       </div>
       {(showReview || (completedOnOpen && total > 0)) && (
       <section
@@ -472,29 +549,20 @@ export function QuestionSteps({
   );
 }
 
-/** A step row, with its section label row in front when the section changes. */
-function SectionAndRow({
-  label,
-  children,
-}: {
-  label: string | null;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      {label && (
-        <li
-          data-testid="section-label"
-          className="relative pl-7 pt-3 text-sm font-semibold text-[#6B655C]"
-        >
-          <span
-            aria-hidden="true"
-            className="absolute bottom-0 left-[9px] top-0 w-0.5 border-l-2 border-dotted border-[#BFB8AC] bg-[#FDFAF7]"
-          />
-          {label}
-        </li>
-      )}
-      {children}
-    </>
-  );
+type StepGroup = { label: string | null; items: { step: Step; i: number }[] };
+
+/**
+ * Steps grouped by section, in the order each section first appears. A section
+ * whose questions are not next to each other in the list (an old job lists them
+ * in Calibrate's own order) is still one group, so its heading is drawn once.
+ */
+function groupSteps(steps: Step[]): StepGroup[] {
+  const groups: StepGroup[] = [];
+  steps.forEach((step, i) => {
+    const label = step.section ?? null;
+    const same = groups.find((g) => g.label === label);
+    if (same) same.items.push({ step, i });
+    else groups.push({ label, items: [{ step, i }] });
+  });
+  return groups;
 }
