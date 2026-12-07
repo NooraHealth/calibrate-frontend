@@ -50,12 +50,12 @@ describe("QuestionSteps", () => {
     expect(document.querySelector('[data-tutorial="job-question"]')).not.toBeNull();
     expect(document.getElementById("question-u-a")).not.toBeNull();
     expect(screen.getByTestId("pin-u-a")).toHaveAttribute("data-state", "answered");
-    expect(screen.getByTestId("pin-u-b")).toHaveAttribute("data-state", "current");
+    expect(screen.getByTestId("open-question")).toHaveTextContent("Question 2");
   });
 
   it("opens only the section holding the current question, folding the rest to one line", () => {
     setup();
-    const [safety, tone] = screen.getAllByTestId("section-label");
+    const [safety, tone] = screen.getAllByTestId("question-section");
     expect(safety).toHaveAttribute("data-open", "true");
     expect(tone).toHaveAttribute("data-open", "false");
     expect(safety).toHaveTextContent("1 of 2");
@@ -76,6 +76,7 @@ describe("QuestionSteps", () => {
     expect(p.onOpen).toHaveBeenCalledWith("c");
     const done = screen.getByRole("button", { name: /Done/ });
     expect(done).toHaveTextContent("1 of 1");
+    expect(done.querySelector("svg path")).not.toBeNull();
     await setupUser().click(done);
     expect(p.onOpen).toHaveBeenCalledWith("d");
   });
@@ -91,10 +92,16 @@ describe("QuestionSteps", () => {
     });
     expect(screen.getAllByTestId("section-label")).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Message" })).toHaveTextContent("Message");
-    expect(document.getElementById("question-u-c")).not.toBeNull();
+    expect(screen.getAllByTestId("question-section")).toHaveLength(2);
   });
 
-  it("draws steps with no section with no heading", () => {
+  it("puts the answered mark at the start of a row", () => {
+    setup();
+    const row = screen.getByRole("button", { name: /Q a/ });
+    expect(row.firstElementChild).toBe(screen.getByTestId("pin-u-a"));
+  });
+
+  it("draws steps with no section as one card with no heading", () => {
     setup({ steps: [step({ key: "a" }), step({ key: "b" })], currentKey: "a" });
     expect(screen.queryByTestId("section-label")).toBeNull();
     expect(screen.getByRole("button", { name: /Q b/ })).toBeInTheDocument();
