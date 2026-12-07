@@ -62,6 +62,23 @@ describe("QuestionSteps", () => {
     expect(document.getElementById("question-u-c")).toBeNull();
   });
 
+  it("keeps the answered questions of a folded section visible as a preview, and opens one on click", async () => {
+    const p = setup({
+      steps: [
+        step({ key: "a", section: "Safety" }),
+        step({ key: "b", section: "Tone", value: true }),
+        step({ key: "c", section: "Tone" }),
+      ],
+      currentKey: "a",
+    });
+    const preview = screen.getByRole("list", { name: "Tone, answered" });
+    expect(within(preview).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(preview).getByRole("button", { name: /Q b/ })).toHaveTextContent("Yes");
+    expect(screen.queryByRole("button", { name: /Q c/ })).toBeNull();
+    await setupUser().click(within(preview).getByRole("button", { name: /Q b/ }));
+    expect(p.onOpen).toHaveBeenCalledWith("b");
+  });
+
   it("jumps to the first unanswered question of a folded section, and shows a tick once it is complete", async () => {
     const p = setup({
       steps: [
