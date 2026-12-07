@@ -30,16 +30,18 @@ describe("ticketSectionFor", () => {
 });
 
 describe("where the escalation and probing questions sit", () => {
-  it("asks about escalation with the user's message and probing with the comparison", () => {
+  it("asks about escalation with the user's message and probing under each response", () => {
     expect(ticketSectionFor("Medical officer escalation required")).toBe("The user's message");
-    expect(ticketSectionFor("Probing needed and done")).toBe("Compare the responses");
+    expect(ticketSectionFor("Response 1 – Probing needed and done")).toBe("Response 1");
+    expect(ticketSectionFor("Response 2 – Probing needed and done")).toBe("Response 2");
+    expect(ticketSectionFor("Probing needed and done")).toBeNull();
     expect(ticketSectionFor("How the MSE handled it")).toBeNull();
   });
 
   it("puts the questions in the table's order, so no heading comes twice", () => {
     const names = [
       "Clinical preference between responses",
-      "Probing needed and done",
+      "Response 2 – Probing needed and done",
       "Response 1 – Clinical accuracy",
       "Medical officer escalation required",
       "Symptoms or concerns reported by the user",
@@ -48,7 +50,7 @@ describe("where the escalation and probing questions sit", () => {
       "Symptoms or concerns reported by the user",
       "Medical officer escalation required",
       "Response 1 – Clinical accuracy",
-      "Probing needed and done",
+      "Response 2 – Probing needed and done",
       "Clinical preference between responses",
     ]);
   });

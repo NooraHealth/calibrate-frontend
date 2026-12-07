@@ -118,8 +118,8 @@ describe("TicketInfoTabs", () => {
     expect(open.className).not.toMatch(/rounded|shadow/);
     expect(open.className).not.toMatch(/bg-/);
     expect(screen.getByTestId("ticket-info")).toHaveClass("bg-background");
-    // What the tab shows is faded, close to the chat colour.
-    expect(screen.getByRole("tabpanel")).toHaveClass("bg-[#F1EFEB]");
+    // What the tab shows fades from the band colour, and stops short of the chat colour.
+    expect(screen.getByRole("tabpanel")).toHaveClass("bg-linear-to-b", "to-[#F3F1ED]");
   });
 
   it("uses a generic icon for a fact with no icon of its own", () => {

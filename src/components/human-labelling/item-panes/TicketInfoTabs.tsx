@@ -183,7 +183,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
         data-testid="ticket-tabpanel"
         // Focusable, so someone using a keyboard can scroll a long text. Never taller than about four lines.
         tabIndex={0}
-        className={`max-h-20 overflow-y-auto overscroll-contain bg-[#F1EFEB] px-4 py-2 text-sm leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
+        className={`max-h-20 overflow-y-auto overscroll-contain bg-linear-to-b from-background to-[#F3F1ED] px-4 py-2 noora:from-surface-lowest text-sm leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
       >
         {empty ? (
           <p data-testid="ticket-tab-none" className="text-muted-foreground">
