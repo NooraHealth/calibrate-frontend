@@ -247,6 +247,13 @@ describe("TicketBand", () => {
     expect(kids[2]).toHaveClass("flex-none", "ml-auto");
   });
 
+  it("keeps room for what was typed when there are no matches", () => {
+    render(<TicketBand ticket={ticket} find={find({ open: true, query: "zzzz", count: 0, searching: true })} />);
+    expect(screen.getByRole("searchbox", { name: "Find in chat" })).toHaveValue("zzzz");
+    expect(screen.getByRole("searchbox", { name: "Find in chat" })).toHaveClass("min-w-[6rem]");
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+  });
+
   it("opens find from its button, and the field steps, clears and closes", async () => {
     const user = setupUser();
     const closed = find();

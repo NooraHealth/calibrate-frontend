@@ -190,9 +190,9 @@ function FindField({ find }: { find: TicketFind }) {
     <div
       role="search"
       aria-label="Find in chat"
-      className="flex w-[260px] max-w-[65%] shrink-0 items-center justify-end"
+      className="flex w-[340px] max-w-[65%] shrink-0 items-center justify-end"
     >
-      <div className="flex w-full max-w-[220px] items-center gap-1.5 border-b-2 border-secondary px-1 text-sm">
+      <div className="flex w-full max-w-[320px] items-center gap-1.5 border-b-2 border-secondary px-1 text-sm">
         <Svg size={15}>
           <circle cx="11" cy="11" r="6" />
           <path d="M20 20l-4.5-4.5" />
@@ -215,7 +215,7 @@ function FindField({ find }: { find: TicketFind }) {
               else onClose();
             }
           }}
-          className="min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
+          className="min-w-[6rem] flex-1 bg-transparent py-2 text-sm text-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
         />
         <span
           aria-live="polite"

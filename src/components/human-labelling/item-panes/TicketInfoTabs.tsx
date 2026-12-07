@@ -93,11 +93,8 @@ const TAB_LABELS: Record<TabId, string> = {
 
 const TAB_ORDER: TabId[] = ["details", "summary", "profile"];
 
-/** The band's own colour: the open tab wears it, and the panel starts from it so the two read as one. */
-const TAB_BG = "bg-background noora:bg-surface-lowest";
-/** The panel stays close to the band's colour, with only a faint fade towards the chat. */
-const PANEL_BG =
-  "bg-linear-to-b from-background to-[#FCFBF9] noora:from-surface-lowest noora:to-[#FCFBF9]";
+/** The same ground as Overview and Timeline: the tabs and their panel are the third group of the band, not a box of their own. */
+const GROUP_BG = "bg-background noora:bg-surface-lowest";
 
 /**
  * The three small panels under the band: the case details, the summary of what
@@ -137,19 +134,19 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
       aria-label="Ticket information"
       data-tutorial="job-summary"
       data-testid="ticket-info"
-      className="mt-1 -mx-4 md:-mx-6"
+      className={`mt-1.5 -mx-4 md:-mx-6 ${GROUP_BG}`}
     >
       <div
         role="tablist"
         aria-label="Ticket information"
         onKeyDown={onKeyDown}
-        className="flex items-end gap-0.5 overflow-x-auto border-t border-border bg-[#F8F6F3] px-4 pt-1 md:px-6"
+        className="flex items-stretch gap-0.5 overflow-x-auto border-t border-border px-4 pt-1 md:px-6"
       >
         {TAB_ORDER.map((id, i) => {
           const on = id === active;
           const next = TAB_ORDER[i + 1];
           return (
-            <span key={id} className="flex shrink-0 items-end gap-0.5">
+            <span key={id} className="flex shrink-0 items-center gap-0.5">
               <button
                 id={`ticket-tab-${id}`}
                 type="button"
@@ -158,10 +155,10 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
                 aria-controls="ticket-tabpanel"
                 tabIndex={on ? 0 : -1}
                 onClick={() => setActive(id)}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30 noora:focus-visible:ring-secondary ${
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30 noora:focus-visible:ring-secondary ${
                   on
-                    ? `h-8 rounded-t-[10px] ${TAB_BG} font-semibold text-[#00607F] shadow-[0_-1px_0_#E3E0DB,-1px_0_0_#E3E0DB,1px_0_0_#E3E0DB]`
-                    : "mb-0 h-7 rounded-lg font-medium text-muted-foreground hover:bg-black/5 noora:max-md:h-11"
+                    ? "h-9 border-b-2 border-[#00607F] font-semibold text-[#00607F]"
+                    : "h-9 border-b-2 border-transparent font-medium text-muted-foreground hover:text-foreground noora:max-md:h-11"
                 }`}
               >
                 <Svg>{TAB_ICONS[id]}</Svg>
@@ -172,7 +169,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
                 <span
                   aria-hidden
                   data-testid="ticket-tab-divider"
-                  className="mb-2 h-3.5 w-px bg-[#CFC9C1]"
+                  className="h-3.5 w-px bg-[#CFC9C1]"
                 />
               )}
             </span>
@@ -186,7 +183,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
         data-testid="ticket-tabpanel"
         // Focusable, so someone using a keyboard can scroll a long text. Never taller than about four lines.
         tabIndex={0}
-        className={`max-h-20 overflow-y-auto overscroll-contain border-b border-border ${PANEL_BG} px-4 py-2 text-sm leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
+        className={`max-h-20 overflow-y-auto overscroll-contain px-4 pb-2 pt-1.5 text-sm leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
       >
         {empty ? (
           <p data-testid="ticket-tab-none" className="text-muted-foreground">

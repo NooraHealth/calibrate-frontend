@@ -113,6 +113,15 @@ describe("TicketInfoTabs", () => {
     expect(screen.queryAllByTestId("ticket-tab-divider")).toHaveLength(0);
   });
 
+  it("draws the open tab flat on the band's own ground, with an underline and no box around it", () => {
+    render(<TicketInfoTabs ticket={full()} />);
+    const open = screen.getByRole("tab", { name: "Case details" });
+    expect(open).toHaveClass("border-b-2", "border-[#00607F]");
+    expect(open.className).not.toMatch(/rounded|shadow/);
+    expect(screen.getByTestId("ticket-info")).toHaveClass("bg-background");
+    expect(screen.getByRole("tabpanel").className).not.toMatch(/bg-/);
+  });
+
   it("uses a generic icon for a fact with no icon of its own", () => {
     const t = build([user], [{ key: "Baby age", value: "2 months" }]);
     render(<TicketInfoTabs ticket={t} />);
