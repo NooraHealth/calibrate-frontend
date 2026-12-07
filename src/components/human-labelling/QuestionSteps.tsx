@@ -181,7 +181,7 @@ function StepRow({
     <li
       id={`question-${step.uuid}`}
       data-tutorial={isCurrent ? "job-open-question" : undefined}
-      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-[#EEEAE5] first:border-t-0"
+      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-[#E4DED5] first:border-t-0"
     >
       {!isCurrent ? (
         <button
@@ -409,13 +409,13 @@ export function QuestionSteps({
               key={g.items[0].step.key}
               data-testid="question-section"
               data-open={open ? "true" : "false"}
-              className="mt-3 overflow-hidden rounded-xl border border-[#E4DED5] bg-white"
+              className="mt-3 overflow-hidden rounded-xl border border-[#D9D2C8] bg-[#F7F4EF]"
             >
               {g.label &&
                 (open ? (
                   <div
                     data-testid="section-label"
-                    className="flex items-center justify-between gap-2 border-b border-[#E4DED5] bg-[#F1ECE5] px-3.5 py-2.5 text-sm font-semibold text-[#383838]"
+                    className="flex items-center justify-between gap-2 border-b border-[#D9D2C8] bg-[#EAE5DC] px-3.5 py-2.5 text-sm font-semibold text-[#383838]"
                   >
                     <h3 className="m-0 text-sm font-semibold">{g.label}</h3>
                     {count}
