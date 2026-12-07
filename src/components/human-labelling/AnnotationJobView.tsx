@@ -2206,7 +2206,7 @@ function EvaluatorsPane({
           onRetry={stepper.onRetry}
           onNextCase={stepper.onNextCase}
         />
-        {commentBlock && <div className="px-3 pb-5 pt-3">{commentBlock}</div>}
+        {commentBlock && <div className="px-4 pb-5 pt-4">{commentBlock}</div>}
       </div>
     );
   }

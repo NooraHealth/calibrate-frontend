@@ -181,15 +181,15 @@ function StepRow({
     <li
       id={`question-${step.uuid}`}
       data-tutorial={isCurrent ? "job-open-question" : undefined}
-      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-border first:border-t-0"
+      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-[#EEEAE5] first:border-t-0"
     >
       {!isCurrent ? (
         <button
           type="button"
           onClick={() => onOpen(step.key)}
-          className={`flex min-h-11 w-full cursor-pointer items-center gap-3 px-3 py-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-9 ${
+          className={`flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-9 ${
             answered ? "text-[#383838]" : "text-[#6B655C]"
-          } hover:bg-surface-container ${step.missing ? "text-[#9C1F18]" : ""}`}
+          } hover:bg-[#F6F3EF] ${step.missing ? "text-[#9C1F18]" : ""}`}
         >
           <span className="min-w-0 flex-1">{step.name}</span>
           {picked && (
@@ -203,7 +203,7 @@ function StepRow({
       ) : (
         <div
           data-testid="open-question"
-          className={`border-l-4 border-l-[#00607F] bg-primary-container px-3 py-3 ${
+          className={`border-l-4 border-l-[#00607F] bg-[#F2FAFD] px-4 py-4 ${
             step.missing ? "outline outline-2 -outline-offset-2 outline-[#9C1F18]" : ""
           }`}
         >
@@ -369,7 +369,7 @@ export function QuestionSteps({
 
   return (
     <div className="bg-surface-low pb-5 font-[inherit] text-sm text-[#383838]">
-      <div className="sticky top-0 z-[3] border-b border-border bg-surface-low px-3 pb-2 pt-2.5">
+      <div className="sticky top-0 z-[3] border-b border-border bg-surface-low px-4 pb-2 pt-2.5">
         {/* Two rows: the count first, then how saving is going. On a wide screen the "Hide questions" button sits at the right of the first row, so it leaves room for it. */}
         <div data-tutorial="job-saved" className="flex flex-col gap-0.5 text-sm md:pr-36">
           <span className="whitespace-nowrap text-[#6B655C]">{headLeft}</span>
@@ -390,7 +390,7 @@ export function QuestionSteps({
           const complete = done === g.items.length;
           const jumpTo = (g.items.find(({ step }) => !isAnswered(step)) ?? g.items[0]).step.key;
           const count = (
-            <span className="inline-flex items-center gap-2 text-xs font-medium text-[#6B655C]">
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-[#00607F]">
               {done} of {g.items.length}
               {complete && (
                 <span
@@ -409,13 +409,13 @@ export function QuestionSteps({
               key={g.items[0].step.key}
               data-testid="question-section"
               data-open={open ? "true" : "false"}
-              className="border-b border-border"
+              className="mt-3 border-y border-border bg-white"
             >
               {g.label &&
                 (open ? (
                   <div
                     data-testid="section-label"
-                    className="flex items-center justify-between gap-2 border-b border-border bg-surface-container px-3 py-2.5 text-sm font-bold text-foreground"
+                    className="flex items-center justify-between gap-2 border-b border-[#B9DDF0] bg-[#E3F4FB] px-4 py-3 text-sm font-bold text-[#00607F]"
                   >
                     <h3 className="m-0 text-sm font-bold">{g.label}</h3>
                     {count}
@@ -426,12 +426,12 @@ export function QuestionSteps({
                     data-testid="section-label"
                     aria-expanded="false"
                     onClick={() => onOpen(jumpTo)}
-                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 bg-surface-container px-3 py-2.5 text-left text-sm font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-10"
+                    className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-2 bg-[#E3F4FB] px-4 py-3 text-left text-sm font-bold text-[#00607F] outline-none hover:bg-[#D3ECF8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-10"
                   >
                     <span>{g.label}</span>
                     <span className="inline-flex items-center gap-2">
                       {count}
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B655C" strokeWidth="2.5" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00607F" strokeWidth="2.5" aria-hidden="true">
                         <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     </span>
