@@ -29,6 +29,8 @@ import {
   hourMinute,
   isAiTag,
   parseTicket,
+  responseNotes,
+  responsesAreIdentical,
   type TicketEvent,
   type TicketMessage,
   type TicketNote,
@@ -46,9 +48,26 @@ const PILL_GREEN =
 const MSE_SURFACE =
   "rounded-2xl rounded-br-md border-[#00607F]/25 bg-[#E3F4FB] noora:bg-[#E3F4FB] noora:border-[#00607F]/30";
 
-/** Said once, above the first candidate response. It must not say where either response came from. */
-export const RESPONSE_COMPARISON_NOTE =
-  "There are two responses to review for this query.";
+/** The titles of the box holding the candidate responses. They must not say where either response came from. */
+export const RESPONSES_TITLE_TWO = "Two responses to review for this query";
+export const RESPONSES_TITLE_ONE = "One response to review";
+export const RESPONSES_TITLE_SAME =
+  "One response to review: both responses are exactly the same";
+export const RESPONSES_FOOTER = "Translated to English (automatic)";
+
+const LAYOUT_KEY = "calibrate:ticket-responses-layout";
+type ResponsesLayout = "stacked" | "side";
+
+/** Starts stacked, and stays however the rater last left it in this browser. */
+function readLayout(): ResponsesLayout {
+  try {
+    return window.localStorage.getItem(LAYOUT_KEY) === "side"
+      ? "side"
+      : "stacked";
+  } catch {
+    return "stacked";
+  }
+}
 
 const MEDIA_LABEL = {
   audio: "Audio message",
@@ -77,7 +96,7 @@ const SPACING = {
     bubble: "px-3 py-1.5",
     fold: "px-3 py-1",
     pill: "px-2.5 py-0.5",
-    body: "text-[13px] leading-5",
+    body: "text-sm leading-5",
   },
 } as const;
 type Spacing = (typeof SPACING)[TicketDensity];
@@ -134,14 +153,13 @@ export function TicketItemPane({
   density?: TicketDensity;
   /** Which ticket this is. Moving to another one is what resets the folds and the scroll. Falls back to the ticket's name. */
   itemKey?: string;
-  /** Previous and Next with the position in the job, drawn in the band. Left out where the page header has them. */
+  /** Where the reader is in the job and the two ways to move, drawn in the band's Overview line. */
   nav?: TicketNav;
 }) {
   const ticket = useMemo(
     () => parseTicket(payload, metadata),
     [payload, metadata],
   );
-  const [showEnglish, setShowEnglish] = useState(true);
   const openedRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const flags = useTicketViewFlags();
@@ -279,8 +297,8 @@ export function TicketItemPane({
   }, [classic, order, goToMessage, findOpen]);
   // Every place the words appear, one entry each, so a message holding them twice is two stops.
   const hits = useMemo(
-    () => (ticket ? findOccurrences(ticket, query, showEnglish) : []),
-    [ticket, query, showEnglish],
+    () => (ticket ? findOccurrences(ticket, query) : []),
+    [ticket, query],
   );
   const scrollToHit = useRef(false);
   const goToHit = (list: typeof hits, at: number) => {
@@ -295,7 +313,7 @@ export function TicketItemPane({
     setCursor(0);
     // Clearing the box also clears what the screen reader last said about it.
     if (value.trim().length < MIN_FIND_LENGTH) setAnnouncement("");
-    if (ticket) goToHit(findOccurrences(ticket, value, showEnglish), 0);
+    if (ticket) goToHit(findOccurrences(ticket, value), 0);
   };
   // Mark the words, and scroll to the one the reader is on when they have just moved to it.
   // The page is watched while a search is open, so words in a fold opened later are marked too.
@@ -322,7 +340,7 @@ export function TicketItemPane({
       cancelAnimationFrame(frame);
       watcher.disconnect();
     };
-  }, [query, current?.id, current?.nth, jump?.n, showEnglish]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query, current?.id, current?.nth, jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => clearFinds, []);
   // Scroll to it, light it, and hand focus to it so a screen reader reads where it landed.
   useEffect(() => {
@@ -364,16 +382,11 @@ export function TicketItemPane({
   if (!ticket) return null;
   const s = SPACING[density];
 
-  const allEvents = [...ticket.earlier, ...ticket.during, ...ticket.later];
-  const hasTranslation = allEvents.some(
-    (e) => e.kind === "message" && e.english !== null,
-  );
-  // The comparison line goes above the first candidate response only, wherever
-  // in the ticket it falls.
-  const firstResponse =
-    allEvents.find(
-      (e): e is TicketNote => e.kind === "note" && e.variant === "response",
-    ) ?? null;
+  // The two responses are drawn together in one box, at the place of the first.
+  const responses: ResponsesInfo = {
+    notes: responseNotes(ticket),
+    identical: responsesAreIdentical(ticket),
+  };
 
   return (
     <div
@@ -386,7 +399,6 @@ export function TicketItemPane({
       </p>
       <TicketBand
         ticket={ticket}
-        ticketId={typeof nameOf === "string" ? nameOf : ""}
         nav={nav}
         onJump={flags.classic ? undefined : goToStep}
         find={
@@ -414,26 +426,6 @@ export function TicketItemPane({
         data-testid="ticket-messages"
         className={`-mx-4 bg-[#EFEDE9]/60 px-4 pb-4 md:-mx-6 md:px-6 md:pb-6 noora:bg-[#EFEDE9] ${s.root}`}
       >
-        {hasTranslation && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showEnglish}
-              onClick={() => setShowEnglish((v) => !v)}
-              className={`inline-flex items-center gap-2 rounded-full noora:rounded-lg noora:min-h-11 noora:md:min-h-0 border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:border-outline-variant noora:focus-visible:ring-secondary ${
-                showEnglish
-                  ? "noora:border-transparent noora:bg-primary-container noora:text-on-primary-container"
-                  : "noora:bg-surface-lowest"
-              }`}
-            >
-              English translation
-              <span className="font-medium text-muted-foreground noora:text-current">
-                {showEnglish ? "On" : "Off"}
-              </span>
-            </button>
-          </div>
-        )}
         <div className={s.stack}>
           <FoldedEvents
             events={ticket.earlier}
@@ -445,9 +437,8 @@ export function TicketItemPane({
               // further down the ticket than where they were.
               foldButton("earlier")?.scrollIntoView?.({ block: "nearest" });
             }}
-            showEnglish={showEnglish}
             find={query}
-            firstResponse={firstResponse}
+            responses={responses}
             s={s}
           />
           <Pill
@@ -468,9 +459,8 @@ export function TicketItemPane({
           </Pill>
           <Events
             events={ticket.during}
-            showEnglish={showEnglish}
             find={query}
-            firstResponse={firstResponse}
+            responses={responses}
             s={s}
           />
           <Pill
@@ -495,17 +485,16 @@ export function TicketItemPane({
               setLaterOpen(false);
               foldButton("later")?.scrollIntoView?.({ block: "nearest" });
             }}
-            showEnglish={showEnglish}
             find={query}
-            firstResponse={firstResponse}
+            responses={responses}
             s={s}
           />
         </div>
       </div>
-      {/* The colours, pinned under the chat so they stay in view without taking room from the band. */}
+      {/* The colours, pinned under the chat so they stay in view without taking room from the band. The offset is the scrolling column's bottom padding (md:pb-6), so the strip sits flush at the bottom with no text showing beneath it. */}
       <div
         data-testid="ticket-legend"
-        className="-mx-4 border-t border-border bg-background px-4 py-1.5 md:sticky md:bottom-0 md:z-10 md:-mx-6 md:px-6 noora:bg-surface-lowest"
+        className="-mx-4 border-t border-border bg-background px-4 py-1.5 md:sticky md:-bottom-6 md:z-10 md:-mx-6 md:px-6 noora:bg-surface-lowest"
       >
         <Legend />
       </div>
@@ -617,18 +606,16 @@ function FoldedEvents({
   word,
   open,
   onHide,
-  showEnglish,
   find,
-  firstResponse,
+  responses,
   s,
 }: {
   events: TicketEvent[];
   word: "earlier" | "later";
   open: boolean;
   onHide: () => void;
-  showEnglish: boolean;
   find: string;
-  firstResponse: TicketNote | null;
+  responses: ResponsesInfo;
   s: Spacing;
 }) {
   if (!open || events.length === 0) return null;
@@ -648,9 +635,8 @@ function FoldedEvents({
       {word === "earlier" && hide}
       <Events
         events={events}
-        showEnglish={showEnglish}
         find={find}
-        firstResponse={firstResponse}
+        responses={responses}
         s={s}
       />
       {word === "later" && hide}
@@ -658,18 +644,19 @@ function FoldedEvents({
   );
 }
 
+/** The candidate responses of the ticket, and whether the two say exactly the same. */
+type ResponsesInfo = { notes: TicketNote[]; identical: boolean };
+
 function Events({
   events,
-  showEnglish,
   find,
-  firstResponse,
+  responses,
   s,
 }: {
   events: TicketEvent[];
-  showEnglish: boolean;
   /** What the reader is finding; a message holding it is never folded. */
   find: string;
-  firstResponse: TicketNote | null;
+  responses: ResponsesInfo;
   s: Spacing;
 }) {
   // A date heading goes above the first event of each day.
@@ -680,6 +667,16 @@ function Events({
   return (
     <div className={s.stack}>
       {events.map((e, i) => {
+        // Every response is drawn inside the one box, which sits where the first one falls.
+        if (e.kind === "note" && e.variant === "response") {
+          return e === responses.notes[0] ? (
+            <ResponsesBox
+              key={`${e.kind}-${e.ts}-${i}`}
+              responses={responses}
+              s={s}
+            />
+          ) : null;
+        }
         const heading = startsDay[i] ? (
           <p className="text-center text-xs text-muted-foreground">
             {dayHeading(e.atIst)}
@@ -699,12 +696,6 @@ function Events({
                   : "Escalated"}
                 {` · ${hourMinute(e.atIst)}`}
               </Pill>
-            ) : e.kind === "note" && e.variant === "response" ? (
-              <ResponseBubble
-                note={e}
-                comparison={e === firstResponse}
-                s={s}
-              />
             ) : e.kind === "note" ? (
               <div
                 data-ticket-bubble
@@ -721,7 +712,7 @@ function Events({
                 </p>
               </div>
             ) : (
-              <Message m={e} showEnglish={showEnglish} find={find} s={s} />
+              <Message m={e} find={find} s={s} />
             )}
           </div>
         );
@@ -731,48 +722,129 @@ function Events({
 }
 
 /**
- * A candidate response, drawn as an outgoing message: on the nurse's side, in the
- * nurse's colour, narrower than the pane. It has no time and no amber box. The
- * comparison line sits above the first one so a reader knows what they are
- * comparing. On a phone it takes the full width, like every other bubble.
+ * The candidate responses, together in one box so a reader sees at a glance that
+ * they are being compared. Stacked one above the other by default, or side by
+ * side from the medium breakpoint (a phone is always stacked, and has no
+ * switch); the choice is kept in this browser. Two responses that say exactly
+ * the same thing are drawn as one. Each response shows its English translation
+ * first with the original underneath, as the chat messages do.
  */
-function ResponseBubble({
-  note,
-  comparison,
+function ResponsesBox({
+  responses,
   s,
 }: {
-  note: TicketNote;
-  comparison: boolean;
+  responses: ResponsesInfo;
   s: Spacing;
 }) {
-  return (
-    <div
-      data-testid="ticket-response"
-      className="max-w-full md:max-w-[78%] md:ml-auto"
+  const [layout, setLayout] = useState(readLayout);
+  const shown = responses.identical ? [responses.notes[0]] : responses.notes;
+  const choose = (next: ResponsesLayout) => {
+    setLayout(next);
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // Not remembered; it still works for this visit.
+    }
+  };
+  const title = responses.identical
+    ? RESPONSES_TITLE_SAME
+    : shown.length === 1
+      ? RESPONSES_TITLE_ONE
+      : RESPONSES_TITLE_TWO;
+  const side = layout === "side" && shown.length > 1;
+  const segment = (value: ResponsesLayout, label: string) => (
+    <button
+      type="button"
+      aria-pressed={layout === value}
+      onClick={() => choose(value)}
+      className={`min-h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+        layout === value
+          ? "bg-background text-foreground shadow-sm"
+          : "text-muted-foreground hover:text-foreground"
+      }`}
     >
-      {comparison && (
-        <p
-          data-testid="ticket-response-comparison"
-          className="mb-2 text-xs text-muted-foreground"
+      {label}
+    </button>
+  );
+  return (
+    <section
+      data-testid="ticket-responses"
+      data-layout={side ? "side" : "stacked"}
+      aria-label={title}
+      className="rounded-xl border border-border bg-background p-3 noora:border-[#383838]/15"
+    >
+      <div className="flex items-center gap-2">
+        <i
+          aria-hidden
+          className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#DD3E77]"
+        />
+        <h3
+          data-testid="ticket-responses-title"
+          className="min-w-0 flex-1 text-sm font-semibold text-foreground"
         >
-          {RESPONSE_COMPARISON_NOTE}
+          {title}
+        </h3>
+        {shown.length > 1 && (
+          <div
+            role="group"
+            aria-label="Layout of the responses"
+            className="hidden shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5 md:inline-flex"
+          >
+            {segment("stacked", "Stacked")}
+            {segment("side", "Side by side")}
+          </div>
+        )}
+      </div>
+      <div className={`mt-3 ${side ? "flex flex-col md:grid md:grid-cols-2 md:gap-4" : "flex flex-col"}`}>
+        {shown.map((n, i) => (
+          <div
+            key={n.id}
+            data-testid="ticket-response"
+            data-jump-id={n.id}
+            className={`min-w-0 scroll-mt-20 md:scroll-mt-[calc(var(--band-h,10rem)+0.75rem)] rounded-xl ${
+              i === 0
+                ? ""
+                : side
+                  ? "mt-3 border-t border-dotted border-border pt-3 md:mt-0 md:border-l md:border-t-0 md:pl-4 md:pt-0"
+                  : "mt-3 border-t border-dotted border-border pt-3"
+            }`}
+          >
+            <span
+              className={`inline-block rounded-full bg-[#E3F4FB] font-medium text-[#00607F] ${s.pill} text-xs`}
+            >
+              {responses.identical ? "Response 1 and Response 2" : n.label}
+            </span>
+            <div
+              data-ticket-bubble
+              className={`mt-2 border ${s.bubble} ${MSE_SURFACE}`}
+            >
+              <p
+                data-find-text
+                className={`${s.body} whitespace-pre-wrap break-words text-foreground`}
+              >
+                {n.english ?? n.text}
+              </p>
+              {n.english !== null && (
+                <p
+                  data-find-text
+                  className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}
+                >
+                  {n.text}
+                </p>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      {shown.some((n) => n.english !== null) && (
+        <p
+          data-testid="ticket-responses-footer"
+          className="mt-3 text-xs text-muted-foreground"
+        >
+          {RESPONSES_FOOTER}
         </p>
       )}
-      <div
-        data-ticket-bubble
-        className={`border ${s.bubble} ${MSE_SURFACE}`}
-      >
-        <p className="text-xs">
-          <span className="font-medium text-foreground">{note.label}</span>
-        </p>
-        <p
-          data-find-text
-          className={`mt-1 ${s.body} whitespace-pre-wrap break-words text-foreground`}
-        >
-          {note.text}
-        </p>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -781,18 +853,15 @@ const LONG_AUTOMATED_CHARS = 280;
 
 function Message({
   m,
-  showEnglish,
   find,
   s,
 }: {
   m: TicketMessage;
-  showEnglish: boolean;
   find: string;
   s: Spacing;
 }) {
-  // With the translation on it reads first and the original sits underneath;
-  // with it off only the original shows. A placeholder has no translation.
-  const translated = showEnglish && !m.placeholder && m.english !== null;
+  // The translation reads first and the original sits underneath. A placeholder has no translation.
+  const translated = !m.placeholder && m.english !== null;
   const main = translated ? m.english : m.text;
   const original = translated ? m.text : null;
   // Broadcasts and other automated messages can run to a whole page. They fold
@@ -805,7 +874,7 @@ function Message({
   const needle = find.trim().toLowerCase();
   const holdsFind =
     needle.length >= MIN_FIND_LENGTH &&
-    shownTexts(m, showEnglish).some((t) => t.toLowerCase().includes(needle));
+    shownTexts(m).some((t) => t.toLowerCase().includes(needle));
   const folded = foldable && !open && !holdsFind;
   // Staff replies and automated messages sit to the right and the user to the
   // left, all the same width, but only where there is room: on a phone every

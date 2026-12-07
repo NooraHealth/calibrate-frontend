@@ -1,7 +1,13 @@
 import React from "react";
 import { render, screen, setupUser, within } from "@/test-utils";
 import { istToMs } from "@/lib/ticketView";
-import { RESPONSE_COMPARISON_NOTE, TicketItemPane } from "../TicketItemPane";
+import {
+  RESPONSES_FOOTER,
+  RESPONSES_TITLE_ONE,
+  RESPONSES_TITLE_SAME,
+  RESPONSES_TITLE_TWO,
+  TicketItemPane,
+} from "../TicketItemPane";
 import { TICKET_HELP } from "@/lib/ticketHelp";
 import { ItemPane, rightColumnMetadata } from "../../AnnotationJobView";
 import type { Item } from "../../AnnotationJobView";
@@ -68,13 +74,14 @@ const metadata = [
 describe("TicketItemPane", () => {
   it("draws the case details and the timeline", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    expect(screen.getByRole("region", { name: "Case details" })).toBeInTheDocument();
-    expect(screen.getByText("Area")).toBeInTheDocument();
-    expect(screen.getByText("anc edd")).toBeInTheDocument();
-    expect(screen.getByText("hindi")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Ticket timeline" })).toBeInTheDocument();
-    expect(screen.getByText("Escalated")).toBeInTheDocument();
-    expect(screen.getByText("First reply")).toBeInTheDocument();
+    // Area and language are chips; with nothing else to say there is no strip of tabs.
+    expect(screen.getByTestId("chip-area")).toHaveTextContent("Antenatal care: due date");
+    expect(screen.getByTestId("chip-language")).toHaveTextContent("hindi");
+    expect(screen.getByTestId("ticket-info")).toHaveTextContent("None");
+    const timeline = screen.getByRole("region", { name: "Ticket timeline" });
+    expect(within(timeline).getByRole("button", { name: /^Jump to escalated/ })).toBeInTheDocument();
+    // The first reply is no longer a step on the line.
+    expect(within(timeline).queryByRole("button", { name: /first reply/i })).not.toBeInTheDocument();
   });
 
   it("marks when the ticket opened and closed", () => {
@@ -87,20 +94,23 @@ describe("TicketItemPane", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the translation first with the original under it, and can switch it off", async () => {
-    const user = setupUser();
+  it("always shows the translation first with the original under it, with no switch", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(chat().getByText("So is everything normal?")).toBeInTheDocument();
     expect(screen.getByText("Kya phir sab normal hay")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByText(/English translation/)).not.toBeInTheDocument();
+  });
 
-    const toggle = screen.getByRole("switch", { name: /English translation/ });
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(
-      chat().queryByText("So is everything normal?"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Kya phir sab normal hay")).toBeInTheDocument();
+  it("accepts the old nav prop and draws nothing for it", () => {
+    render(
+      <TicketItemPane
+        payload={payload}
+        metadata={metadata}
+        nav={{ position: 1, total: 2, hasPrev: false, hasNext: true, onPrev: jest.fn(), onNext: jest.fn() }}
+      />,
+    );
+    expect(screen.queryByTestId("ticket-position")).not.toBeInTheDocument();
   });
 
   it("shows the escalation, the staff note and the message flags", () => {
@@ -113,8 +123,8 @@ describe("TicketItemPane", () => {
       screen.getByText("QUERY-I had my checkup today"),
     ).toBeInTheDocument();
     expect(screen.getByText("ai-Medical")).toBeInTheDocument();
-    // The emergency shows as a flag in the band, never as a mark on the message.
-    expect(screen.getByTestId("flag-emergency")).toBeInTheDocument();
+    // The emergency is not shown in the band, and never as a mark on the message.
+    expect(screen.queryByTestId("flag-emergency")).not.toBeInTheDocument();
     expect(screen.queryByTestId("marker-emergency")).not.toBeInTheDocument();
     expect(screen.getByText("[Audio message]")).toBeInTheDocument();
   });
@@ -315,7 +325,7 @@ describe("TicketItemPane", () => {
     );
   });
 
-  it("puts the first probe on the timeline with how many questions were asked", () => {
+  it("shows a probe as a chip, and its step still jumps", () => {
     render(
       <TicketItemPane
         payload={{
@@ -340,9 +350,8 @@ describe("TicketItemPane", () => {
       />,
     );
     const timeline = screen.getByRole("region", { name: "Ticket timeline" });
-    expect(timeline).toHaveTextContent("Probed");
-    expect(timeline).toHaveTextContent("16 Nov, 19:10");
-    expect(timeline).toHaveTextContent("2 questions");
+    expect(within(timeline).getByRole("button", { name: /^Jump to probed, 16 Nov, 19:10/ })).toBeInTheDocument();
+    expect(timeline).toHaveTextContent("19:01");
   });
 
   it("is comfortable by default and tightens its spacing when compact", () => {
@@ -493,66 +502,148 @@ describe("candidate responses and panel notes in the pane", () => {
     { key: "Closed", value: "2026-11-16 20:00:00" },
   ];
 
-  it("draws Response 1 and Response 2 as outgoing bubbles: 75% wide, nurse's side, no time, no amber", () => {
+  it("draws both responses in one box with a title, a pink dot and a pill for each", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    const bubbles = screen.getAllByTestId("ticket-response");
-    expect(bubbles).toHaveLength(2);
-    expect(within(bubbles[0]).getByText("Response 1")).toBeInTheDocument();
-    expect(within(bubbles[0]).getByText("First candidate text")).toBeInTheDocument();
-    expect(within(bubbles[1]).getByText("Response 2")).toBeInTheDocument();
-    expect(within(bubbles[1]).getByText("Second candidate text")).toBeInTheDocument();
-    for (const b of bubbles) {
-      expect(b.className).toContain("md:max-w-[78%]");
-      expect(b.className).toContain("md:ml-auto");
-      expect(b.innerHTML).not.toMatch(/amber/);
-      expect(b.textContent).not.toMatch(/·|\d\d:\d\d/);
+    const box = screen.getByTestId("ticket-responses");
+    expect(within(box).getByTestId("ticket-responses-title")).toHaveTextContent("Two responses to review for this query");
+    expect(box.querySelector("i.bg-\\[\\#DD3E77\\]")).not.toBeNull();
+    const responses = within(box).getAllByTestId("ticket-response");
+    expect(responses).toHaveLength(2);
+    expect(within(responses[0]).getByText("Response 1")).toBeInTheDocument();
+    expect(within(responses[0]).getByText("First candidate text")).toBeInTheDocument();
+    expect(within(responses[1]).getByText("Response 2")).toBeInTheDocument();
+    expect(within(responses[1]).getByText("Second candidate text")).toBeInTheDocument();
+    for (const r of responses) {
+      expect(r.innerHTML).not.toMatch(/amber/);
+      expect(r.textContent).not.toMatch(/·|\d\d:\d\d/);
+    }
+    // No translation, so no footer.
+    expect(screen.queryByTestId("ticket-responses-footer")).not.toBeInTheDocument();
+  });
+
+  it("stacks the responses by default, with a dotted divider between them", () => {
+    render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
+    const box = screen.getByTestId("ticket-responses");
+    expect(box).toHaveAttribute("data-layout", "stacked");
+    const [first, second] = within(box).getAllByTestId("ticket-response");
+    expect(first.className).not.toMatch(/border-t/);
+    expect(second.className).toContain("border-dotted");
+    expect(second.className).not.toContain("md:border-l");
+    expect(screen.getByRole("button", { name: "Stacked" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Side by side" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("switches to side by side from the medium breakpoint, remembers it, and hides the switch on a phone", async () => {
+    const user = setupUser();
+    const { unmount } = render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
+    await user.click(screen.getByRole("button", { name: "Side by side" }));
+    const box = screen.getByTestId("ticket-responses");
+    expect(box).toHaveAttribute("data-layout", "side");
+    expect(within(box).getAllByTestId("ticket-response")[1].className).toContain("md:border-l");
+    expect(within(box).getByRole("group", { name: "Layout of the responses" }).className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(window.localStorage.getItem("calibrate:ticket-responses-layout")).toBe("side");
+    unmount();
+    // A new ticket opens in the layout the rater last chose.
+    render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
+    expect(screen.getByTestId("ticket-responses")).toHaveAttribute("data-layout", "side");
+    await user.click(screen.getByRole("button", { name: "Stacked" }));
+    expect(screen.getByTestId("ticket-responses")).toHaveAttribute("data-layout", "stacked");
+    expect(window.localStorage.getItem("calibrate:ticket-responses-layout")).toBe("stacked");
+  });
+
+  it("still works when the browser will not keep the choice", async () => {
+    const user = setupUser();
+    const get = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const set = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
+      expect(screen.getByTestId("ticket-responses")).toHaveAttribute("data-layout", "stacked");
+      await user.click(screen.getByRole("button", { name: "Side by side" }));
+      expect(screen.getByTestId("ticket-responses")).toHaveAttribute("data-layout", "side");
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
     }
   });
 
-  it("sits on the same side, and in the same colour, as an MSE message", () => {
+  it("sits in the nurse's colour, like an MSE message", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    const mse = chat().getByText("MSE").closest("div.max-w-full") as HTMLElement;
-    expect(mse.className).toContain("md:ml-auto");
-    const mseSurface = mse.firstElementChild as HTMLElement;
     for (const b of screen.getAllByTestId("ticket-response")) {
       const surface = b.querySelector("div[data-ticket-bubble]") as HTMLElement;
       expect(surface.className).toContain("bg-[#E3F4FB]");
-      expect(mseSurface.className).toContain("bg-[#E3F4FB]");
-    }
-    // A user's message is on the other side.
-    const user = chat().getByText("Is my baby ok").closest("div.max-w-full") as HTMLElement;
-    expect(user.className).not.toContain("md:ml-auto");
-  });
-
-  it("takes the full width on a phone: the 78% only applies from the medium breakpoint", () => {
-    render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    for (const b of screen.getAllByTestId("ticket-response")) {
-      expect(b.className).toContain("max-w-full");
-      expect(b.className).not.toMatch(/(^|\s)max-w-\[78%\]/);
     }
   });
 
-  it("puts the comparison line once, above the first response only", () => {
-    render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
+  it("shows each response's translation first with the original under it, and says it was translated automatically", () => {
+    render(
+      <TicketItemPane
+        payload={{
+          name: "t1",
+          transcript: [
+            turn("user", "User", "message", "Is my baby ok", QUERY),
+            { ...turn("note", "Response 1", "note", "Pani piyen", QUERY, 1), versions: { "English translation": "Drink water" } },
+            turn("note", "Response 2", "note", "See a doctor", QUERY, 2),
+          ],
+        }}
+        metadata={openMeta}
+      />,
+    );
     const [first, second] = screen.getAllByTestId("ticket-response");
-    const lines = screen.getAllByTestId("ticket-response-comparison");
-    expect(lines).toHaveLength(1);
-    expect(first).toContainElement(lines[0]);
-    expect(second).not.toContainElement(lines[0]);
-    expect(lines[0]).toHaveTextContent("There are two responses to review for this query.");
-    expect(lines[0].textContent).toBe("There are two responses to review for this query.");
-    expect(RESPONSE_COMPARISON_NOTE).toBe(lines[0].textContent);
-    // Above the bubble: before the label in the page.
-    expect(
-      lines[0].compareDocumentPosition(within(first).getByText("Response 1")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(within(first).getByText("Drink water")).toBeInTheDocument();
+    expect(within(first).getByText("Pani piyen")).toBeInTheDocument();
+    expect(within(second).getAllByText(/./).filter((e) => e.textContent === "See a doctor")).toHaveLength(1);
+    expect(screen.getByTestId("ticket-responses-footer")).toHaveTextContent("Translated to English (automatic)");
   });
 
-  it("draws no comparison line, and no bubble, for a ticket with no responses", () => {
+  it("draws one response when both say exactly the same, with no switch", () => {
+    render(
+      <TicketItemPane
+        payload={{
+          name: "t1",
+          transcript: [
+            turn("user", "User", "message", "Is my baby ok", QUERY),
+            turn("note", "Response 1", "note", "Same words ", QUERY, 1),
+            turn("note", "Response 2", "note", "Same words", QUERY, 2),
+          ],
+        }}
+        metadata={openMeta}
+      />,
+    );
+    expect(screen.getAllByTestId("ticket-response")).toHaveLength(1);
+    expect(screen.getByTestId("ticket-responses-title")).toHaveTextContent(
+      "One response to review: both responses are exactly the same",
+    );
+    expect(screen.getByText("Response 1 and Response 2")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stacked" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Same words")).toHaveLength(1);
+  });
+
+  it("draws one response with a plain title when only one is there", () => {
+    render(
+      <TicketItemPane
+        payload={{
+          name: "t1",
+          transcript: [
+            turn("user", "User", "message", "Is my baby ok", QUERY),
+            turn("note", "Response 2", "note", "Only candidate", QUERY, 1),
+          ],
+        }}
+        metadata={openMeta}
+      />,
+    );
+    expect(screen.getAllByTestId("ticket-response")).toHaveLength(1);
+    expect(screen.getByTestId("ticket-responses-title")).toHaveTextContent("One response to review");
+    expect(screen.queryByRole("button", { name: "Side by side" })).not.toBeInTheDocument();
+  });
+
+  it("draws no box for a ticket with no responses", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(screen.queryByTestId("ticket-response")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("ticket-response-comparison")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-responses")).not.toBeInTheDocument();
   });
 
   it("draws one response with its comparison line when only one is there", () => {
@@ -569,15 +660,19 @@ describe("candidate responses and panel notes in the pane", () => {
       />,
     );
     expect(screen.getAllByTestId("ticket-response")).toHaveLength(1);
-    expect(screen.getAllByTestId("ticket-response-comparison")).toHaveLength(1);
+    expect(screen.getAllByTestId("ticket-responses")).toHaveLength(1);
   });
 
   it("keeps the summary and profile notes out of the conversation", () => {
     render(<TicketItemPane payload={responsePayload()} metadata={openMeta} />);
-    expect(screen.queryByText("Baby has a fever")).not.toBeInTheDocument();
-    expect(screen.queryByText("Second pregnancy")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Summarized query/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Profile summary/)).not.toBeInTheDocument();
+    expect(chat().queryByText("Baby has a fever")).not.toBeInTheDocument();
+    expect(chat().queryByText("Second pregnancy")).not.toBeInTheDocument();
+    expect(chat().queryByText(/Summarized query/)).not.toBeInTheDocument();
+    expect(chat().queryByText(/Profile summary/)).not.toBeInTheDocument();
+    // They are in the tabs above the chat instead.
+    expect(screen.getByTestId("ticket-info")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Full chat summary" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Profile" })).toBeInTheDocument();
   });
 
   it("leaves any other note as the amber staff note, with its time", () => {
@@ -596,7 +691,7 @@ describe("candidate responses and panel notes in the pane", () => {
     for (const text of ["Wrong case label", "Not a candidate"]) {
       expect(screen.getByText(text).parentElement!.className).toMatch(/amber/);
     }
-    // Still only the two real candidates are bubbles.
+    // Still only the two real candidates are in the box.
     expect(screen.getAllByTestId("ticket-response")).toHaveLength(2);
   });
 
@@ -618,7 +713,7 @@ describe("candidate responses and panel notes in the pane", () => {
     ]);
     // Everything else is a switch or text: no other fold button.
     expect(
-      screen
+      chat()
         .queryAllByRole("button")
         .filter((b) => b.hasAttribute("aria-expanded")),
     ).toHaveLength(2);
@@ -632,7 +727,7 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(screen.getByText("Long before")).toBeInTheDocument();
   });
 
-  it("keeps the responses folded with the rest when they fall after Closed, and says the comparison once when opened", async () => {
+  it("keeps the responses folded with the rest when they fall after Closed, and draws one box when opened", async () => {
     const user = setupUser();
     render(
       <TicketItemPane
@@ -646,7 +741,7 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(screen.queryByTestId("ticket-response")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /later/ }));
     expect(screen.getAllByTestId("ticket-response")).toHaveLength(2);
-    expect(screen.getAllByTestId("ticket-response-comparison")).toHaveLength(1);
+    expect(screen.getAllByTestId("ticket-responses")).toHaveLength(1);
   });
 
   it("is open on load with no Opened or Closed time at all", () => {
@@ -806,22 +901,6 @@ describe("landing on Ticket opened", () => {
     expect(screen.getByRole("button", { name: "Show 1 later message" })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("leaves the English-translation switch as the reader set it", async () => {
-    const user = setupUser();
-    const translated = (name: string) => ({
-      name,
-      transcript: [
-        { ...turn("user", "User", "message", "Mera bachcha", QUERY), versions: { "English translation": `My baby ${name}` } },
-        turn("note", "Response 1", "note", "Candidate", QUERY, 1),
-      ],
-    });
-    const { rerender } = render(pane(<TicketItemPane payload={translated("A")} metadata={openMeta} itemKey="a" />));
-    await user.click(screen.getByRole("switch"));
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-    rerender(pane(<TicketItemPane payload={translated("B")} metadata={openMeta} itemKey="b" />));
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-  });
-
   it("falls back to the ticket's name when no key is given", () => {
     const { rerender } = render(pane(<TicketItemPane payload={rubricTicket("A", "Earlier A")} metadata={openMeta} />));
     scroller = screen.getByTestId("scroller");
@@ -876,10 +955,12 @@ describe("what a rater is not told about the responses", () => {
   };
   const openMeta = [{ key: "Opened", value: "2026-11-16 19:00:00" }];
 
-  it("words the line above the responses without saying where either came from", () => {
-    expect(RESPONSE_COMPARISON_NOTE).toBe("There are two responses to review for this query.");
-    expect(RESPONSE_COMPARISON_NOTE).not.toMatch(GIVES_AWAY);
-    expect(RESPONSE_COMPARISON_NOTE).not.toMatch(/sent|edited|final/i);
+  it("words the titles of the responses box without saying where either response came from", () => {
+    expect(RESPONSES_TITLE_TWO).toBe("Two responses to review for this query");
+    for (const w of [RESPONSES_TITLE_TWO, RESPONSES_TITLE_ONE, RESPONSES_TITLE_SAME, RESPONSES_FOOTER]) {
+      expect(w).not.toMatch(GIVES_AWAY);
+      expect(w).not.toMatch(/sent|edited|final/i);
+    }
   });
 
   it("draws no word of it anywhere in a rubric ticket", () => {
