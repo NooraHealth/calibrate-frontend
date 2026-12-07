@@ -31,7 +31,6 @@ const facts = [
   { key: "Time until due", value: "6 weeks" },
   { key: "Trimester", value: "Third" },
 ];
-const KEY = "calibrate:ticket-info-hidden";
 
 const build = (transcript: unknown[], metadata = facts) =>
   parseTicket({ name: "t", transcript }, metadata)!;
@@ -58,7 +57,7 @@ describe("TicketInfoTabs", () => {
     expect(panel).not.toHaveTextContent("Area");
     expect(panel).not.toHaveTextContent("Language");
     // Short, and scrolls inside itself.
-    expect(panel).toHaveClass("max-h-[4.5rem]", "overflow-y-auto");
+    expect(panel).toHaveClass("max-h-24", "overflow-y-auto");
   });
 
   it("shows the English summary in preference to the original, and the profile in its own tab", async () => {
@@ -82,17 +81,36 @@ describe("TicketInfoTabs", () => {
     ]);
   });
 
-  it("does not draw a tab with nothing in it, and opens on the first one left", () => {
+  it("always draws all three tabs, and says None in one with nothing in it", async () => {
+    const u = setupUser();
     const t = build([user, note("Profile summary", "Only profile", 1)], []);
     render(<TicketInfoTabs ticket={t} />);
-    expect(screen.getAllByRole("tab")).toHaveLength(1);
-    expect(screen.getByRole("tab", { name: "Profile" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    // Opens on Case details even when it is empty.
+    expect(screen.getByRole("tab", { name: "Case details" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("ticket-tab-none")).toHaveTextContent("None");
+    await u.click(screen.getByRole("tab", { name: "Full chat summary" }));
+    expect(screen.getByTestId("ticket-tab-none")).toHaveTextContent("None");
+    await u.click(screen.getByRole("tab", { name: "Profile" }));
+    expect(screen.queryByTestId("ticket-tab-none")).not.toBeInTheDocument();
     expect(screen.getByRole("tabpanel")).toHaveTextContent("Only profile");
   });
 
-  it("draws nothing at all when no tab has anything", () => {
-    const { container } = render(<TicketInfoTabs ticket={build([user], [{ key: "Language", value: "hindi" }])} />);
-    expect(container).toBeEmptyDOMElement();
+  it("says None in every tab when nothing is known, with no way to hide the panel", () => {
+    render(<TicketInfoTabs ticket={build([user], [{ key: "Language", value: "hindi" }])} />);
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("None");
+    expect(screen.queryByTestId("ticket-info-toggle")).not.toBeInTheDocument();
+  });
+
+  it("draws a thin line only between two tabs that are both closed", async () => {
+    const u = setupUser();
+    render(<TicketInfoTabs ticket={full()} />);
+    // Details open: only Summary and Profile are closed, so one line, between them.
+    expect(screen.getAllByTestId("ticket-tab-divider")).toHaveLength(1);
+    await u.click(screen.getByRole("tab", { name: "Full chat summary" }));
+    // Summary open: Details sits next to it, Profile is last, so no line at all.
+    expect(screen.queryAllByTestId("ticket-tab-divider")).toHaveLength(0);
   });
 
   it("uses a generic icon for a fact with no icon of its own", () => {
@@ -124,49 +142,5 @@ describe("TicketInfoTabs", () => {
     // Any other key does nothing.
     await u.keyboard("a");
     expect(profile).toHaveFocus();
-  });
-
-  it("hides and shows the panel with the arrow, says which, and remembers it", async () => {
-    const u = setupUser();
-    const { unmount } = render(<TicketInfoTabs ticket={full()} />);
-    const toggle = screen.getByTestId("ticket-info-toggle");
-    expect(toggle).toHaveAccessibleName("Hide details");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(toggle).toHaveTextContent("");
-    await u.click(toggle);
-    expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument();
-    expect(toggle).toHaveAccessibleName("Show details");
-    expect(window.localStorage.getItem(KEY)).toBe("1");
-    // The tabs stay.
-    expect(screen.getAllByRole("tab")).toHaveLength(3);
-    unmount();
-    render(<TicketInfoTabs ticket={full()} />);
-    expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument();
-    // Choosing a tab opens the panel again.
-    await u.click(screen.getByRole("tab", { name: "Profile" }));
-    expect(screen.getByRole("tabpanel")).toHaveTextContent("Second pregnancy");
-    expect(window.localStorage.getItem(KEY)).toBe("0");
-    await u.click(screen.getByTestId("ticket-info-toggle"));
-    await u.click(screen.getByTestId("ticket-info-toggle"));
-    expect(screen.getByRole("tabpanel")).toBeInTheDocument();
-  });
-
-  it("works for this visit when the browser will not keep the choice", async () => {
-    const u = setupUser();
-    const get = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    const set = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    try {
-      render(<TicketInfoTabs ticket={full()} />);
-      expect(screen.getByRole("tabpanel")).toBeInTheDocument();
-      await u.click(screen.getByTestId("ticket-info-toggle"));
-      expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument();
-    } finally {
-      get.mockRestore();
-      set.mockRestore();
-    }
   });
 });

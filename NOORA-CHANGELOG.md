@@ -11,6 +11,16 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.2 (not released)
+
+Slack note: The top of each ticket is tidier. "Overview" now sits on one row with the condition area, language and flags right after it, and "Ticket n of N" with the search icon next to them. The timeline has more room and a clearer date. The three tabs under it (Case details, Full chat summary, Profile) are always there, work like browser tabs, and say "None" when there is nothing to show. The arrow that hid them is gone.
+
+For the team:
+
+- Overview is one non-wrapping row: label, `Chips` (the only part that scrolls sideways), then the switcher, a divider and find, all `flex-none`.
+- Timeline: more space around it, and the date under each time is larger and darker.
+- `TicketInfoTabs`: all three tabs are always drawn; an empty one shows "None". The open tab shares the panel's background, the closed ones sit lower on a tinted strip with a thin line between two closed tabs. The hide arrow, `ticket-info-toggle` and the `calibrate:ticket-info-hidden` browser setting are removed. Case details are larger and more spaced; summary and profile text is dark blue-green.
+
 ## v0.6.1 (not released)
 
 Slack note: The top of each ticket now has two labelled parts. "Overview" holds the condition area (written out in full, such as Hypertension), the language and the flags, with Previous and Next arrows, "Ticket n of N" and the search icon at the right. "Timeline" shows every step with its date under the time, even when it all happened on one day.

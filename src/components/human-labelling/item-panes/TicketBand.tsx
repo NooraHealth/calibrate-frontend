@@ -137,37 +137,38 @@ export function TicketBand({
       className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-2 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
     >
       {(hasChips || find || nav) && (
-        <section aria-label="Overview" className="pt-1 md:pt-2">
-          <div className="flex min-h-8 items-center justify-between gap-2">
-            <h3 className={SECTION_LABEL}>Overview</h3>
-            <div className="flex items-center gap-1">
-              {nav && <TicketSwitcher nav={nav} />}
-              {nav && find && (
-                <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-              )}
-              {find?.open ? (
-                <FindField find={find} />
-              ) : (
-                find && (
-                  <Tooltip content="Find in chat" position="bottom">
-                    <button
-                      type="button"
-                      data-testid="ticket-find-open"
-                      aria-label="Find in chat"
-                      onClick={find.onOpen}
-                      className={ICON_BUTTON}
-                    >
-                      <Svg size={16}>
-                        <circle cx="11" cy="11" r="6" />
-                        <path d="M20 20l-4.5-4.5" />
-                      </Svg>
-                    </button>
-                  </Tooltip>
-                )
-              )}
-            </div>
-          </div>
+        <section
+          aria-label="Overview"
+          className="flex min-h-8 flex-nowrap items-center gap-3 pt-1 md:pt-2"
+        >
+          <h3 className={`${SECTION_LABEL} flex-none`}>Overview</h3>
           {hasChips && <Chips ticket={ticket} onJump={onJump} />}
+          <div className="flex flex-none items-center gap-1">
+            {nav && <TicketSwitcher nav={nav} />}
+            {nav && find && (
+              <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+            )}
+            {find?.open ? (
+              <FindField find={find} />
+            ) : (
+              find && (
+                <Tooltip content="Find in chat" position="bottom">
+                  <button
+                    type="button"
+                    data-testid="ticket-find-open"
+                    aria-label="Find in chat"
+                    onClick={find.onOpen}
+                    className={ICON_BUTTON}
+                  >
+                    <Svg size={16}>
+                      <circle cx="11" cy="11" r="6" />
+                      <path d="M20 20l-4.5-4.5" />
+                    </Svg>
+                  </button>
+                </Tooltip>
+              )
+            )}
+          </div>
         </section>
       )}
       <Timeline ticket={ticket} onJump={onJump} />
@@ -331,7 +332,7 @@ function Chips({
   return (
     <ul
       aria-label="Flags"
-      className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto"
+      className="flex min-w-0 flex-initial flex-nowrap items-center gap-1.5 overflow-x-auto"
     >
       {area &&
         chip(
@@ -417,7 +418,7 @@ function Timeline({
   return (
     <section
       aria-label="Ticket timeline"
-      className="mt-1.5 flex items-center gap-3 border-t border-border pt-1.5"
+      className="mt-2.5 flex items-center gap-3 border-t border-border pt-3"
     >
       <h3 className={SECTION_LABEL}>Timeline</h3>
       <ol className="flex min-w-0 flex-nowrap items-center overflow-x-auto">
@@ -432,7 +433,7 @@ function Timeline({
                 <span className="font-medium tabular-nums text-foreground">
                   {hourMinute(step.at)}
                 </span>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[11px] font-medium text-[#4A4A4A]">
                   {dayMonth(step.at)}
                 </span>
               </span>
@@ -448,7 +449,7 @@ function Timeline({
                     data-testid={`ticket-step-${step.key}`}
                     aria-label={`Jump to ${step.label.toLowerCase()}, ${dayAndTime(step.at)}`}
                     onClick={() => onJump(step)}
-                    className="inline-flex min-h-7 cursor-pointer items-center rounded-md px-2 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-7 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
+                    className="inline-flex min-h-7 cursor-pointer items-center rounded-md px-2 py-1 text-left transition-colors hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:min-h-11 noora:md:min-h-7 noora:hover:bg-surface-container noora:focus-visible:ring-secondary"
                   >
                     {body}
                   </button>
@@ -462,7 +463,7 @@ function Timeline({
               {next && (
                 <span
                   data-testid={`ticket-gap-${step.key}`}
-                  className="mx-1 inline-flex items-center gap-1 text-[11px] tabular-nums text-muted-foreground"
+                  className="mx-3.5 inline-flex items-center gap-1 text-[11px] tabular-nums text-muted-foreground"
                 >
                   <span aria-hidden className="h-px w-3 bg-[#A89E91]" />
                   {gapLabel(step.at, next.at)}

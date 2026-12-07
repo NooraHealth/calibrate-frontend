@@ -77,7 +77,7 @@ describe("TicketItemPane", () => {
     // Area and language are chips; with nothing else to say there is no strip of tabs.
     expect(screen.getByTestId("chip-area")).toHaveTextContent("Antenatal care: due date");
     expect(screen.getByTestId("chip-language")).toHaveTextContent("hindi");
-    expect(screen.queryByTestId("ticket-info")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ticket-info")).toHaveTextContent("None");
     const timeline = screen.getByRole("region", { name: "Ticket timeline" });
     expect(within(timeline).getByRole("button", { name: /^Jump to escalated/ })).toBeInTheDocument();
     expect(within(timeline).getByRole("button", { name: /^Jump to first reply/ })).toBeInTheDocument();

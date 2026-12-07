@@ -121,7 +121,7 @@ describe("TicketBand", () => {
     render(<TicketBand ticket={quiet} />);
     expect(screen.queryByRole("list", { name: "Flags" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Ticket timeline" })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("ticket-info")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ticket-info")).toHaveTextContent("None");
   });
 
   it("keeps the legend out of the band", () => {
@@ -224,6 +224,26 @@ describe("TicketBand", () => {
     const overview = screen.getByRole("region", { name: "Overview" });
     expect(within(overview).getByRole("button", { name: "Find in chat" })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Flags" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the label, the chips, the switcher and find on one row, and only the chips scroll", () => {
+    render(
+      <TicketBand
+        ticket={ticket}
+        find={find()}
+        nav={{ position: 1, total: 30, hasPrev: false, hasNext: true, onPrev: jest.fn(), onNext: jest.fn() }}
+      />,
+    );
+    const overview = screen.getByRole("region", { name: "Overview" });
+    expect(overview).toHaveClass("flex-nowrap");
+    const kids = Array.from(overview.children);
+    // Label first, the chips straight after it, then the switcher and find.
+    expect(kids[0]).toHaveTextContent("Overview");
+    expect(kids[1]).toBe(within(overview).getByRole("list", { name: "Flags" }));
+    expect(kids[1]).toHaveClass("min-w-0", "overflow-x-auto");
+    expect(kids[2]).toContainElement(within(overview).getByRole("group", { name: "Switch ticket" }));
+    expect(kids[2]).toContainElement(within(overview).getByRole("button", { name: "Find in chat" }));
+    expect(kids[2]).toHaveClass("flex-none");
   });
 
   it("opens find from its button, and the field steps, clears and closes", async () => {
