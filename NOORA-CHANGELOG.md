@@ -17,7 +17,7 @@ Slack note: The top of each ticket is tidier. "Overview" now sits on one row wit
 
 For the team:
 
-- Overview is one non-wrapping row: label, `Chips` (the only part that scrolls sideways), then the switcher, a divider and find, all `flex-none`.
+- Overview is one non-wrapping row: label and `Chips` (the only part that scrolls sideways) on the left, the switcher, a divider and find grouped on the right (`ml-auto`). The date sits beside the time on each timeline step, and the band has no padding below the tabs.
 - Timeline: more space around it, and the date under each time is larger and darker.
 - `TicketInfoTabs`: all three tabs are always drawn; an empty one shows "None". The open tab shares the panel's background, the closed ones sit lower on a tinted strip with a thin line between two closed tabs. The hide arrow, `ticket-info-toggle` and the `calibrate:ticket-info-hidden` browser setting are removed. Case details are larger and more spaced; summary and profile text is dark blue-green.
 

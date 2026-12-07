@@ -134,7 +134,7 @@ export function TicketBand({
     <div
       data-testid="ticket-band"
       data-tutorial="item-details"
-      className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-2 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
+      className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-0 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
     >
       {(hasChips || find || nav) && (
         <section
@@ -143,7 +143,7 @@ export function TicketBand({
         >
           <h3 className={`${SECTION_LABEL} flex-none`}>Overview</h3>
           {hasChips && <Chips ticket={ticket} onJump={onJump} />}
-          <div className="flex flex-none items-center gap-1">
+          <div className="ml-auto flex flex-none items-center gap-1">
             {nav && <TicketSwitcher nav={nav} />}
             {nav && find && (
               <span aria-hidden className="mx-1 h-5 w-px bg-border" />
@@ -429,7 +429,7 @@ function Timeline({
                 <Svg size={16}>{STEP_ICON[step.key]}</Svg>
               </span>
               <span className="sr-only">{step.label} </span>
-              <span className="inline-flex flex-col leading-tight">
+              <span className="inline-flex items-baseline gap-1.5 leading-tight">
                 <span className="font-medium tabular-nums text-foreground">
                   {hourMinute(step.at)}
                 </span>

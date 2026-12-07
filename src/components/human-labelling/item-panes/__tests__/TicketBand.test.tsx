@@ -226,7 +226,7 @@ describe("TicketBand", () => {
     expect(screen.queryByRole("list", { name: "Flags" })).not.toBeInTheDocument();
   });
 
-  it("keeps the label, the chips, the switcher and find on one row, and only the chips scroll", () => {
+  it("keeps the label and chips left, the switcher and find right, on one row, and only the chips scroll", () => {
     render(
       <TicketBand
         ticket={ticket}
@@ -243,7 +243,7 @@ describe("TicketBand", () => {
     expect(kids[1]).toHaveClass("min-w-0", "overflow-x-auto");
     expect(kids[2]).toContainElement(within(overview).getByRole("group", { name: "Switch ticket" }));
     expect(kids[2]).toContainElement(within(overview).getByRole("button", { name: "Find in chat" }));
-    expect(kids[2]).toHaveClass("flex-none");
+    expect(kids[2]).toHaveClass("flex-none", "ml-auto");
   });
 
   it("opens find from its button, and the field steps, clears and closes", async () => {
