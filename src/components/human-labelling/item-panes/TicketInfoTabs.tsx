@@ -93,8 +93,11 @@ const TAB_LABELS: Record<TabId, string> = {
 
 const TAB_ORDER: TabId[] = ["details", "summary", "profile"];
 
-/** The strip's own colour, and the colour the open tab shares with its panel so the two read as one. */
-const PANEL_BG = "bg-[#FAF8F5]";
+/** The band's own colour: the open tab wears it, and the panel starts from it so the two read as one. */
+const TAB_BG = "bg-background noora:bg-surface-lowest";
+/** The panel fades from the band's colour towards the chat's, and stops short of it. */
+const PANEL_BG =
+  "bg-linear-to-b from-background to-[#F5F3F0] noora:from-surface-lowest noora:to-[#F5F3F0]";
 
 /**
  * The three small panels under the band: the case details, the summary of what
@@ -157,7 +160,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
                 onClick={() => setActive(id)}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30 noora:focus-visible:ring-secondary ${
                   on
-                    ? `h-9 rounded-t-[10px] ${PANEL_BG} font-semibold text-[#00607F] shadow-[0_-1px_0_#E3E0DB,-1px_0_0_#E3E0DB,1px_0_0_#E3E0DB]`
+                    ? `h-9 rounded-t-[10px] ${TAB_BG} font-semibold text-[#00607F] shadow-[0_-1px_0_#E3E0DB,-1px_0_0_#E3E0DB,1px_0_0_#E3E0DB]`
                     : "mb-0 h-[30px] rounded-lg font-medium text-muted-foreground hover:bg-black/5 noora:max-md:h-11"
                 }`}
               >
