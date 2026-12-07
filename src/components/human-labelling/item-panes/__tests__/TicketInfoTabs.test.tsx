@@ -116,10 +116,10 @@ describe("TicketInfoTabs", () => {
     const open = screen.getByRole("tab", { name: "Case details" });
     expect(open).toHaveClass("border-b-2", "border-[#00607F]");
     expect(open.className).not.toMatch(/rounded|shadow/);
-    // Faded, close to the chat colour.
-    expect(open).toHaveClass("bg-[#F1EFEB]");
+    expect(open.className).not.toMatch(/bg-/);
     expect(screen.getByTestId("ticket-info")).toHaveClass("bg-background");
-    expect(screen.getByRole("tabpanel").className).not.toMatch(/bg-/);
+    // What the tab shows is faded, close to the chat colour.
+    expect(screen.getByRole("tabpanel")).toHaveClass("bg-[#F1EFEB]");
   });
 
   it("uses a generic icon for a fact with no icon of its own", () => {

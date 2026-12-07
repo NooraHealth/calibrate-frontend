@@ -157,7 +157,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
                 onClick={() => setActive(id)}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30 noora:focus-visible:ring-secondary ${
                   on
-                    ? "h-9 border-b-2 border-[#00607F] bg-[#F1EFEB] font-semibold text-[#00607F]"
+                    ? "h-9 border-b-2 border-[#00607F] font-semibold text-[#00607F]"
                     : "h-9 border-b-2 border-transparent font-medium text-muted-foreground hover:text-foreground noora:max-md:h-11"
                 }`}
               >
@@ -183,7 +183,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
         data-testid="ticket-tabpanel"
         // Focusable, so someone using a keyboard can scroll a long text. Never taller than about four lines.
         tabIndex={0}
-        className={`max-h-20 overflow-y-auto overscroll-contain px-4 pb-2 pt-1.5 text-sm leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
+        className={`max-h-20 overflow-y-auto overscroll-contain bg-[#F1EFEB] px-4 py-2 text-sm leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
       >
         {empty ? (
           <p data-testid="ticket-tab-none" className="text-muted-foreground">

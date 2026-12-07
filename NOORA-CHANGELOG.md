@@ -15,6 +15,8 @@ Each entry has a note written for raters and the team, short enough to paste int
 
 Also: the "Question n of N" header and the Hide questions button stay fixed at the top of the questions column; the questions scroll underneath instead of showing above them. The three groups at the top (Overview, Timeline, tabs) share one background; the open tab is a flat blue underline with no box, and the search box keeps what you typed visible when there are no matches. Text sizes on the ticket page are now one scale: 14px for the case list titles, messages, tabs and questions, and 12px for small details such as times and labels. The page header is more compact, with equal space around the logo. The timeline now shows "Probed" (a speech bubble with a question mark) instead of "First reply".
 
+Questions: "How the MSE handled it" is gone. "Medical officer escalation required" now sits under "The user's message", and "Probing needed and done" sits under "Compare the responses". The page puts the questions in that order itself; the evaluators in Calibrate are unchanged.
+
 Slack note: The top of each ticket is tidier. "Overview" now sits on one row with the condition area, language and flags right after it, and "Ticket n of N" with the search icon next to them. The timeline has more room and a clearer date. The three tabs under it (Case details, Full chat summary, Profile) are always there, work like browser tabs, and say "None" when there is nothing to show. The arrow that hid them is gone.
 
 For the team:
