@@ -203,7 +203,7 @@ function StepRow({
       ) : (
         <div
           data-testid="open-question"
-          className={`border-l-[3px] border-l-[#00B9EA] bg-white shadow-[inset_0_0_0_1px_#E4DED5] px-3.5 py-3 ${
+          className={`border-l-[3px] border-l-[#00B9EA] bg-white px-3.5 py-3 ${
             step.missing ? "outline outline-2 -outline-offset-2 outline-[#9C1F18]" : ""
           }`}
         >
