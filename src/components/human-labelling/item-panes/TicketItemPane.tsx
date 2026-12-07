@@ -102,7 +102,8 @@ export function TicketItemPane({
   mediaBase?: TicketMediaBase;
 }) {
   const ticket = parseTicket(payload, metadata);
-  const [showEnglish, setShowEnglish] = useState(true);
+  // No language switch: a translation is always drawn first, with the original under it.
+  const showEnglish = true;
   const openedRef = useRef<HTMLDivElement>(null);
   const landing = ticket?.landsOnOpened ?? false;
   const nameOf = (payload as { name?: unknown } | null)?.name;
@@ -119,16 +120,6 @@ export function TicketItemPane({
   const s = SPACING[density];
 
   const allEvents = [...ticket.earlier, ...ticket.during, ...ticket.later];
-  // The English switch is offered when a message, or the transcript of a file, has a translation.
-  const hasTranslation = allEvents.some(
-    (e) =>
-      (e.kind === "note" && e.english !== null) ||
-      e.kind === "message" &&
-      (e.english !== null ||
-        (e.media?.transcriptEnglish != null &&
-          e.media.transcript != null &&
-          e.media.transcriptEnglish !== e.media.transcript)),
-  );
   // The comparison line goes above the first candidate response only, wherever
   // in the ticket it falls.
   const firstResponse =
@@ -147,26 +138,6 @@ export function TicketItemPane({
       >
         <TicketFacts ticket={ticket} s={s} />
         <TicketSteps ticket={ticket} s={s} />
-        {hasTranslation && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showEnglish}
-              onClick={() => setShowEnglish((v) => !v)}
-              className={`inline-flex items-center gap-2 rounded-full noora:rounded-lg noora:min-h-11 noora:md:min-h-0 border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:border-outline-variant noora:focus-visible:ring-secondary ${
-                showEnglish
-                  ? "noora:border-transparent noora:bg-primary-container noora:text-on-primary-container"
-                  : "noora:bg-surface-lowest"
-              }`}
-            >
-              English translation
-              <span className="font-medium text-muted-foreground noora:text-current">
-                {showEnglish ? "On" : "Off"}
-              </span>
-            </button>
-          </div>
-        )}
         <div className={s.stack}>
           <FoldedEvents
             key={landing ? `earlier-${ticketKey}` : undefined}
@@ -408,7 +379,6 @@ function Events({
               <ResponsesCard
                 notes={responseNotes(events, e, firstResponse)}
                 language={language}
-                showEnglish={showEnglish}
                 bubbleClass={s.bubble}
               />
             ) : e.kind === "note" ? (

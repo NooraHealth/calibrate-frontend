@@ -113,26 +113,23 @@ function LayoutToggle({ value, onChange }: { value: Layout; onChange: (v: Layout
  * query on the pane); below that they stack with a dotted line between. A small control in the header lets the rater override the
  * layout; the choice is remembered in localStorage if there is one.
  *
- * The card follows the page's own English switch: on, both responses are in English; off, both are in the original language when
- * BOTH have one (otherwise English stays, because showing one original beside one English would tell the rater which is which). One
- * caption at the bottom says which it is. Nothing here says which response came from where, and nothing shows a length or a count.
+ * Each response shows its English first. When BOTH responses have an original, the original sits under the English behind a dotted line, in
+ * both responses (when only one has an original, English stays alone in both, because one original beside one English would tell the rater
+ * which is which). One caption at the bottom says what is shown. There is no language switch. Nothing here says which response came from
+ * where, and nothing shows a length or a count.
  */
 export function ResponsesCard({
   notes,
   language,
-  showEnglish,
   bubbleClass,
 }: {
   notes: TicketNote[];
   /** The ticket's language, in words ("hindi"). The responses' originals are in it. */
   language: string;
-  /** The page-level English switch. */
-  showEnglish: boolean;
   /** The density's padding for a bubble, shared with the chat messages. */
   bubbleClass: string;
 }) {
   const hasOriginals = notes.length === 2 && notes.every((n) => n.english !== null);
-  const showOriginal = hasOriginals && !showEnglish;
   const languageName = capitalise(language.trim()) || "the original language";
   const originalCode = LANG_CODE[language.trim().toLowerCase()];
   const isEnglishTicket = language.trim().toLowerCase() === "english";
@@ -200,9 +197,7 @@ export function ResponsesCard({
   };
 
   const caption = hasOriginals
-    ? showOriginal
-      ? `Original · ${languageName}`
-      : "Translated to English (automatic)"
+    ? `Translated to English (automatic), with the original in ${languageName} under it`
     : isEnglishTicket
       ? null
       : "Shown in English (automatic translation)";
@@ -224,7 +219,8 @@ export function ResponsesCard({
         <div className={`mt-5 grid items-start ${grid}`}>
           {notes.map((note, i) => {
             const number = i + 1;
-            const text = showOriginal ? note.text : (note.english ?? note.text);
+            const english = note.english ?? note.text;
+            const original = hasOriginals && note.text !== english ? note.text : null;
             const on = focused.includes(number);
             return (
               <section
@@ -242,11 +238,21 @@ export function ResponsesCard({
                   </span>
                 </div>
                 <p
-                  lang={showOriginal ? originalCode : "en"}
+                  lang="en"
                   className="response-text max-w-[68ch] whitespace-pre-wrap break-words text-base leading-[1.6] text-foreground"
                 >
-                  {text}
+                  {english}
                 </p>
+                {original !== null && (
+                  <div data-testid="ticket-response-original" className={`mt-4 border-t-2 border-dotted ${DIVIDER_COLOR} pt-4`}>
+                    <p
+                      lang={originalCode}
+                      className="response-text max-w-[68ch] whitespace-pre-wrap break-words text-base leading-[1.6] text-foreground"
+                    >
+                      {original}
+                    </p>
+                  </div>
+                )}
               </section>
             );
           })}

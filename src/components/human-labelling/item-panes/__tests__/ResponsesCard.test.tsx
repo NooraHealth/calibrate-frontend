@@ -15,8 +15,8 @@ const note = (label: string, text: string, english: string | null): TicketNote =
 // Synthetic text only.
 const BOTH = [note("Response 1", "ORIGINAL one", "ENGLISH one"), note("Response 2", "ORIGINAL two", "ENGLISH two")];
 const ENGLISH_ONLY = [note("Response 1", "ENGLISH one", null), note("Response 2", "ENGLISH two", null)];
-const card = (notes: TicketNote[], language = "hindi", showEnglish = true) => (
-  <ResponsesCard notes={notes} language={language} showEnglish={showEnglish} bubbleClass="px-4 py-3" />
+const card = (notes: TicketNote[], language = "hindi") => (
+  <ResponsesCard notes={notes} language={language} bubbleClass="px-4 py-3" />
 );
 
 beforeEach(() => {
@@ -205,76 +205,79 @@ describe("the card", () => {
   });
 
   it("marks the language of what it shows", () => {
-    const { rerender } = render(card(BOTH, "kannada", true));
-    const texts = () => screen.getAllByText(/(ENGLISH|ORIGINAL) (one|two)/);
-    for (const p of texts()) expect(p).toHaveAttribute("lang", "en");
-    rerender(card(BOTH, "kannada", false));
-    for (const p of texts()) expect(p).toHaveAttribute("lang", "kn");
+    render(card(BOTH, "kannada"));
+    for (const p of screen.getAllByText(/ENGLISH (one|two)/)) expect(p).toHaveAttribute("lang", "en");
+    for (const p of screen.getAllByText(/ORIGINAL (one|two)/)) expect(p).toHaveAttribute("lang", "kn");
   });
 });
 
-describe("the language follows the page's English switch", () => {
-  it("has no control of its own for it", () => {
+describe("English first, the original under it, and no language switch", () => {
+  it("has no control of its own for the language, and no switch", () => {
     render(card(BOTH));
     expect(screen.queryByTestId("ticket-responses-language")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: /^English$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Original/ })).toBeNull();
   });
 
-  it("switch on: English in both; switch off: the original in both when both have one", () => {
-    const { rerender } = render(card(BOTH, "hindi", true));
-    expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
-    expect(screen.getByText("ENGLISH two")).toBeInTheDocument();
-    expect(screen.queryByText("ORIGINAL one")).toBeNull();
-    rerender(card(BOTH, "hindi", false));
-    expect(screen.getByText("ORIGINAL one")).toBeInTheDocument();
-    expect(screen.getByText("ORIGINAL two")).toBeInTheDocument();
-    expect(screen.queryByText("ENGLISH one")).toBeNull();
+  it("shows the English of both responses with the original of both under it, behind a dotted line", () => {
+    render(card(BOTH, "hindi"));
+    const sections = screen.getAllByTestId("ticket-response");
+    const originals = screen.getAllByTestId("ticket-response-original");
+    expect(originals).toHaveLength(2);
+    ["one", "two"].forEach((word, i) => {
+      const english = within(sections[i]).getByText(`ENGLISH ${word}`);
+      const original = within(originals[i]).getByText(`ORIGINAL ${word}`);
+      expect(sections[i]).toContainElement(originals[i]);
+      expect(english.compareDocumentPosition(original) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(originals[i].className).toContain("border-dotted");
+    });
   });
 
-  it("keeps English in both when only one has an original, whatever the switch says", () => {
+  it("keeps English alone in both when only one has an original", () => {
     const one = [note("Response 1", "ORIGINAL one", "ENGLISH one"), note("Response 2", "ENGLISH two", null)];
-    const { rerender } = render(card(one, "hindi", true));
-    expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
-    rerender(card(one, "hindi", false));
+    render(card(one, "hindi"));
     expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
     expect(screen.getByText("ENGLISH two")).toBeInTheDocument();
     expect(screen.queryByText("ORIGINAL one")).toBeNull();
+    expect(screen.queryByTestId("ticket-response-original")).toBeNull();
   });
 
-  it("keeps English when no response has an original", () => {
-    render(card(ENGLISH_ONLY, "hindi", false));
+  it("keeps English alone when no response has an original", () => {
+    render(card(ENGLISH_ONLY, "hindi"));
     expect(screen.getByText("ENGLISH one")).toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-response-original")).toBeNull();
+  });
+
+  it("draws no original under a response whose original is the same text as its English", () => {
+    render(card([note("Response 1", "SAME one", "SAME one"), note("Response 2", "ORIGINAL two", "ENGLISH two")], "hindi"));
+    expect(screen.getAllByTestId("ticket-response-original")).toHaveLength(1);
   });
 });
 
 describe("the one caption", () => {
   it("is a single line at the bottom of the card, not under each response", () => {
-    const { rerender } = render(card(BOTH, "hindi", true));
+    render(card(BOTH, "hindi"));
     const root = screen.getByTestId("ticket-responses");
     const captions = screen.getAllByTestId("ticket-responses-caption");
     expect(captions).toHaveLength(1);
-    expect(captions[0]).toHaveTextContent("Translated to English (automatic)");
+    expect(captions[0]).toHaveTextContent("Translated to English (automatic), with the original in Hindi under it");
     // after the responses in the page, and not inside either of them
     const sections = within(root).getAllByTestId("ticket-response");
     for (const s of sections) {
       expect(s).not.toContainElement(captions[0]);
       expect(s.compareDocumentPosition(captions[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(screen.queryAllByText("Translated to English (automatic)")).toHaveLength(1);
-    rerender(card(BOTH, "hindi", false));
-    expect(screen.getAllByTestId("ticket-responses-caption")).toHaveLength(1);
-    expect(screen.getByTestId("ticket-responses-caption")).toHaveTextContent("Original · Hindi");
-    expect(screen.queryAllByText("Original · Hindi")).toHaveLength(1);
+    expect(screen.queryAllByText("Translated to English (automatic), with the original in Hindi under it")).toHaveLength(1);
   });
 
   it("says quietly, when no original exists, that the English is an automatic translation", () => {
-    render(card(ENGLISH_ONLY, "hindi", false));
+    render(card(ENGLISH_ONLY, "hindi"));
     expect(screen.getByTestId("ticket-responses-caption")).toHaveTextContent("Shown in English (automatic translation)");
   });
 
   it("makes no claim of a translation on a ticket that is in English", () => {
-    render(card(ENGLISH_ONLY, "english", true));
+    render(card(ENGLISH_ONLY, "english"));
     expect(screen.queryByTestId("ticket-responses-caption")).toBeNull();
   });
 });

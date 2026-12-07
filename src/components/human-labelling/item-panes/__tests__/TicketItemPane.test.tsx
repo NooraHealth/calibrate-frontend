@@ -84,20 +84,12 @@ describe("TicketItemPane", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the translation first with the original under it, and can switch it off", async () => {
-    const user = setupUser();
+  it("shows the translation first with the original under it, with no language switch", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
-    expect(screen.getByText("So is everything normal?")).toBeInTheDocument();
-    expect(screen.getByText("Kya phir sab normal hay")).toBeInTheDocument();
-
-    const toggle = screen.getByRole("switch", { name: /English translation/ });
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(
-      screen.queryByText("So is everything normal?"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Kya phir sab normal hay")).toBeInTheDocument();
+    const english = screen.getByText("So is everything normal?");
+    const original = screen.getByText("Kya phir sab normal hay");
+    expect(english.compareDocumentPosition(original) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 
   it("shows the escalation, the staff note and the message flags", () => {
@@ -473,8 +465,7 @@ describe("candidate responses and panel notes in the pane", () => {
     expect(block.compareDocumentPosition(mse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("follows the page's English switch: on is English in both, off is the original in both, with one caption", async () => {
-    const user = setupUser();
+  it("shows English first and the original under it in both responses, with one caption and no switch", () => {
     const withEnglish = {
       name: "t1",
       transcript: [
@@ -485,27 +476,22 @@ describe("candidate responses and panel notes in the pane", () => {
     };
     render(<TicketItemPane payload={withEnglish} metadata={[...openMeta, { key: "Language", value: "hindi" }]} />);
     const block = screen.getByTestId("ticket-responses");
-    const sections = () => within(block).getAllByTestId("ticket-response");
+    const sections = within(block).getAllByTestId("ticket-response");
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     // the card has no control of its own for the language
     expect(within(block).queryByTestId("ticket-responses-language")).toBeNull();
     expect(within(block).queryByRole("button", { name: /^English$|^Original/ })).toBeNull();
-    // English with the switch on, and one caption for the whole card
-    expect(sections()[0].textContent).toContain("ENGLISH one");
-    expect(sections()[1].textContent).toContain("ENGLISH two");
-    expect(block.textContent).not.toContain("ORIGINAL");
+    // English first, the original under it, in both
+    expect(sections[0].textContent).toContain("ENGLISH one");
+    expect(sections[0].textContent).toContain("ORIGINAL one");
+    expect(sections[1].textContent).toContain("ENGLISH two");
+    expect(sections[1].textContent).toContain("ORIGINAL two");
+    expect(sections[0].textContent!.indexOf("ENGLISH one")).toBeLessThan(sections[0].textContent!.indexOf("ORIGINAL one"));
     expect(within(block).getAllByTestId("ticket-responses-caption")).toHaveLength(1);
-    expect(within(block).getByTestId("ticket-responses-caption")).toHaveTextContent("Translated to English (automatic)");
-    // the page's switch turns both to the originals
-    await user.click(screen.getByRole("switch"));
-    expect(sections()[0].textContent).toContain("ORIGINAL one");
-    expect(sections()[1].textContent).toContain("ORIGINAL two");
-    expect(block.textContent).not.toContain("ENGLISH");
-    expect(within(block).getByTestId("ticket-responses-caption")).toHaveTextContent("Original · Hindi");
-    await user.click(screen.getByRole("switch"));
-    expect(sections()[0].textContent).toContain("ENGLISH one");
+    expect(within(block).getByTestId("ticket-responses-caption")).toHaveTextContent("Translated to English (automatic), with the original in Hindi under it");
     // labels stay
-    expect(within(sections()[0]).getByText("Response 1")).toBeInTheDocument();
-    expect(within(sections()[1]).getByText("Response 2")).toBeInTheDocument();
+    expect(within(sections[0]).getByText("Response 1")).toBeInTheDocument();
+    expect(within(sections[1]).getByText("Response 2")).toBeInTheDocument();
   });
 
   it("says nothing about which side is an AI", () => {
@@ -778,8 +764,7 @@ describe("landing on Ticket opened", () => {
     expect(screen.getByRole("button", { name: "Show 1 later message" })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("leaves the English-translation switch as the reader set it", async () => {
-    const user = setupUser();
+  it("has no English-translation switch to reset when moving to another ticket", () => {
     const translated = (name: string) => ({
       name,
       transcript: [
@@ -788,10 +773,11 @@ describe("landing on Ticket opened", () => {
       ],
     });
     const { rerender } = render(pane(<TicketItemPane payload={translated("A")} metadata={openMeta} itemKey="a" />));
-    await user.click(screen.getByRole("switch"));
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getByText("My baby A")).toBeInTheDocument();
     rerender(pane(<TicketItemPane payload={translated("B")} metadata={openMeta} itemKey="b" />));
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getByText("My baby B")).toBeInTheDocument();
   });
 
   it("falls back to the ticket's name when no key is given", () => {

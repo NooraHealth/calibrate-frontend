@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, setupUser, within } from "@/test-utils";
+import { render, screen, fireEvent, within } from "@/test-utils";
 import { istToMs } from "@/lib/ticketView";
 import { TicketItemPane } from "../TicketItemPane";
 import { ItemPane } from "../../AnnotationJobView";
@@ -127,13 +127,12 @@ describe("pictures and voice notes in a ticket", () => {
       expect(img.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("follows the English switch: off shows only the original", async () => {
-      const user = setupUser();
+    it("offers no English switch: both the English and the original stay shown", () => {
       render(<TicketItemPane payload={withBoth} metadata={meta} mediaBase={base} />);
-      await user.click(screen.getByRole("switch"));
+      expect(screen.queryByRole("switch")).not.toBeInTheDocument();
       const box = screen.getByTestId("ticket-media-transcript");
       expect(box.textContent).toContain("ORIGINAL words here");
-      expect(box.textContent).not.toContain("ENGLISH words here");
+      expect(box.textContent).toContain("ENGLISH words here");
     });
 
     it("shows a transcript that has no translation once, and nothing when there is no transcript", () => {
