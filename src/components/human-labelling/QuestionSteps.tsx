@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { normaliseHex } from "@/lib/colour";
 import type { QuestionStepsProps, Step, StepOption } from "./questionStepsTypes";
 
@@ -132,7 +132,6 @@ type RowProps = {
 
 function StepRow({
   step,
-  index,
   isCurrent,
   prevKey,
   nextKey,
@@ -147,24 +146,15 @@ function StepRow({
   const picked = pickedOption(step);
   const colour = colourOf(picked);
 
-  // The mark at the start of a row: a green tick once answered, a hollow circle
-  // before that. The open question carries a blue bar on its block instead.
-  const mark = (
-    <span
-      aria-hidden="true"
-      data-testid={`pin-${step.uuid}`}
-      data-state={isCurrent ? "current" : answered ? "answered" : "upcoming"}
-      className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full ${
-        answered ? "bg-[#00956E] text-white" : "border-2 border-[#B9B2A8]"
-      }`}
-    >
-      {answered && (
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-          <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-    </span>
-  );
+  const pinStyle = answered
+    ? { backgroundColor: colour, borderColor: colour }
+    : undefined;
+  let pinClass =
+    "absolute left-[3px] top-[7px] z-[1] h-3.5 w-3.5 rounded-full border-2 border-[#BFB8AC] bg-[#FDFAF7]";
+  if (isCurrent) {
+    pinClass =
+      "absolute left-px top-1.5 z-[1] h-[18px] w-[18px] rounded-full border-[5px] border-[#00607F] bg-white";
+  }
 
   const showReasonBox =
     answered &&
@@ -181,38 +171,37 @@ function StepRow({
     <li
       id={`question-${step.uuid}`}
       data-tutorial={isCurrent ? "job-open-question" : undefined}
-      className="scroll-mt-[var(--ticket-card-height,0px)] border-t border-[#EEEAE5] first:border-t-0"
+      className={`relative pl-7 scroll-mt-[var(--ticket-card-height,0px)] ${isCurrent ? "pb-2.5" : ""}`}
     >
+      <span
+        aria-hidden="true"
+        data-testid={`pin-${step.uuid}`}
+        data-state={isCurrent ? "current" : answered ? "answered" : "upcoming"}
+        className={pinClass}
+        style={isCurrent ? undefined : pinStyle}
+      />
       {!isCurrent ? (
         <button
           type="button"
           onClick={() => onOpen(step.key)}
-          className={`flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-9 ${
+          className={`flex min-h-7 w-full cursor-pointer items-baseline justify-between gap-4 rounded py-[3px] text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#00607F] ${
             answered ? "text-[#383838]" : "text-[#6B655C]"
-          } hover:bg-[#F6F3EF] ${step.missing ? "text-[#9C1F18]" : ""}`}
+          } ${step.missing ? "text-[#9C1F18]" : ""}`}
         >
-          <span className="min-w-0 flex-1">{step.name}</span>
-          {picked && (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-white px-2.5 py-0.5 text-xs font-medium text-[#383838]" style={{ borderColor: colour }}>
-              <i aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: colour }} />
-              {picked.label}
-            </span>
-          )}
-          {mark}
+          <span>{step.name}</span>
+          {picked && <span className="text-right font-semibold text-[#383838]">{picked.label}</span>}
         </button>
       ) : (
         <div
-          data-testid="open-question"
-          className={`border-l-4 border-l-[#00607F] bg-[#F2FAFD] px-4 py-4 ${
-            step.missing ? "outline outline-2 -outline-offset-2 outline-[#9C1F18]" : ""
-          }`}
+          className={
+            step.missing ? "rounded-[10px] outline outline-2 outline-[#9C1F18] -outline-offset-2 px-2 -mx-2" : ""
+          }
         >
-          <p className="m-0 text-xs font-semibold text-[#00607F]">Question {index + 1}</p>
-          <h3 className="m-0 mt-0.5 text-sm font-semibold leading-[1.35] text-[#383838]">
+          <h3 className="m-0 pt-0.5 text-base font-semibold leading-[1.3] text-[#383838]">
             {step.name}
           </h3>
           {step.description && (
-            <p className="mt-0.5 text-xs text-[#6B655C]">{step.description}</p>
+            <p className="mt-1 text-sm text-[#6B655C]">{step.description}</p>
           )}
           {step.help && (
             <div className="mt-1">
@@ -259,7 +248,6 @@ function StepRow({
                     on ? "font-semibold" : ""
                   } ${helpOpen ? "justify-between" : ""}`}
                 >
-                  <i aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c }} />
                   <span>
                     <span>{o.label}</span>
                     {helpOpen && o.description && (
@@ -368,8 +356,8 @@ export function QuestionSteps({
   const reasonNeeded = steps.some((s) => s.reasonNeeded);
 
   return (
-    <div className="bg-surface-low pb-5 font-[inherit] text-sm text-[#383838]">
-      <div className="sticky top-0 z-[3] border-b border-border bg-surface-low px-4 pb-2 pt-2.5">
+    <div className="bg-[#FDFAF7] px-5 pb-5 font-[inherit] text-sm text-[#383838]">
+      <div className="sticky top-0 z-[3] -mx-5 border-b border-[#E4DED5] bg-[#FDFAF7] px-5 pb-2 pt-2.5">
         {/* Two rows: the count first, then how saving is going. On a wide screen the "Hide questions" button sits at the right of the first row, so it leaves room for it. */}
         <div data-tutorial="job-saved" className="flex flex-col gap-0.5 text-sm md:pr-36">
           <span className="whitespace-nowrap text-[#6B655C]">{headLeft}</span>
@@ -379,67 +367,59 @@ export function QuestionSteps({
         </div>
       </div>
       {status === "error" && (
-        <div className="mx-3 mt-3 rounded-[10px] bg-[#FDECEA] px-3.5 py-2.5 text-sm text-[#7A1812]">
+        <div className="mt-3 rounded-[10px] bg-[#FDECEA] px-3.5 py-2.5 text-sm text-[#7A1812]">
           Connection lost. Your answers are kept in this browser and will be saved once you are back online
         </div>
       )}
-      <div data-tutorial="job-question">
-        {groupSteps(steps).map((g) => {
-          const open = !g.label || g.items.some(({ step }) => step.key === currentKey);
-          const done = g.items.filter(({ step }) => isAnswered(step)).length;
-          const complete = done === g.items.length;
-          const jumpTo = (g.items.find(({ step }) => !isAnswered(step)) ?? g.items[0]).step.key;
-          const count = (
-            <span className="inline-flex items-center gap-2 text-xs font-medium text-[#00607F]">
-              {done} of {g.items.length}
-              {complete && (
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#00956E] text-white"
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                    <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-              )}
-            </span>
-          );
-          return (
-            <section
-              key={g.items[0].step.key}
-              data-testid="question-section"
-              data-open={open ? "true" : "false"}
-              className="mt-3 border-y border-border bg-white"
-            >
-              {g.label &&
-                (open ? (
-                  <div
+      <div className="relative mt-3">
+        <div
+          aria-hidden="true"
+          className="absolute bottom-3.5 left-[9px] top-3.5 w-0.5 bg-[#E4DED5]"
+        />
+        <ol data-tutorial="job-question" className="relative m-0 list-none p-0">
+          {groupSteps(steps).map((g) => {
+            const open = !g.label || g.items.some(({ step }) => step.key === currentKey);
+            const done = g.items.filter(({ step }) => isAnswered(step)).length;
+            const jumpTo = (g.items.find(({ step }) => !isAnswered(step)) ?? g.items[0]).step.key;
+            return (
+              <Fragment key={g.items[0].step.key}>
+                {g.label && (
+                  <li
                     data-testid="section-label"
-                    className="flex items-center justify-between gap-2 border-b border-[#B9DDF0] bg-[#E3F4FB] px-4 py-3 text-sm font-bold text-[#00607F]"
+                    data-open={open ? "true" : "false"}
+                    className="relative pl-7 pt-4"
                   >
-                    <h3 className="m-0 text-sm font-bold">{g.label}</h3>
-                    {count}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="section-label"
-                    aria-expanded="false"
-                    onClick={() => onOpen(jumpTo)}
-                    className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-2 bg-[#E3F4FB] px-4 py-3 text-left text-sm font-bold text-[#00607F] outline-none hover:bg-[#D3ECF8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00607F] md:min-h-10"
-                  >
-                    <span>{g.label}</span>
-                    <span className="inline-flex items-center gap-2">
-                      {count}
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00607F" strokeWidth="2.5" aria-hidden="true">
-                        <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </span>
-                  </button>
-                ))}
-              {open && (
-                <ol className="m-0 list-none p-0">
-                  {g.items.map(({ step, i }) => (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-[9px] top-0 w-0.5 border-l-2 border-dotted border-[#BFB8AC] bg-[#FDFAF7]"
+                    />
+                    {open ? (
+                      <div className="flex items-baseline justify-between gap-3 pb-1 text-sm font-semibold text-[#6B655C]">
+                        <h3 className="m-0 text-sm font-semibold">{g.label}</h3>
+                        <span className="text-xs font-medium">
+                          {done} of {g.items.length}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-expanded="false"
+                        onClick={() => onOpen(jumpTo)}
+                        className="flex min-h-9 w-full cursor-pointer items-baseline justify-between gap-3 rounded text-left text-sm font-semibold text-[#6B655C] outline-none hover:text-[#383838] focus-visible:ring-2 focus-visible:ring-[#00607F]"
+                      >
+                        <span>{g.label}</span>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                          {done} of {g.items.length}
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                            <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </span>
+                      </button>
+                    )}
+                  </li>
+                )}
+                {open &&
+                  g.items.map(({ step, i }) => (
                     <StepRow
                       key={step.key}
                       step={step}
@@ -453,18 +433,17 @@ export function QuestionSteps({
                       onComment={onComment}
                     />
                   ))}
-                </ol>
-              )}
-            </section>
-          );
-        })}
+              </Fragment>
+            );
+          })}
+        </ol>
       </div>
       {(showReview || (completedOnOpen && total > 0)) && (
       <section
         aria-labelledby="question-review-heading"
         data-testid="question-review"
         data-variant={completedOnOpen ? "saved" : "review"}
-        className={`mx-3 mt-6 rounded-[12px] border px-4 py-3.5 ${
+        className={`mt-6 rounded-[12px] border px-4 py-3.5 ${
           completedOnOpen
             ? "border-[#BFE3D4] bg-[#EAF6F0]"
             : "border-[#9ED8EE] border-l-4 border-l-[#00B9EA] bg-white"
