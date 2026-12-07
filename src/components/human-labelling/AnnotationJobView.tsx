@@ -39,6 +39,7 @@ import { LlmGeneralItemPane } from "./item-panes/LlmGeneralItemPane";
 import { Section } from "./item-panes/shared";
 import { ConversationItemPane } from "./item-panes/ConversationItemPane";
 import { TicketItemPane } from "./item-panes/TicketItemPane";
+import type { TicketNav } from "./item-panes/TicketBand";
 import {
   isTicketPayload,
   rubricTaskTitle,
@@ -1801,6 +1802,18 @@ function AnnotateView({
                     item={currentItem}
                     taskType={data.task.type}
                     ticketDensity={ticketDensity}
+                    ticketNav={{
+                      position: currentIndex + 1,
+                      total,
+                      hasPrev: currentIndex > 0,
+                      hasNext: currentIndex < total - 1,
+                      onPrev: () => {
+                        if (!isTourActive()) void navigateTo(currentIndex - 1);
+                      },
+                      onNext: () => {
+                        if (!isTourActive()) void navigateTo(currentIndex + 1);
+                      },
+                    }}
                   />
                 }
                 right={
@@ -1949,10 +1962,12 @@ export function ItemPane({
   item,
   taskType,
   ticketDensity,
+  ticketNav,
 }: {
   item: Item;
   taskType: Task["type"];
   ticketDensity?: TicketDensity;
+  ticketNav?: TicketNav;
 }) {
   const payload = (item.payload ?? {}) as Record<string, unknown>;
   // A support ticket draws its own case details and timeline, so the usual
@@ -1964,6 +1979,7 @@ export function ItemPane({
         metadata={item.metadata}
         density={ticketDensity}
         itemKey={item.uuid}
+        nav={ticketNav}
       />
     );
   if (taskType === "stt") return <SttItemPane payload={payload} />;

@@ -4,17 +4,18 @@ import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Tooltip } from "@/components/Tooltip";
 import {
   dayAndTime,
+  dayMonth,
   gapLabel,
   hourMinute,
   type Ticket,
   type TicketStep,
 } from "@/lib/ticketView";
+import { conditionName } from "@/lib/conditionAreas";
 import { TicketInfoTabs } from "./TicketInfoTabs";
 
 /**
- * Where the reader is in the job, and the two ways to move. The band no longer
- * draws them (the list of cases does), so a caller may still pass it and it is
- * ignored.
+ * Where the reader is in the job, and the two ways to move. The Overview line
+ * of the band draws them, right-aligned beside the find button.
  */
 export type TicketNav = {
   /** Position in the job, counting from 1. */
@@ -62,6 +63,52 @@ const ICON_BUTTON =
 const CHIP =
   "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium";
 
+/** The small heading that names each part of the band. */
+const SECTION_LABEL = "text-xs font-semibold tracking-wide text-muted-foreground";
+
+/** Previous and next arrows around "Ticket n of N". */
+function TicketSwitcher({ nav }: { nav: TicketNav }) {
+  return (
+    <div
+      role="group"
+      aria-label="Switch ticket"
+      className="flex items-center gap-1"
+    >
+      <Tooltip content="Previous ticket" position="bottom">
+        <button
+          type="button"
+          data-testid="ticket-prev"
+          aria-label="Previous ticket"
+          disabled={!nav.hasPrev}
+          onClick={nav.onPrev}
+          className={ICON_BUTTON}
+        >
+          <Svg size={16}>
+            <path d="m15 18-6-6 6-6" />
+          </Svg>
+        </button>
+      </Tooltip>
+      <span className="whitespace-nowrap text-xs font-medium tabular-nums text-foreground">
+        Ticket {nav.position} of {nav.total}
+      </span>
+      <Tooltip content="Next ticket" position="bottom">
+        <button
+          type="button"
+          data-testid="ticket-next"
+          aria-label="Next ticket"
+          disabled={!nav.hasNext}
+          onClick={nav.onNext}
+          className={ICON_BUTTON}
+        >
+          <Svg size={16}>
+            <path d="m9 18 6-6-6-6" />
+          </Svg>
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
 /**
  * Everything about a ticket that stays on the screen while its messages scroll:
  * the area, language and flags as chips, find in the chat, the timeline with
@@ -72,8 +119,11 @@ export function TicketBand({
   ticket,
   find,
   onJump,
+  nav,
 }: {
   ticket: Ticket;
+  /** Absent when the band is shown on its own, with no job around it. */
+  nav?: TicketNav;
   /** Absent in the classic view, which has no find. */
   find?: TicketFind;
   /** Absent in the classic view, where the steps are plain text. */
@@ -86,30 +136,39 @@ export function TicketBand({
       data-tutorial="item-details"
       className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-2 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
     >
-      {(hasChips || find) && (
-        <div className="flex min-h-10 items-center gap-2 pt-1 md:pt-2">
-          <Chips ticket={ticket} onJump={onJump} />
-          {find?.open ? (
-            <FindField find={find} />
-          ) : (
-            find && (
-              <Tooltip content="Find in chat" position="bottom">
-                <button
-                  type="button"
-                  data-testid="ticket-find-open"
-                  aria-label="Find in chat"
-                  onClick={find.onOpen}
-                  className={`${ICON_BUTTON} ml-auto`}
-                >
-                  <Svg size={16}>
-                    <circle cx="11" cy="11" r="6" />
-                    <path d="M20 20l-4.5-4.5" />
-                  </Svg>
-                </button>
-              </Tooltip>
-            )
-          )}
-        </div>
+      {(hasChips || find || nav) && (
+        <section aria-label="Overview" className="pt-1 md:pt-2">
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <h3 className={SECTION_LABEL}>Overview</h3>
+            <div className="flex items-center gap-1">
+              {nav && <TicketSwitcher nav={nav} />}
+              {nav && find && (
+                <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+              )}
+              {find?.open ? (
+                <FindField find={find} />
+              ) : (
+                find && (
+                  <Tooltip content="Find in chat" position="bottom">
+                    <button
+                      type="button"
+                      data-testid="ticket-find-open"
+                      aria-label="Find in chat"
+                      onClick={find.onOpen}
+                      className={ICON_BUTTON}
+                    >
+                      <Svg size={16}>
+                        <circle cx="11" cy="11" r="6" />
+                        <path d="M20 20l-4.5-4.5" />
+                      </Svg>
+                    </button>
+                  </Tooltip>
+                )
+              )}
+            </div>
+          </div>
+          {hasChips && <Chips ticket={ticket} onJump={onJump} />}
+        </section>
       )}
       <Timeline ticket={ticket} onJump={onJump} />
       <TicketInfoTabs ticket={ticket} />
@@ -207,10 +266,10 @@ function FindField({ find }: { find: TicketFind }) {
 const AREA_CHIP = "bg-[#E2F3EC] text-[#00634A]";
 const LANGUAGE_CHIP = "bg-[#F1E8FB] text-[#5B2A86]";
 
-/** The condition area as the case details store it, in plain words. */
+/** The condition area in plain words, by the same names the list of cases and its filter use. */
 function areaOf(ticket: Ticket): string {
   const fact = ticket.facts.find((f) => f.label === "Condition area");
-  return fact ? fact.value.replace(/_/g, " ") : "";
+  return fact ? conditionName(fact.value) : "";
 }
 
 function hasAnyChip(ticket: Ticket): boolean {
@@ -355,16 +414,13 @@ function Timeline({
   // Probed is a chip above, so the line holds only the steps that have an icon.
   const steps = ticket.steps.filter((t) => t.key in STEP_ICON);
   if (steps.length === 0) return null;
-  // The chat already names the day the ticket opened, so a step shows only its time, and adds the day when it is a different one.
-  const firstDay = steps[0].at.slice(0, 10);
-  const shownAt = (at: string) =>
-    at.slice(0, 10) === firstDay ? hourMinute(at) : dayAndTime(at);
   return (
     <section
       aria-label="Ticket timeline"
-      className="mt-1.5 border-t border-border pt-1.5"
+      className="mt-1.5 flex items-center gap-3 border-t border-border pt-1.5"
     >
-      <ol className="flex flex-nowrap items-center overflow-x-auto">
+      <h3 className={SECTION_LABEL}>Timeline</h3>
+      <ol className="flex min-w-0 flex-nowrap items-center overflow-x-auto">
         {steps.map((step, i) => {
           const body = (
             <span className="inline-flex items-center gap-1.5 text-xs leading-snug">
@@ -372,8 +428,13 @@ function Timeline({
                 <Svg size={16}>{STEP_ICON[step.key]}</Svg>
               </span>
               <span className="sr-only">{step.label} </span>
-              <span className="font-medium tabular-nums text-foreground">
-                {shownAt(step.at)}
+              <span className="inline-flex flex-col leading-tight">
+                <span className="font-medium tabular-nums text-foreground">
+                  {hourMinute(step.at)}
+                </span>
+                <span className="text-[10px] text-muted-foreground">
+                  {dayMonth(step.at)}
+                </span>
               </span>
             </span>
           );

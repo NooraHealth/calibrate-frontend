@@ -3334,7 +3334,7 @@ describe("AnnotationJobView support tickets", () => {
     expect(screen.queryByText(longId)).not.toBeInTheDocument();
   });
 
-  it("moves between tickets only through the list, with no Previous or Next in the band or the page", async () => {
+  it("moves between tickets from the Overview line or the list, with no Next case in the page", async () => {
     window.history.replaceState(null, "", "/");
     const second = { ...ticketItem, id: 2, uuid: "ticket-2" };
     fetchMock.mockResolvedValue(
@@ -3348,14 +3348,17 @@ describe("AnnotationJobView support tickets", () => {
     const user = setupUser();
     render(<AnnotationJobView token="tok" mode="public" />);
     const band = await screen.findByTestId("ticket-band");
-    expect(screen.queryByRole("button", { name: /^Next(?! (case|question))/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Previous(?! question)/ })).not.toBeInTheDocument();
-    expect(within(band).queryByTestId("ticket-position")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Next(?! (case|question|ticket))/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Previous(?! (question|ticket))/ })).not.toBeInTheDocument();
+    expect(within(band).getByText("Ticket 1 of 2")).toBeInTheDocument();
     const list = screen.getByTestId("ticket-case-list");
+    await user.click(within(band).getByRole("button", { name: "Next ticket" }));
+    expect(within(list).getByRole("button", { name: "Case 2, not answered" })).toHaveAttribute("aria-current", "true");
+    expect(within(screen.getByTestId("ticket-band")).getByText("Ticket 2 of 2")).toBeInTheDocument();
+    await user.click(within(screen.getByTestId("ticket-band")).getByRole("button", { name: "Previous ticket" }));
+    expect(within(list).getByRole("button", { name: "Case 1, not answered" })).toHaveAttribute("aria-current", "true");
     await user.click(within(list).getByRole("button", { name: "Case 2, not answered" }));
     expect(within(list).getByRole("button", { name: "Case 2, not answered" })).toHaveAttribute("aria-current", "true");
-    await user.click(within(list).getByRole("button", { name: "Case 1, not answered" }));
-    expect(within(list).getByRole("button", { name: "Case 1, not answered" })).toHaveAttribute("aria-current", "true");
   });
 
   it("keeps the page header's own Previous and Next in the reviewer's view of a ticket job", async () => {

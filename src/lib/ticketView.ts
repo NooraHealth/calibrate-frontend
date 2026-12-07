@@ -194,6 +194,12 @@ export function hourMinute(at: string): string {
   return at.slice(11, 16);
 }
 
+/** "16 Nov" from "2026-11-16 19:01:00". */
+export function dayMonth(at: string): string {
+  const month = MONTHS[Number(at.slice(5, 7)) - 1] ?? "";
+  return `${Number(at.slice(8, 10))} ${month}`;
+}
+
 /** "16 Nov, 19:01" from "2026-11-16 19:01:00". */
 export function dayAndTime(at: string): string {
   const month = MONTHS[Number(at.slice(5, 7)) - 1] ?? "";

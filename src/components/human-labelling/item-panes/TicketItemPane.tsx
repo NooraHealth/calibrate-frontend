@@ -146,13 +146,14 @@ export function TicketItemPane({
   metadata,
   density = "comfortable",
   itemKey,
+  nav,
 }: {
   payload: unknown;
   metadata?: { key: string; value: string }[] | null;
   density?: TicketDensity;
   /** Which ticket this is. Moving to another one is what resets the folds and the scroll. Falls back to the ticket's name. */
   itemKey?: string;
-  /** No longer drawn here: the list of cases moves between tickets. Still accepted so a caller that passes it keeps working. */
+  /** Where the reader is in the job and the two ways to move, drawn in the band's Overview line. */
   nav?: TicketNav;
 }) {
   const ticket = useMemo(
@@ -398,6 +399,7 @@ export function TicketItemPane({
       </p>
       <TicketBand
         ticket={ticket}
+        nav={nav}
         onJump={flags.classic ? undefined : goToStep}
         find={
           flags.classic

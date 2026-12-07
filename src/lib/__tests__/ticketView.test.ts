@@ -1,5 +1,6 @@
 import {
   dayAndTime,
+  dayMonth,
   dayHeading,
   endsWithQuestion,
   hourMinute,
@@ -94,6 +95,7 @@ describe("time helpers", () => {
   it("formats times for the screen", () => {
     expect(hourMinute("2026-11-16 19:01:00")).toBe("19:01");
     expect(dayAndTime("2026-11-06 19:01:00")).toBe("6 Nov, 19:01");
+    expect(dayMonth("2026-11-06 19:01:00")).toBe("6 Nov");
     expect(dayHeading("2026-11-16 19:01:00")).toBe("Mon, 16 Nov 2026");
   });
 });

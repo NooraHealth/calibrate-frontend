@@ -11,6 +11,16 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.1 (not released)
+
+Slack note: The top of each ticket now has two labelled parts. "Overview" holds the condition area (written out in full, such as Hypertension), the language and the flags, with Previous and Next arrows, "Ticket n of N" and the search icon at the right. "Timeline" shows every step with its date under the time, even when it all happened on one day.
+
+For the team:
+
+- Band: an Overview line (label left; `TicketSwitcher` and Find right) above the chips, and a Timeline label before the steps. `TicketBand` takes `nav` again (`TicketNav`), passed `ItemPane` to `TicketItemPane` from `AnnotationJobView`; the arrows are disabled while the walkthrough runs, like the keyboard arrows.
+- The area chip uses `conditionName`, the same names as the case list and its filter, instead of the stored code with underscores removed.
+- Every timeline step shows `dayMonth` under its time; the old rule that hid the day for the opening day is gone.
+
 ## v0.6.0 (not released)
 
 Slack note: The ticket page is rearranged. The case list is a fixed width with a clear "Hide cases" button, and "Hide questions" does the same on the right. At the top of each ticket you now see the area, language and flags, then a timeline with icons and the time between each step. Under it are three tabs: Case details, Full chat summary and Profile. Translations are always shown, so the English switch is gone. The two responses sit in one box that you can show stacked or side by side. When the two responses are exactly the same you answer the response questions once. There is no Next case button at the top any more: pick the next case from the list. A clipboard icon on each row copies the ticket ID.

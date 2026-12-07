@@ -75,7 +75,7 @@ describe("TicketItemPane", () => {
   it("draws the case details and the timeline", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     // Area and language are chips; with nothing else to say there is no strip of tabs.
-    expect(screen.getByTestId("chip-area")).toHaveTextContent("anc edd");
+    expect(screen.getByTestId("chip-area")).toHaveTextContent("Antenatal care: due date");
     expect(screen.getByTestId("chip-language")).toHaveTextContent("hindi");
     expect(screen.queryByTestId("ticket-info")).not.toBeInTheDocument();
     const timeline = screen.getByRole("region", { name: "Ticket timeline" });

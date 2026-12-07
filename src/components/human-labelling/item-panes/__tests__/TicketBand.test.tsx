@@ -45,15 +45,48 @@ const find = (over: Partial<TicketFind> = {}): TicketFind => ({
 describe("TicketBand", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("draws no title, no ticket id, no position and no Previous or Next", () => {
+  it("draws no ticket id and no emergency, and names its parts Overview and Timeline", () => {
     render(<TicketBand ticket={ticket} />);
-    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Timeline" })).toBeInTheDocument();
     expect(screen.queryByTestId("ticket-id-chip")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("ticket-position")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Previous|Next/ })).not.toBeInTheDocument();
+    // Nothing to switch with, so no arrows.
+    expect(screen.queryByRole("group", { name: "Switch ticket" })).not.toBeInTheDocument();
     // The emergency is never shown.
     expect(screen.queryByTestId("flag-emergency")).not.toBeInTheDocument();
     expect(screen.queryByText("Emergency")).not.toBeInTheDocument();
+  });
+
+  it("switches ticket from the Overview line, with Ticket n of N, beside find", async () => {
+    const user = setupUser();
+    const onPrev = jest.fn();
+    const onNext = jest.fn();
+    render(
+      <TicketBand
+        ticket={ticket}
+        find={find()}
+        nav={{ position: 2, total: 30, hasPrev: true, hasNext: true, onPrev, onNext }}
+      />,
+    );
+    const overview = screen.getByRole("region", { name: "Overview" });
+    expect(within(overview).getByText("Ticket 2 of 30")).toBeInTheDocument();
+    expect(within(overview).getByRole("button", { name: "Find in chat" })).toBeInTheDocument();
+    await user.click(within(overview).getByRole("button", { name: "Previous ticket" }));
+    await user.click(within(overview).getByRole("button", { name: "Next ticket" }));
+    expect(onPrev).toHaveBeenCalledTimes(1);
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("greys out the arrow at either end of the job", () => {
+    render(
+      <TicketBand
+        ticket={ticket}
+        nav={{ position: 1, total: 1, hasPrev: false, hasNext: false, onPrev: jest.fn(), onNext: jest.fn() }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Previous ticket" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next ticket" })).toBeDisabled();
   });
 
   it("draws area, then language, then escalated and probed, as chips on one line that scrolls sideways", async () => {
@@ -62,7 +95,7 @@ describe("TicketBand", () => {
     const chips = screen.getByRole("list", { name: "Flags" });
     expect(chips).toHaveClass("flex-nowrap", "overflow-x-auto");
     expect(within(chips).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "anc edd",
+      "Antenatal care: due date",
       "hindi",
       "Escalated · 19:30",
       "Probed",
@@ -138,18 +171,24 @@ describe("TicketBand", () => {
     expect(screen.queryByTestId("ticket-gap-closed")).not.toBeInTheDocument();
   });
 
-  it("shows each timeline step as a time, and adds the day only for a step on another day", () => {
+  it("shows the day under every timeline step, even on the same day", () => {
+    render(<TicketBand ticket={ticket} onJump={jest.fn()} />);
+    const timeline = screen.getByRole("region", { name: "Ticket timeline" });
+    const days = within(timeline).getAllByText("16 Nov");
+    expect(days).toHaveLength(4);
+  });
+
+  it("shows a later day for a step on another day, and the time between steps", () => {
     const multiDay = parseTicket(payload, [
       ...meta.filter((m) => m.key !== "Closed"),
       { key: "Closed", value: "2026-11-17 09:10:00" },
     ])!;
     render(<TicketBand ticket={multiDay} onJump={jest.fn()} />);
     const timeline = screen.getByRole("region", { name: "Ticket timeline" });
-    expect(timeline).toHaveTextContent("19:00");
-    expect(timeline).not.toHaveTextContent("16 Nov");
-    expect(timeline).toHaveTextContent("17 Nov, 09:10");
+    expect(within(timeline).getAllByText("16 Nov")).toHaveLength(3);
+    expect(within(timeline).getByText("17 Nov")).toBeInTheDocument();
+    expect(timeline).toHaveTextContent("09:10");
     expect(screen.getByTestId("ticket-gap-escalated")).toHaveTextContent("13h 40m");
-    // The spoken name keeps the full day, whatever is drawn.
     expect(screen.getByRole("button", { name: "Jump to opened, 16 Nov, 19:00" })).toBeInTheDocument();
   });
 
@@ -176,13 +215,15 @@ describe("TicketBand", () => {
     for (const b of buttons) expect(b).toHaveClass("min-h-7", "noora:md:min-h-7");
   });
 
-  it("puts find at the right end of the chips row, and draws the row for find alone", () => {
+  it("puts find at the right end of the Overview line, and draws the line for find alone", () => {
     const quiet = parseTicket(
       { transcript: [{ role: "user", label: "User", kind: "message", content: "Hi", ...at("2026-11-16 19:05:00") }] },
       [],
     )!;
     render(<TicketBand ticket={quiet} find={find()} />);
-    expect(screen.getByRole("button", { name: "Find in chat" })).toHaveClass("ml-auto");
+    const overview = screen.getByRole("region", { name: "Overview" });
+    expect(within(overview).getByRole("button", { name: "Find in chat" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Flags" })).not.toBeInTheDocument();
   });
 
   it("opens find from its button, and the field steps, clears and closes", async () => {
