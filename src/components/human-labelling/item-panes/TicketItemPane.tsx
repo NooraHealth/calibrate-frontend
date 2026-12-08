@@ -32,6 +32,7 @@ import {
   responseNotes,
   responsesAreIdentical,
   type TicketEvent,
+  type TicketMedia,
   type TicketMessage,
   type TicketNote,
   type TicketStep,
@@ -848,6 +849,85 @@ function ResponsesBox({
   );
 }
 
+/**
+ * The file a message carried, drawn from the item's own data: a picture, a video or a voice note. A picture or video
+ * is shown as it is, with no description. A voice note shows its transcript under the player, the English first and
+ * the original under it. A file with no data (or one that cannot be drawn, or fails to load) keeps the old line.
+ */
+function MessageMedia({ media, s }: { media: TicketMedia; s: Spacing }) {
+  const [failed, setFailed] = useState(false);
+  const src = failed ? null : media.inlineSrc;
+  const transcript = media.transcript;
+  const first = media.transcriptEnglish ?? transcript;
+  const second = media.transcriptEnglish !== null ? transcript : null;
+  return (
+    <>
+      {src === null && (
+        <p
+          data-testid="ticket-media"
+          className="mt-1 inline-block rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+        >
+          {MEDIA_LABEL[media.kind]} · cannot be played here
+        </p>
+      )}
+      {src !== null && media.kind === "image" && (
+        // eslint-disable-next-line @next/next/no-img-element -- a file kept in the item itself: the optimiser must not copy it
+        <img
+          data-testid="ticket-media-image"
+          src={src}
+          alt="Picture sent in the chat"
+          onError={() => setFailed(true)}
+          className="mt-2 max-h-80 max-w-full rounded-md"
+        />
+      )}
+      {src !== null && media.kind === "video" && (
+        <video
+          data-testid="ticket-media-video"
+          src={src}
+          controls
+          preload="metadata"
+          onError={() => setFailed(true)}
+          className="mt-2 max-h-80 max-w-full rounded-md"
+        />
+      )}
+      {src !== null && media.kind === "audio" && (
+        <audio
+          data-testid="ticket-media-audio"
+          src={src}
+          controls
+          preload="none"
+          onError={() => setFailed(true)}
+          className="mt-2 w-full"
+        />
+      )}
+      {first !== null && (
+        <div
+          data-testid="ticket-media-transcript"
+          className="mt-2 rounded-md bg-muted px-2 py-1.5"
+        >
+          <p className="text-xs font-medium text-muted-foreground">
+            Transcript (automatic)
+          </p>
+          <p
+            data-find-text
+            className={`mt-1 ${s.body} whitespace-pre-wrap break-words text-foreground`}
+          >
+            {first}
+          </p>
+          {second !== null && (
+            <p
+              data-find-text
+              className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}
+            >
+              {second}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** An automated message longer than this folds to a few lines until opened. */
 const LONG_AUTOMATED_CHARS = 280;
 
@@ -907,14 +987,7 @@ function Message({
             {main}
           </p>
         )}
-        {m.media && (
-          <p
-            data-testid="ticket-media"
-            className="mt-1 inline-block rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-          >
-            {MEDIA_LABEL[m.media.kind]} · cannot be played here
-          </p>
-        )}
+        {m.media && <MessageMedia media={m.media} s={s} />}
         {original && !folded && (
           <p
             data-find-text

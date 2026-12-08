@@ -347,13 +347,43 @@ describe("parseTicket", () => {
       [],
     )!;
     const media = t.during.map((e) => (e as { media: unknown }).media);
+    const none = { inlineSrc: null, transcript: null, transcriptEnglish: null };
     expect(media).toEqual([
-      { kind: "audio", mime: "audio/ogg; codecs=opus" },
-      { kind: "image", mime: "image/jpeg" },
-      { kind: "other", mime: "image/webp" },
-      { kind: "other", mime: "x" },
+      { kind: "audio", mime: "audio/ogg; codecs=opus", ...none },
+      { kind: "image", mime: "image/jpeg", ...none },
+      { kind: "other", mime: "image/webp", ...none },
+      { kind: "other", mime: "x", ...none },
       null,
       null,
+    ]);
+  });
+
+  it("reads a file kept in the item, and a voice note's transcript only for audio", () => {
+    const turn = (media: unknown, minute: number) => ({
+      kind: "message",
+      role: "user",
+      content: "[file]",
+      at_ist: `2026-11-16 19:0${minute}:00`,
+      ts: T(`2026-11-16 19:0${minute}:00`),
+      media,
+    });
+    const t = parseTicket(
+      {
+        transcript: [
+          turn({ type: "image", mime: "image/png", data: "iVBORw0KGgo=", transcript: "no", transcript_english: "no" }, 1),
+          turn({ type: "audio", mime: "audio/ogg", data: "T2dnUwACAAAAAAAA", transcript: " words ", transcript_english: "english" }, 2),
+          turn({ type: "audio", mime: "audio/ogg", transcript: "same", transcript_english: "same" }, 3),
+          turn({ type: "audio", mime: "audio/ogg", transcript_english: "orphan", transcript: "  " }, 4),
+        ],
+      },
+      [],
+    )!;
+    const media = t.during.map((e) => (e as { media: unknown }).media);
+    expect(media).toEqual([
+      { kind: "image", mime: "image/png", inlineSrc: "data:image/png;base64,iVBORw0KGgo=", transcript: null, transcriptEnglish: null },
+      { kind: "audio", mime: "audio/ogg", inlineSrc: "data:audio/ogg;base64,T2dnUwACAAAAAAAA", transcript: "words", transcriptEnglish: "english" },
+      { kind: "audio", mime: "audio/ogg", inlineSrc: null, transcript: "same", transcriptEnglish: null },
+      { kind: "audio", mime: "audio/ogg", inlineSrc: null, transcript: null, transcriptEnglish: null },
     ]);
   });
 
