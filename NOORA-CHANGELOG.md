@@ -11,6 +11,17 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.3 (not released)
+
+Slack note: A picture, a video or a voice note kept inside the ticket now shows in the chat. Pictures and videos are shown as they are, with no description. A voice note has a player, and under it a transcript in the language spoken with the English translation first. A file that is missing, too big (over about 6 MB) or not a plain photo, video or audio type still shows the "cannot be played here" line, and so do documents.
+
+For the team:
+
+- New `src/lib/ticketMedia.ts` (`inlineMediaSrc`, `MAX_INLINE_BASE64_CHARS`): builds the `data:` address from `media.data`. Allowed: `image/jpeg`, `png`, `webp`; `audio/ogg`, `mpeg`; `video/mp4`, `webm`. The type must match the turn's kind; never SVG; plain base64 only; 8 MB of text at most.
+- `TicketMedia` gains `inlineSrc`, `transcript` and `transcriptEnglish`. The two transcript fields are read for audio only, so a picture or video never shows words. `transcriptEnglish` is null when it equals the transcript.
+- `MessageMedia` in `TicketItemPane.tsx` draws the file and the transcript box ("Transcript (automatic)"). It falls back to the old line when there is no usable file or the file fails to load. There is no server media route and no English switch.
+- Items without media are unchanged.
+
 ## v0.6.2 (not released)
 
 Also: the "Question n of N" header and the Hide questions button stay fixed at the top of the questions column; the questions scroll underneath instead of showing above them. The three groups at the top (Overview, Timeline, tabs) share one background; the open tab is a flat blue underline with no box, and the search box keeps what you typed visible when there are no matches. Text sizes on the ticket page are now one scale: 14px for the case list titles, messages, tabs and questions, and 12px for small details such as times and labels. The page header is more compact, with equal space around the logo. The timeline now shows "Probed" (a speech bubble with a question mark) instead of "First reply".

@@ -11,6 +11,7 @@
  */
 
 import { conditionName } from "@/lib/conditionAreas";
+import { inlineMediaSrc } from "@/lib/ticketMedia";
 
 export type TicketMessage = {
   kind: "message";
@@ -31,10 +32,16 @@ export type TicketMessage = {
   media: TicketMedia | null;
 };
 
-/** What kind of file a message carried. The link is kept with the item for later but never drawn. */
+/** What kind of file a message carried, and the file itself when the item holds it (media.data). */
 export type TicketMedia = {
   kind: "audio" | "image" | "video" | "document" | "other";
   mime: string;
+  /** A data: address to show the file from, built from media.data, or null when there is none or it is not safe to draw. */
+  inlineSrc: string | null;
+  /** Audio only: the words said, in the language spoken. Null for every other kind of file. */
+  transcript: string | null;
+  /** Audio only: the English translation, when there is one and it differs from the transcript. */
+  transcriptEnglish: string | null;
 };
 
 /**
@@ -334,7 +341,17 @@ function readMedia(v: unknown): TicketMedia | null {
   const kind = (MEDIA_KINDS as readonly string[]).includes(type)
     ? (type as TicketMedia["kind"])
     : "other";
-  return { kind, mime: str(m.mime) };
+  // Only a voice note carries words. A picture, video or document is shown as it is, with no description.
+  const transcript = kind === "audio" ? str(m.transcript).trim() || null : null;
+  const english =
+    transcript !== null ? str(m.transcript_english).trim() || null : null;
+  return {
+    kind,
+    mime: str(m.mime),
+    inlineSrc: inlineMediaSrc(kind, m.mime, m.data),
+    transcript,
+    transcriptEnglish: english !== null && english !== transcript ? english : null,
+  };
 }
 
 const MEDIA_NAME = {
