@@ -354,6 +354,19 @@ Use this whenever a list is backed by server-side `limit`/`offset` paging (today
 
 **Reference implementations:** `src/components/ui/ServerPaginatedListBar.tsx`, wired in `TracesTabContent` and `src/app/[org]/human-alignment/tasks/[uuid]/page.tsx`. Styling details live in `.cursor/rules/design.md` under **Server-paginated list bar**.
 
+## Weekly ticket review: ticket view (product-owner rules)
+
+Decisions for the ticket-view task used in Noora's weekly ticket review, as of 9 Dec 2026. They come from the product owner (Sai). Ask him before changing or dropping one.
+
+- **What it is**: a ticket view plus a blind response comparison (the Co-pilot reply vs the reply the MSE actually sent; reviewers are not told which is which), opened from `/annotate-job/<id>` links. Match the Safety Review site closely (colours, fonts, feel) and the org site design on `main`, not the preview-host version.
+- **What reviewers see**: tags on every message (including ones before the ticket opened, MSE and automated messages if they carry any); the Emergency, Escalated and Probed flags only in the ticket band; no `!` or `?` marks on messages; flag filters only (no main filters); no CSV export; country and Trimester details visible; clicking a ticket or a tag such as "Probed" jumps to that message.
+- **Questions**: probing is asked once under each of Response 1 and Response 2; drop the "How the MSE handled it" heading and keep only "Medical officer escalation required" under the user's message; skipped questions warn but never block; show a review prompt after the last question and a clear move to the next case (the Next case buttons are still to be settled in the audit rounds).
+- **Media**: photos, videos and other files are shown as they are, with no image transcription; audio is transcribed and translated to English and displayed.
+- **Versions**: every UI change gets a clear version number with public update notes (v0.4.0 was the ticket header and chat, v0.5.0 the case list and filters), easy rollback after publishing, and debug-friendly builds.
+- **Order of work**: functional changes first, UI feedback last. Final polish is a UI audit, then a UX audit, then a UI audit and a UX audit again, then merge to `main`. Use the Design plugin (`design-critique`, `accessibility-review`) and the audit-suite UI, UX, design, frontend and accessibility lenses; skip the backend and DX lenses.
+- **Go-live**: waits until the probing questions exist in Calibrate and the new job opens in an annotator link. Job creation stays on the Calibrate website for now (parked idea: an order or score per answer option, and a setting for which end of the scale is good, with colours derived from it).
+- **Done means verified**: open the annotator job link as a rater sees it and say what was checked there; an API read-back is not enough. Use the "Org-wide UI test for migration" task with the `sai-test` annotator for checks, and keep any "done" message to others as a draft until then.
+
 ## Writing UI copy
 
 Every user-facing string in this app — headings, labels, buttons, empty states, notes, tooltips, error messages — is written for a **domain expert who is not technical**. Picture the person who runs the programme the voice agent serves: they know their own field and what a good conversation with a caller looks like, they do not know machine learning, statistics, or software.
