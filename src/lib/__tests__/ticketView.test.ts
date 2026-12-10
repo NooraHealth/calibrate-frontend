@@ -628,6 +628,10 @@ describe("ticketRowSummary", () => {
       preview: "",
       keyword: "",
       conditionCode: "",
+      country: "",
+      emergency: false,
+      escalated: false,
+      flagOrder: "",
       searchText: "",
     });
   });

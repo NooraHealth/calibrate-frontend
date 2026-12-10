@@ -11,6 +11,17 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.4 (not released)
+
+Slack note: The list of cases now has more filters behind the funnel button. You can narrow it by country and by emergency and escalation (emergency only, escalated only, emergency then escalated, escalated then emergency, or neither), on top of the condition filter that was already there. The Previous and Next arrows, the arrow keys and "next case" after saving now follow the filtered list, and the ticket header says "Ticket 2 of 5" for the filtered list. A case with no chat summary is now titled by the first message, not by "Nothing here".
+
+For the team:
+
+- New `src/lib/caseFilters.ts`: `filterCases` is the one rule for which cases the list, the arrows and the keys use. "Emergency only" is an emergency tag with no escalation; "Escalated only" is the reverse; the two "then" choices use which came first (`flagOrder`, from the first emergency-tagged message against the Escalated time).
+- `ticketRowSummary` now also returns `country`, `emergency`, `escalated` and `flagOrder`, and skips a "Nothing here" summary note when choosing the row title (`isNothingHereNote`). The note itself still shows in the Full chat summary tab.
+- `TicketCaseList` no longer owns its filters: `AnnotateView` holds them and passes `shown`, `filters` and `onFiltersChange`. A filter that hides the open case opens the first case it leaves in; an answered case stays in the Unfinished list until another case is opened.
+- Other jobs and the reviewer's own view step through every item as before.
+
 ## v0.6.3 (not released)
 
 Slack note: A picture, a video or a voice note kept inside the ticket now shows in the chat. Pictures and videos are shown as they are, with no description. A voice note has a player, and under it a transcript in the language spoken with the English translation first. A file that is missing, too big (over about 6 MB) or not a plain photo, video or audio type still shows the "cannot be played here" line, and so do documents.

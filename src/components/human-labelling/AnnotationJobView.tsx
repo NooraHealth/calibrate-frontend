@@ -51,6 +51,7 @@ import {
   ticketTitle,
 } from "@/lib/ticketView";
 import { TicketCaseList, type CaseRow } from "./TicketCaseList";
+import { NO_CASE_FILTERS, filterCases, type CaseFilters } from "@/lib/caseFilters";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import { QuestionHelp } from "./QuestionHelp";
 import { QuestionSteps } from "./QuestionSteps";
@@ -921,9 +922,48 @@ function AnnotateView({
       preview: sum?.preview ?? "",
       keyword: sum?.keyword ?? "",
       conditionCode: sum?.conditionCode ?? "",
+      country: sum?.country ?? "",
+      emergency: sum?.emergency ?? false,
+      escalated: sum?.escalated ?? false,
+      flagOrder: sum?.flagOrder ?? "",
       searchText: sum?.searchText ?? "",
     };
   });
+
+  const skin = hasTickets && !isAdmin;
+  // The cases the list, the arrows and the keys move through (ticket jobs only).
+  // The open case stays in the list after answering it under a status tab, until
+  // another case is opened, so it does not vanish under the reader.
+  const [filters, setFilters] = useState<CaseFilters>(NO_CASE_FILTERS);
+  const [pinnedUuid, setPinnedUuid] = useState<string | null>(null);
+  const openUuid = items[currentIndex]?.uuid ?? null;
+  const caseStatusKey = caseRows.map((r) => `${r.uuid}:${r.status}`).join("|");
+  const matchingCases = useMemo(
+    () => filterCases(caseRows, filters),
+    // caseRows is rebuilt every render; it only changes in substance with status.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [caseStatusKey, filters],
+  );
+  useEffect(() => {
+    if (openUuid && matchingCases.some((r) => r.uuid === openUuid)) {
+      setPinnedUuid(openUuid);
+    }
+  }, [openUuid, matchingCases]);
+  const shown = useMemo(
+    () =>
+      openUuid &&
+      pinnedUuid === openUuid &&
+      filters.status !== "all" &&
+      !matchingCases.some((r) => r.uuid === openUuid)
+        ? caseRows.filter(
+            (r) =>
+              r.uuid === openUuid ||
+              matchingCases.some((m) => m.uuid === r.uuid),
+          )
+        : matchingCases,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [matchingCases, openUuid, pinnedUuid, filters.status],
+  );
 
   const itemsDone = items.filter(
     (it) => statusByItem.get(it.uuid) === "completed",
@@ -1392,25 +1432,52 @@ function AnnotateView({
     );
   };
 
+  // Where the open case sits among the cases the filters leave in. Other jobs
+  // step through every item, as they always did.
+  const shownPos = skin ? shown.findIndex((r) => r.uuid === openUuid) : currentIndex;
+  const hasPrevCase = skin ? shownPos > 0 : currentIndex > 0;
+  const hasNextCase = skin
+    ? shownPos >= 0
+      ? shownPos < shown.length - 1
+      : shown.length > 0
+    : currentIndex < total - 1;
+  // The item index of the neighbouring case; with the open case filtered out,
+  // Next goes to the first case in the list.
+  const neighbourIndex = (dir: -1 | 1) => {
+    if (!skin) return currentIndex + dir;
+    const target = shownPos >= 0 ? shown[shownPos + dir] : dir > 0 ? shown[0] : undefined;
+    return target ? items.findIndex((it) => it.uuid === target.uuid) : currentIndex;
+  };
+  const stepCase = (dir: -1 | 1) => navigateTo(neighbourIndex(dir));
+
+  // A filter that hides the open case opens the first case it leaves in.
+  const handleFiltersChange = (next: CaseFilters) => {
+    setFilters(next);
+    setPinnedUuid(null);
+    const list = filterCases(caseRows, next);
+    if (openUuid && list.length > 0 && !list.some((r) => r.uuid === openUuid)) {
+      void navigateTo(items.findIndex((it) => it.uuid === list[0].uuid));
+    }
+  };
+
   // The arrows belong to the page only while nothing is on top of it.
   useDialogNavKeys({
     isOpen: pendingNav === null && !introOpen,
     vertical: true,
     // Ticket jobs only: the other kinds of job keep the arrows they had.
     alsoHorizontal: hasTickets,
-    hasPrev: currentIndex > 0,
+    hasPrev: hasPrevCase,
     onPrev: () => {
-      if (!isTourActive()) navigateTo(currentIndex - 1);
+      if (!isTourActive()) stepCase(-1);
     },
-    hasNext: currentIndex < total - 1,
+    hasNext: hasNextCase,
     onNext: () => {
-      if (!isTourActive()) navigateTo(currentIndex + 1);
+      if (!isTourActive()) stepCase(1);
     },
   });
 
   // A job of support tickets wears the Noora Health look; any other job, and the
   // reviewer's own view inside the app, look as they always did.
-  const skin = hasTickets && !isAdmin;
   const folds = usePaneFolds(skin);
   // Closing the tab or clicking a link in the app with answers not yet saved asks first.
   const leavePrompt = useUnsavedChangesPrompt(
@@ -1680,6 +1747,9 @@ function AnnotateView({
           {skin ? (
             <TicketCaseList
               rows={caseRows}
+              shown={shown}
+              filters={filters}
+              onFiltersChange={handleFiltersChange}
               currentUuid={currentItem?.uuid ?? null}
               onSelect={(uuid) =>
                 navigateTo(items.findIndex((it) => it.uuid === uuid))
@@ -1803,15 +1873,15 @@ function AnnotateView({
                     taskType={data.task.type}
                     ticketDensity={ticketDensity}
                     ticketNav={{
-                      position: currentIndex + 1,
-                      total,
-                      hasPrev: currentIndex > 0,
-                      hasNext: currentIndex < total - 1,
+                      position: skin ? shownPos + 1 : currentIndex + 1,
+                      total: skin ? shown.length : total,
+                      hasPrev: hasPrevCase,
+                      hasNext: hasNextCase,
                       onPrev: () => {
-                        if (!isTourActive()) void navigateTo(currentIndex - 1);
+                        if (!isTourActive()) void stepCase(-1);
                       },
                       onNext: () => {
-                        if (!isTourActive()) void navigateTo(currentIndex + 1);
+                        if (!isTourActive()) void stepCase(1);
                       },
                     }}
                   />
@@ -1852,8 +1922,8 @@ function AnnotateView({
                                 partial: true,
                               }),
                             onNextCase:
-                              currentIndex < total - 1
-                                ? () => void navigateTo(currentIndex + 1)
+                              hasNextCase
+                                ? () => void stepCase(1)
                                 : undefined,
                           }
                         : null

@@ -6,6 +6,13 @@ import { toast } from "sonner";
 import { Tooltip } from "@/components/Tooltip";
 import { reportError } from "@/lib/reportError";
 import { typingInto } from "@/lib/typingInto";
+import {
+  FLAG_FILTER_OPTIONS,
+  panelFilterCount,
+  type CaseFilters,
+  type FlagFilter,
+  type StatusFilter,
+} from "@/lib/caseFilters";
 import { PaneFoldButton } from "./PaneFoldButton";
 
 export type CaseStatus = "completed" | "in progress" | null;
@@ -22,7 +29,13 @@ export type CaseRow = {
   /** A short keyword shown under the title, such as the condition area. */
   keyword?: string;
   /** The stored condition code the Condition filter groups by. */
-  conditionCode?: string;
+  conditionCode: string;
+  /** The country the ticket came from; empty when none is stored. */
+  country: string;
+  emergency: boolean;
+  escalated: boolean;
+  /** Which came first on a ticket that has both; empty otherwise. */
+  flagOrder: "emergency-first" | "escalated-first" | "";
   /** Lower case, everything a search looks through. */
   searchText: string;
 };
@@ -65,27 +78,32 @@ function StatusBar({ status }: { status: CaseStatus }) {
  */
 export function TicketCaseList({
   rows,
+  shown,
+  filters,
+  onFiltersChange,
   currentUuid,
   onSelect,
   folded,
   onFoldedChange,
 }: {
+  /** Every case in the job. */
   rows: CaseRow[];
+  /** The cases the filters leave in, worked out by the parent with `filterCases`. */
+  shown: CaseRow[];
+  filters: CaseFilters;
+  onFiltersChange: (filters: CaseFilters) => void;
   currentUuid: string | null;
   onSelect: (uuid: string) => void;
   folded: boolean;
   onFoldedChange: (folded: boolean) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [condition, setCondition] = useState("");
-  const [filter, setFilter] = useState<"all" | "unfinished" | "finished">("all");
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
   const unfinished = rows.filter((r) => r.status !== "completed").length;
   const finished = rows.length - unfinished;
-  // The conditions the cases carry, by name, for the Condition filter.
+  // The conditions and countries the cases carry, for the filter panel.
   const conditions = useMemo(() => {
     const byCode = new Map<string, string>();
     for (const r of rows)
@@ -93,18 +111,12 @@ export function TicketCaseList({
         byCode.set(r.conditionCode, r.keyword || r.conditionCode);
     return [...byCode.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows]);
-  const q = query.trim().toLowerCase();
-  const shown = useMemo(
+  const countries = useMemo(
     () =>
-      rows.filter(
-        (r) =>
-          (filter === "all" ||
-            (filter === "finished") === (r.status === "completed")) &&
-          (!condition || r.conditionCode === condition) &&
-          // A number alone is a case number, so typing 12 jumps to case 12.
-          (!q || r.searchText.includes(q) || String(r.position) === q),
+      [...new Set(rows.map((r) => r.country).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b),
       ),
-    [rows, filter, condition, q],
+    [rows],
   );
 
   // "/" jumps to the search box, as in the safety viewer.
@@ -184,11 +196,11 @@ export function TicketCaseList({
             <input
               ref={searchRef}
               type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={filters.query}
+              onChange={(e) => onFiltersChange({ ...filters, query: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
-                  setQuery("");
+                  onFiltersChange({ ...filters, query: "" });
                   e.currentTarget.blur();
                 }
               }}
@@ -196,13 +208,12 @@ export function TicketCaseList({
               placeholder="Search or type a number ( / )"
               className="h-11 md:h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-surface-container px-3 text-sm text-foreground outline-none placeholder:text-on-surface-variant focus-visible:ring-2 focus-visible:ring-secondary"
             />
-            {conditions.length > 0 && (
-              <ConditionFilter
-                conditions={conditions}
-                value={condition}
-                onChange={setCondition}
-              />
-            )}
+            <FilterPanel
+              conditions={conditions}
+              countries={countries}
+              filters={filters}
+              onApply={(next) => onFiltersChange({ ...filters, ...next })}
+            />
           </div>
           <div
             className="h-1 overflow-hidden rounded-full bg-outline-variant/60"
@@ -232,10 +243,10 @@ export function TicketCaseList({
                 key={value}
                 type="button"
                 role="radio"
-                aria-checked={filter === value}
-                onClick={() => setFilter(value)}
+                aria-checked={filters.status === value}
+                onClick={() => onFiltersChange({ ...filters, status: value as StatusFilter })}
                 className={`-mb-px min-h-11 md:min-h-8 cursor-pointer border-b-2 px-0.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
-                  filter === value
+                  filters.status === value
                     ? "border-secondary text-foreground"
                     : "border-transparent text-on-surface-variant hover:text-foreground"
                 }`}
@@ -251,7 +262,7 @@ export function TicketCaseList({
 
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-sm text-on-surface-variant">
-            No cases match. Clear the search or the filters to see more
+            No cases match these filters. Clear a filter to see more cases
           </p>
         ) : (
           <ol
@@ -361,17 +372,75 @@ function CopyIdButton({ id, selected }: { id: string; selected: boolean }) {
   );
 }
 
-/** A funnel button beside the search box that opens a short list of conditions. A dot on it says a condition is picked. */
-function ConditionFilter({
-  conditions,
+type PanelChoice = Pick<CaseFilters, "condition" | "country" | "flag">;
+
+/** One group of radio choices in the panel, each with a filled dot when picked. */
+function RadioGroup({
+  label,
   value,
+  options,
   onChange,
 }: {
-  conditions: [string, string][];
+  label: string;
   value: string;
-  onChange: (code: string) => void;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-semibold text-foreground">{label}</p>
+      <div role="radiogroup" aria-label={label} className="space-y-0.5">
+        {options.map((o) => {
+          const picked = value === o.value;
+          return (
+            <button
+              key={o.value || "all"}
+              type="button"
+              role="radio"
+              aria-checked={picked}
+              onClick={() => onChange(o.value)}
+              className={`flex min-h-11 md:min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary ${
+                picked ? "bg-primary-container font-medium text-foreground" : "text-on-surface-variant"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-outline-variant"
+              >
+                {picked && <span className="h-2 w-2 rounded-full bg-secondary" />}
+              </span>
+              <span className="min-w-0 truncate">{o.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A funnel button beside the search box that opens one panel with the
+ * condition, country and emergency and escalation choices. The choices are a
+ * draft until Apply, so the list does not move while someone is still picking.
+ * A number on the button says how many of the three are on.
+ */
+function FilterPanel({
+  conditions,
+  countries,
+  filters,
+  onApply,
+}: {
+  conditions: [string, string][];
+  countries: string[];
+  filters: CaseFilters;
+  onApply: (choice: PanelChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<PanelChoice>({
+    condition: filters.condition,
+    country: filters.country,
+    flag: filters.flag,
+  });
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -388,56 +457,99 @@ function ConditionFilter({
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
-  const pick = (code: string) => {
-    onChange(code);
-    setOpen(false);
+  const count = panelFilterCount(filters);
+  const toggle = () => {
+    if (!open)
+      setDraft({
+        condition: filters.condition,
+        country: filters.country,
+        flag: filters.flag,
+      });
+    setOpen((o) => !o);
   };
-  const item = (code: string, name: string) => (
-    <li key={code || "all"}>
-      <button
-        type="button"
-        role="option"
-        aria-selected={value === code}
-        onClick={() => pick(code)}
-        className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:bg-surface-container ${
-          value === code ? "font-medium text-foreground" : "text-on-surface-variant"
-        }`}
-      >
-        <span className="truncate">{name}</span>
-        {value === code && <span aria-hidden="true">✓</span>}
-      </button>
-    </li>
-  );
   return (
     <div ref={ref} className="relative shrink-0">
-      <Tooltip content="Filter by condition" position="bottom">
+      <Tooltip content="Filter cases" position="bottom">
         <button
           type="button"
-          aria-label="Filter by condition"
-          aria-haspopup="listbox"
+          aria-label="Filter cases"
+          aria-haspopup="dialog"
           aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          onClick={toggle}
           className={`relative flex h-11 w-11 md:h-10 md:w-10 cursor-pointer items-center justify-center rounded-lg border border-transparent outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
-            value ? "bg-primary-container text-foreground" : "bg-surface-container text-on-surface-variant hover:text-foreground"
+            count > 0
+              ? "bg-primary-container text-foreground"
+              : "bg-surface-container text-on-surface-variant hover:text-foreground"
           }`}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 5h18l-7 8v6l-4-2v-4L3 5z" />
           </svg>
-          {value && (
-            <span data-testid="condition-active" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-secondary" />
+          {count > 0 && (
+            <span
+              data-testid="filter-count"
+              className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-semibold leading-none text-on-primary"
+            >
+              {count}
+            </span>
           )}
         </button>
       </Tooltip>
       {open && (
-        <ul
-          role="listbox"
-          aria-label="Condition"
-          className="absolute right-0 top-full z-20 mt-1 max-h-64 w-60 overflow-y-auto rounded-lg border border-border bg-background py-1 shadow-lg"
+        <div
+          role="dialog"
+          aria-label="Filter cases"
+          className="absolute right-0 top-full z-20 mt-1 max-h-[70vh] w-72 space-y-3 overflow-y-auto rounded-lg border border-border bg-background p-3 shadow-lg"
         >
-          {item("", "All conditions")}
-          {conditions.map(([code, name]) => item(code, name))}
-        </ul>
+          <p className="text-sm font-bold text-foreground">Filter cases</p>
+          {conditions.length > 0 && (
+            <RadioGroup
+              label="Condition"
+              value={draft.condition}
+              options={[
+                { value: "", label: "All conditions" },
+                ...conditions.map(([code, name]) => ({ value: code, label: name })),
+              ]}
+              onChange={(condition) => setDraft((d) => ({ ...d, condition }))}
+            />
+          )}
+          {countries.length > 0 && (
+            <RadioGroup
+              label="Country"
+              value={draft.country}
+              options={[
+                { value: "", label: "All countries" },
+                ...countries.map((c) => ({ value: c, label: c })),
+              ]}
+              onChange={(country) => setDraft((d) => ({ ...d, country }))}
+            />
+          )}
+          <RadioGroup
+            label="Emergency and escalation"
+            value={draft.flag}
+            options={FLAG_FILTER_OPTIONS}
+            onChange={(flag) => setDraft((d) => ({ ...d, flag: flag as FlagFilter }))}
+          />
+          <div className="flex justify-end gap-2 border-t border-border pt-3">
+            <button
+              type="button"
+              onClick={() => setDraft({ condition: "", country: "", flag: "all" })}
+              className="h-11 md:h-9 cursor-pointer rounded-lg border border-outline-variant px-3 text-sm font-medium text-foreground outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onApply(draft);
+                setOpen(false);
+              }}
+              className="h-11 md:h-9 cursor-pointer rounded-lg bg-secondary px-3 text-sm font-medium text-on-primary outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
+            >
+              Apply
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
