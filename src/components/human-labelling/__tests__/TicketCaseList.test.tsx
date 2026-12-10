@@ -201,6 +201,28 @@ describe("TicketCaseList", () => {
     expect(screen.getByRole("button", { name: "Case 1, not answered" })).toBeInTheDocument();
   });
 
+  it("counts the All, Unfinished and Finished tabs within the other filters", async () => {
+    const { user } = setup();
+    expect(screen.getByRole("radio", { name: "All 3" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Unfinished 2" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Finished 1" })).toBeInTheDocument();
+    await openPanel(user);
+    await pick(user, "Country", "India");
+    await apply(user);
+    // India holds cases 1 (not started) and 3 (completed).
+    expect(screen.getByRole("radio", { name: "All 2" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Unfinished 1" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Finished 1" })).toBeInTheDocument();
+    // The tab being open does not change the counts, and the overall progress stays whole.
+    await user.click(screen.getByRole("radio", { name: "Finished 1" }));
+    expect(screen.getByRole("radio", { name: "All 2" })).toBeInTheDocument();
+    expect(screen.getByTestId("case-progress")).toHaveTextContent("1 of 3 done");
+    // The search narrows the counts too.
+    await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "fever");
+    expect(screen.getByRole("radio", { name: "All 1" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Finished 0" })).toBeInTheDocument();
+  });
+
   it.each([
     ["All cases", [1, 2, 3]],
     ["Emergency only", [1]],
@@ -253,7 +275,7 @@ describe("TicketCaseList", () => {
     render(<Held currentUuid="a" onSelect={jest.fn()} onFilters={onFilters} />);
     await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "f");
     expect(onFilters).toHaveBeenLastCalledWith({ ...NO_CASE_FILTERS, query: "f" });
-    await user.click(screen.getByRole("radio", { name: "Finished 1" }));
+    await user.click(screen.getByRole("radio", { name: "Finished 0" }));
     expect(onFilters).toHaveBeenLastCalledWith({ ...NO_CASE_FILTERS, query: "f", status: "finished" });
   });
 

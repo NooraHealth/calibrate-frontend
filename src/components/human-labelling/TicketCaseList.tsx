@@ -8,6 +8,7 @@ import { reportError } from "@/lib/reportError";
 import { typingInto } from "@/lib/typingInto";
 import {
   FLAG_FILTER_OPTIONS,
+  filterCases,
   panelFilterCount,
   type CaseFilters,
   type FlagFilter,
@@ -101,8 +102,16 @@ export function TicketCaseList({
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
-  const unfinished = rows.filter((r) => r.status !== "completed").length;
-  const finished = rows.length - unfinished;
+  // Overall progress, whatever is filtered.
+  const finished = rows.filter((r) => r.status === "completed").length;
+  // The tabs count within the other filters (condition, country, emergency and
+  // escalation, search), so each number is what its tab would show right now.
+  const inScope = useMemo(
+    () => filterCases(rows, { ...filters, status: "all" }),
+    [rows, filters],
+  );
+  const scopeFinished = inScope.filter((r) => r.status === "completed").length;
+  const scopeUnfinished = inScope.length - scopeFinished;
   // The conditions and countries the cases carry, for the filter panel.
   const conditions = useMemo(() => {
     const byCode = new Map<string, string>();
@@ -164,7 +173,7 @@ export function TicketCaseList({
       >
         <span>All cases</span>
         <span className="text-on-surface-variant">
-          {unfinished} unfinished {phoneOpen ? "▴" : "▾"}
+          {scopeUnfinished} unfinished {phoneOpen ? "▴" : "▾"}
         </span>
       </button>
 
@@ -234,9 +243,9 @@ export function TicketCaseList({
           >
             {(
               [
-                ["all", "All", rows.length],
-                ["unfinished", "Unfinished", unfinished],
-                ["finished", "Finished", finished],
+                ["all", "All", inScope.length],
+                ["unfinished", "Unfinished", scopeUnfinished],
+                ["finished", "Finished", scopeFinished],
               ] as const
             ).map(([value, label, count]) => (
               <button

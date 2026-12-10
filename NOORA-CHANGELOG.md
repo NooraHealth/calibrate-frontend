@@ -20,6 +20,8 @@ For the team:
 - New `src/lib/caseFilters.ts`: `filterCases` is the one rule for which cases the list, the arrows and the keys use. "Emergency only" is an emergency tag with no escalation; "Escalated only" is the reverse; the two "then" choices use which came first (`flagOrder`, from the first emergency-tagged message against the Escalated time).
 - `ticketRowSummary` now also returns `country`, `emergency`, `escalated` and `flagOrder`, and skips a "Nothing here" summary note when choosing the row title (`isNothingHereNote`). The note itself still shows in the Full chat summary tab.
 - `TicketCaseList` no longer owns its filters: `AnnotateView` holds them and passes `shown`, `filters` and `onFiltersChange`. A filter that hides the open case opens the first case it leaves in; an answered case stays in the Unfinished list until another case is opened.
+- The All, Unfinished and Finished tab counts follow the other filters and the search (the "N of M done" progress line stays overall).
+- A ticket with no closing time (still open when the data was pulled) now ends in "Ticket still open" instead of an untimed "Ticket closed" mark, so the chat and the timeline agree.
 - Other jobs and the reviewer's own view step through every item as before.
 
 ## v0.6.3 (not released)

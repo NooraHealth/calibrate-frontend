@@ -94,6 +94,13 @@ describe("TicketItemPane", () => {
     ).toBeInTheDocument();
   });
 
+  it("says a ticket with no closing time is still open, never closed", () => {
+    const open = metadata.filter((m) => m.key !== "Closed");
+    render(<TicketItemPane payload={payload} metadata={open} />);
+    expect(screen.getByText("Ticket still open")).toBeInTheDocument();
+    expect(screen.queryByText(/Ticket closed/)).not.toBeInTheDocument();
+  });
+
   it("always shows the translation first with the original under it, with no switch", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(chat().getByText("So is everything normal?")).toBeInTheDocument();
