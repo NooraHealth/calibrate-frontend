@@ -22,6 +22,7 @@ For the team:
 - `ticketRowSummary` now also returns `country`, `emergency`, `escalated` and `flagOrder`, and skips a "Nothing here" summary note when choosing the row title (`isNothingHereNote`). The note itself still shows in the Full chat summary tab.
 - `TicketCaseList` no longer owns its filters: `AnnotateView` holds them and passes `shown`, `filters` and `onFiltersChange`. A filter that hides the open case opens the first case it leaves in; an answered case stays in the Unfinished list until another case is opened.
 - The All, Unfinished and Finished tab counts follow the other filters and the search (the "N of M done" progress line stays overall).
+- The filter panel folds its groups (Condition starts folded and opens by itself once something in it is ticked), the numbers beside each choice follow what is ticked in the other groups, and the buttons use the page's blue. The Emergency flag, its filter and its count now read only the messages while the ticket was open, not earlier chats.
 - A ticket with no closing time (still open when the data was pulled) now ends in "Ticket still open" instead of an untimed "Ticket closed" mark, so the chat and the timeline agree.
 - Other jobs and the reviewer's own view step through every item as before.
 

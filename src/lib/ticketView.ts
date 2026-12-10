@@ -474,7 +474,8 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   return {
     title,
     flags: {
-      emergency: events.some((e) => e.kind === "message" && e.emergencyTag),
+      // Only while the ticket was open: earlier messages carry their own tags from older chats.
+      emergency: during.some((e) => e.kind === "message" && e.emergencyTag),
       escalated: escalatedAt
         ? {
             at: escalatedAt,
@@ -574,7 +575,7 @@ export function ticketRowSummary(
   const summaryText = summary && !isNothingHereNote(summary.text) ? summary.text : "";
   const summaryLine = summaryText.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   const preview = summaryLine || (ticket?.title ?? "");
-  const emergencyAt = events.find((e) => e.kind === "message" && e.emergencyTag)?.ts;
+  const emergencyAt = ticket?.during.find((e) => e.kind === "message" && e.emergencyTag)?.ts;
   const escalatedAt = ticket?.flags.escalated ? istToMs(ticket.flags.escalated.at) : undefined;
   const flagOrder =
     emergencyAt !== undefined && escalatedAt !== undefined

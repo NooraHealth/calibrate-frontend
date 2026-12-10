@@ -623,6 +623,46 @@ describe("ticketRowSummary", () => {
     expect(none.preview).toBe("");
   });
 
+  describe("emergency only counts inside the ticket window", () => {
+    const tagged = (at: string) => turn("user", "Help", at, { emergency_tag: true });
+    const escalatedMeta = [...meta, { key: "Escalated", value: "2026-11-16 20:00:00" }];
+    const summaryOf = (...turns: ReturnType<typeof turn>[]) =>
+      ticketRowSummary({ name: "t", transcript: [turn("user", "Hello", "2026-11-16 19:01:00"), ...turns] }, escalatedMeta);
+    const flagsOf = (...turns: ReturnType<typeof turn>[]) =>
+      parseTicket({ name: "t", transcript: [turn("user", "Hello", "2026-11-16 19:01:00"), ...turns] }, escalatedMeta)?.flags;
+
+    it("is true, with the order, for a tagged message while the ticket was open", () => {
+      const sum = summaryOf(tagged("2026-11-16 19:30:00"));
+      expect(sum.emergency).toBe(true);
+      expect(sum.escalated).toBe(true);
+      expect(sum.flagOrder).toBe("emergency-first");
+      expect(flagsOf(tagged("2026-11-16 19:30:00"))?.emergency).toBe(true);
+    });
+
+    it("is false, with no order, for a tagged message before the ticket opened", () => {
+      const early = tagged("2026-11-15 10:00:00");
+      const sum = summaryOf(early);
+      expect(sum.emergency).toBe(false);
+      expect(sum.flagOrder).toBe("");
+      expect(sum.escalated).toBe(true);
+      expect(flagsOf(early)?.emergency).toBe(false);
+    });
+
+    it("is false, with no order, for a tagged message after the ticket closed", () => {
+      const late = tagged("2026-11-17 09:00:00");
+      const sum = summaryOf(late);
+      expect(sum.emergency).toBe(false);
+      expect(sum.flagOrder).toBe("");
+      expect(flagsOf(late)?.emergency).toBe(false);
+    });
+
+    it("looks only inside the window when tagged messages sit on both sides of it", () => {
+      const sum = summaryOf(tagged("2026-11-15 10:00:00"), tagged("2026-11-17 09:00:00"), tagged("2026-11-16 21:00:00"));
+      expect(sum.emergency).toBe(true);
+      expect(sum.flagOrder).toBe("escalated-first");
+    });
+  });
+
   it("copes with something that is not a ticket", () => {
     expect(ticketRowSummary({ chat_history: [] }, meta)).toEqual({
       preview: "",

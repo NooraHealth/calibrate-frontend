@@ -447,56 +447,84 @@ function CheckGroup({
   label,
   options,
   onToggle,
+  defaultOpen = true,
 }: {
   label: string;
   options: { value: string; label: string; count: number; checked: boolean }[];
   onToggle: (value: string) => void;
+  /** A long group starts folded; it opens by itself when something in it is ticked. */
+  defaultOpen?: boolean;
 }) {
+  const ticked = options.filter((o) => o.checked).length;
+  const [open, setOpen] = useState(defaultOpen || ticked > 0);
   return (
-    <div className="space-y-1">
-      <p className="text-xs font-semibold text-foreground">{label}</p>
-      <div role="group" aria-label={label} className="space-y-0.5">
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="checkbox"
-            aria-checked={o.checked}
-            onClick={() => onToggle(o.value)}
-            className={`flex min-h-11 md:min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary ${
-              o.checked ? "bg-primary-container font-medium text-foreground" : "text-on-surface-variant"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                o.checked ? "border-secondary bg-secondary text-on-primary" : "border-outline-variant"
+    <div className="border-b border-outline-variant pb-1 last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-11 md:min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-1 text-left text-xs font-semibold text-foreground outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary"
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+        >
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+        <span className="flex-1">{label}</span>
+        {ticked > 0 && (
+          <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold leading-4 text-on-primary">
+            {ticked}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div role="group" aria-label={label} className="pb-1">
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="checkbox"
+              aria-checked={o.checked}
+              onClick={() => onToggle(o.value)}
+              className={`flex min-h-11 md:min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary ${
+                o.checked
+                  ? "bg-primary-container font-medium text-foreground"
+                  : o.count === 0
+                    ? "text-on-surface-variant opacity-50"
+                    : "text-on-surface-variant"
               }`}
             >
-              {o.checked && (
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12l5 5L20 7" />
-                </svg>
-              )}
-            </span>
-            <span className="min-w-0 flex-1 truncate">{o.label}</span>
-            <span className="shrink-0 text-xs tabular-nums text-on-surface-variant">{o.count}</span>
-          </button>
-        ))}
-      </div>
+              <span
+                aria-hidden="true"
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                  o.checked ? "border-primary bg-primary text-on-primary" : "border-outline-variant"
+                }`}
+              >
+                {o.checked && (
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12l5 5L20 7" />
+                  </svg>
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{o.label}</span>
+              <span className="shrink-0 text-xs tabular-nums text-on-surface-variant">{o.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-/**
- * A funnel button beside the search box that opens one panel with the
- * condition, country and emergency and escalation choices. Within a group the
- * choices add up (any of them), across groups they narrow (all groups). The
- * choices are a draft until Apply, so the list does not move while someone is
- * still picking, and Apply says how many cases the draft would show. The header
- * and footer stay put while the body alone scrolls. A number on the button says
- * how many choices are on.
- */
 function FilterPanel({
   rows,
   conditions,
@@ -534,6 +562,14 @@ function FilterPanel({
     setOpen((o) => !o);
   };
   const result = filterCases(rows, { ...filters, ...draft }).length;
+  // The number beside a choice is how many cases it would leave in on top of
+  // what is ticked in the OTHER groups (and the tab and search), so the numbers
+  // move as the reader ticks.
+  const within = (group: keyof PanelChoice) =>
+    filterCases(rows, { ...filters, ...draft, [group]: [] });
+  const conditionRows = within("conditions");
+  const countryRows = within("countries");
+  const flagRows = within("flags");
   const applyLabel =
     result === 0 ? "No cases match" : `Show ${result} ${result === 1 ? "case" : "cases"}`;
   return (
@@ -557,7 +593,7 @@ function FilterPanel({
           {count > 0 && (
             <span
               data-testid="filter-count"
-              className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-semibold leading-none text-on-primary"
+              className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-on-primary"
             >
               {count}
             </span>
@@ -568,9 +604,9 @@ function FilterPanel({
         <div
           role="dialog"
           aria-label="Filter cases"
-          className="absolute right-0 top-full z-20 mt-1 flex max-h-[70vh] w-72 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg"
+          className="absolute right-0 top-full z-20 mt-1 flex max-h-[70vh] w-72 flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-lowest shadow-lg"
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
+          <div className="flex shrink-0 items-center justify-between border-b border-outline-variant px-3 py-2">
             <p className="text-sm font-bold text-foreground">Filter cases</p>
             <button
               type="button"
@@ -584,27 +620,13 @@ function FilterPanel({
             data-testid="filter-panel-body"
             className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
           >
-            {conditions.length > 0 && (
-              <CheckGroup
-                label="Condition"
-                options={conditions.map(([code, name]) => ({
-                  value: code,
-                  label: name,
-                  count: rows.filter((r) => r.conditionCode === code).length,
-                  checked: draft.conditions.includes(code),
-                }))}
-                onToggle={(code) =>
-                  setDraft((d) => ({ ...d, conditions: toggled(d.conditions, code) }))
-                }
-              />
-            )}
             {countries.length > 0 && (
               <CheckGroup
                 label="Country"
                 options={countries.map((c) => ({
                   value: c,
                   label: c,
-                  count: rows.filter((r) => r.country === c).length,
+                  count: countryRows.filter((r) => r.country === c).length,
                   checked: draft.countries.includes(c),
                 }))}
                 onToggle={(c) =>
@@ -617,19 +639,34 @@ function FilterPanel({
               options={FLAG_FILTER_OPTIONS.map((o) => ({
                 value: o.value,
                 label: o.label,
-                count: rows.filter((r) => matchesFlag(r, o.value)).length,
+                count: flagRows.filter((r) => matchesFlag(r, o.value)).length,
                 checked: draft.flags.includes(o.value),
               }))}
               onToggle={(flag) =>
                 setDraft((d) => ({ ...d, flags: toggled(d.flags, flag as FlagFilter) }))
               }
             />
+            {conditions.length > 0 && (
+              <CheckGroup
+                label="Condition"
+                defaultOpen={false}
+                options={conditions.map(([code, name]) => ({
+                  value: code,
+                  label: name,
+                  count: conditionRows.filter((r) => r.conditionCode === code).length,
+                  checked: draft.conditions.includes(code),
+                }))}
+                onToggle={(code) =>
+                  setDraft((d) => ({ ...d, conditions: toggled(d.conditions, code) }))
+                }
+              />
+            )}
           </div>
-          <div className="flex shrink-0 justify-end gap-2 border-t border-border p-3">
+          <div className="flex shrink-0 justify-end gap-2 border-t border-outline-variant p-3">
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="h-11 md:h-9 cursor-pointer rounded-lg border border-outline-variant px-3 text-sm font-medium text-foreground outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary"
+              className="h-11 md:h-9 cursor-pointer rounded-lg bg-surface-container px-4 text-sm font-medium text-foreground outline-none hover:bg-surface-high focus-visible:ring-2 focus-visible:ring-secondary"
             >
               Cancel
             </button>
@@ -640,7 +677,7 @@ function FilterPanel({
                 onApply(draft);
                 setOpen(false);
               }}
-              className="h-11 md:h-9 cursor-pointer rounded-lg bg-secondary px-3 text-sm font-medium text-on-primary outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-11 md:h-9 cursor-pointer rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary outline-none hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {applyLabel}
             </button>

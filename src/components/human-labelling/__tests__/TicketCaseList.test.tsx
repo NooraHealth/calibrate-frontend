@@ -151,7 +151,13 @@ describe("TicketCaseList", () => {
     await user.click(screen.getByRole("button", { name: "Filter cases" }));
     return screen.getByRole("dialog", { name: "Filter cases" });
   };
+  /** The header button of a group; its name carries the ticked-count pill when there is one. */
+  const header = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const expand = async (user: U, name: string) => {
+    if (header(name).getAttribute("aria-expanded") === "false") await user.click(header(name));
+  };
   const tick = async (user: U, group: string, name: RegExp | string) => {
+    await expand(user, group);
     const g = screen.getByRole("group", { name: group });
     await user.click(within(g).getByRole("checkbox", { name }));
   };
@@ -165,6 +171,9 @@ describe("TicketCaseList", () => {
     expect(chipRow()).toBeNull();
     const panel = await openPanel(user);
     expect(within(panel).getByText("Filter cases")).toBeInTheDocument();
+    // Condition starts folded; the other two start open.
+    expect(within(panel).queryByRole("group", { name: "Condition" })).toBeNull();
+    await expand(user, "Condition");
     for (const name of ["Condition", "Country", "Emergency and escalation"])
       expect(within(panel).getByRole("group", { name })).toBeInTheDocument();
     for (const box of within(panel).getAllByRole("checkbox"))
@@ -176,6 +185,7 @@ describe("TicketCaseList", () => {
   it("shows how many cases carry each choice", async () => {
     const { user } = setup();
     const panel = await openPanel(user);
+    await expand(user, "Condition");
     const count = (name: RegExp) => within(within(panel).getByRole("checkbox", { name })).getByText(/^\d+$/);
     expect(count(/^India/)).toHaveTextContent("2");
     expect(count(/^Nepal/)).toHaveTextContent("1");
@@ -189,6 +199,7 @@ describe("TicketCaseList", () => {
   it("draws a check mark in a ticked row and moves nothing until Apply", async () => {
     const { user } = setup();
     await openPanel(user);
+    await expand(user, "Condition");
     await tick(user, "Condition", /^Hypertension/);
     const box = screen.getByRole("checkbox", { name: /^Hypertension/ });
     expect(box).toHaveAttribute("aria-checked", "true");
@@ -438,6 +449,115 @@ describe("TicketCaseList", () => {
     );
     expect(screen.getByRole("button", { name: "Remove filter Hypertension" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove filter unknown_code" })).toBeInTheDocument();
+  });
+
+  it("starts the Condition group folded, and its header toggles aria-expanded", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "false");
+    expect(header("Country")).toHaveAttribute("aria-expanded", "true");
+    expect(header("Emergency and escalation")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("checkbox", { name: /^Hypertension/ })).toBeNull();
+    await user.click(header("Condition"));
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: /^Hypertension/ })).toBeInTheDocument();
+    await user.click(header("Condition"));
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("checkbox", { name: /^Hypertension/ })).toBeNull();
+    // Country can be folded too.
+    await user.click(header("Country"));
+    expect(screen.queryByRole("group", { name: "Country" })).toBeNull();
+  });
+
+  it("starts the Condition group open when a condition is already applied", async () => {
+    const user = setupUser();
+    render(
+      <TicketCaseList
+        rows={rows}
+        shown={rows}
+        filters={{ ...NO_CASE_FILTERS, conditions: ["ncd_htn"] }}
+        onFiltersChange={jest.fn()}
+        currentUuid={null}
+        onSelect={jest.fn()}
+        folded={false}
+        onFoldedChange={jest.fn()}
+      />,
+    );
+    await openPanel(user);
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: /^Hypertension/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("shows how many choices are ticked in a group on its header", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    const pill = (name: string) => within(header(name)).queryByText(/^\d+$/);
+    expect(pill("Country")).toBeNull();
+    await tick(user, "Country", /^India/);
+    expect(pill("Country")).toHaveTextContent("1");
+    await tick(user, "Country", /^Nepal/);
+    expect(pill("Country")).toHaveTextContent("2");
+    expect(pill("Emergency and escalation")).toBeNull();
+    await tick(user, "Emergency and escalation", /^Escalated/);
+    expect(pill("Emergency and escalation")).toHaveTextContent("1");
+    await tick(user, "Country", /^Nepal/);
+    expect(pill("Country")).toHaveTextContent("1");
+    await tick(user, "Country", /^India/);
+    expect(pill("Country")).toBeNull();
+  });
+
+  describe("live option counts", () => {
+    const countOf = (name: RegExp) =>
+      within(screen.getByRole("checkbox", { name })).getByText(/^\d+$/);
+
+    it("recounts the other groups within what is ticked, and dims an option with no cases", async () => {
+      const { user } = setup();
+      await openPanel(user);
+      await expand(user, "Condition");
+      expect(countOf(/^Antenatal care/)).toHaveTextContent("1");
+      expect(screen.getByRole("checkbox", { name: /^Antenatal care/ })).not.toHaveClass("opacity-50");
+      await tick(user, "Country", /^Nepal/);
+      // Within Nepal: only case 2 (Hypertension, escalated) is left.
+      expect(countOf(/^Antenatal care/)).toHaveTextContent("0");
+      expect(countOf(/^Hypertension/)).toHaveTextContent("1");
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+      expect(countOf(/^Escalated/)).toHaveTextContent("1");
+      expect(screen.getByRole("checkbox", { name: /^Antenatal care/ })).toHaveClass("opacity-50");
+      expect(screen.getByRole("checkbox", { name: /^Emergency/ })).toHaveClass("opacity-50");
+      expect(screen.getByRole("checkbox", { name: /^Hypertension/ })).not.toHaveClass("opacity-50");
+      expect(screen.getByRole("checkbox", { name: /^Escalated/ })).not.toHaveClass("opacity-50");
+      // Unticking brings the numbers back.
+      await tick(user, "Country", /^Nepal/);
+      expect(countOf(/^Antenatal care/)).toHaveTextContent("1");
+      expect(countOf(/^Emergency/)).toHaveTextContent("2");
+      expect(screen.getByRole("checkbox", { name: /^Antenatal care/ })).not.toHaveClass("opacity-50");
+    });
+
+    it("does not dim a ticked option even when it leaves no cases", async () => {
+      const { user } = setup();
+      await openPanel(user);
+      await tick(user, "Country", /^Nepal/);
+      await tick(user, "Emergency and escalation", /^Emergency/);
+      // Emergency has 0 cases within Nepal, but it is ticked.
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+      expect(screen.getByRole("checkbox", { name: /^Emergency/ })).not.toHaveClass("opacity-50");
+    });
+
+    it("keeps a group's own counts when another choice in it is ticked", async () => {
+      const { user } = setup();
+      await openPanel(user);
+      await tick(user, "Country", /^Nepal/);
+      // Union within a group: ticking Nepal leaves India's own count alone.
+      expect(countOf(/^India/)).toHaveTextContent("2");
+      expect(countOf(/^Nepal/)).toHaveTextContent("1");
+      expect(screen.getByRole("checkbox", { name: /^India/ })).not.toHaveClass("opacity-50");
+      await tick(user, "Emergency and escalation", /^Escalated/);
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+      expect(countOf(/^Escalated/)).toHaveTextContent("1");
+      await tick(user, "Emergency and escalation", /^Emergency/);
+      expect(countOf(/^Escalated/)).toHaveTextContent("1");
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+    });
   });
 
   it("hides the condition and country groups when no case carries one", async () => {
