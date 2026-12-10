@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { toast } from "sonner";
 import { Tooltip } from "@/components/Tooltip";
+import { reportError } from "@/lib/reportError";
 import {
   dayAndTime,
   dayMonth,
@@ -25,6 +27,8 @@ export type TicketNav = {
   hasNext: boolean;
   onPrev: () => void;
   onNext: () => void;
+  /** The ticket's full ID, which the copy button beside "Ticket n of N" puts on the clipboard. Absent: no button. */
+  ticketId?: string;
 };
 
 export type TicketFind = {
@@ -66,6 +70,37 @@ const CHIP =
 /** The small heading that names each part of the band. */
 const SECTION_LABEL = "text-xs font-semibold tracking-wide text-muted-foreground";
 
+/**
+ * A small clipboard button beside "Ticket n of N" that copies the ticket's full
+ * ID. A copy the browser refuses changes nothing on screen.
+ */
+function CopyTicketIdButton({ id }: { id: string }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      toast.success("Ticket ID copied");
+    } catch (error) {
+      reportError("Copying the ticket ID failed", error);
+    }
+  };
+  return (
+    <Tooltip content="Copy ticket ID" position="bottom">
+      <button
+        type="button"
+        data-testid="copy-ticket-id-band"
+        aria-label="Copy ticket ID"
+        onClick={copy}
+        className={`${ICON_BUTTON} ml-1`}
+      >
+        <Svg size={16}>
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+        </Svg>
+      </button>
+    </Tooltip>
+  );
+}
+
 /** Previous and next arrows around "Ticket n of N". */
 function TicketSwitcher({ nav }: { nav: TicketNav }) {
   return (
@@ -91,6 +126,7 @@ function TicketSwitcher({ nav }: { nav: TicketNav }) {
       <span className="whitespace-nowrap text-xs font-medium tabular-nums text-foreground">
         Ticket {nav.position} of {nav.total}
       </span>
+      {nav.ticketId && <CopyTicketIdButton id={nav.ticketId} />}
       <Tooltip content="Next ticket" position="bottom">
         <button
           type="button"

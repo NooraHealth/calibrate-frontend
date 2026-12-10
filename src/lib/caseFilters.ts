@@ -5,8 +5,8 @@
  * disagree about which cases are in play.
  */
 
-/** A flag a case can carry: the emergency tag, or being escalated. */
-export type FlagFilter = "emergency" | "escalated";
+/** A flag a case can carry: the emergency tag, being escalated, or a reviewer flagging it as wrong or impossible to rate. */
+export type FlagFilter = "emergency" | "escalated" | "flagged";
 
 export type StatusFilter = "all" | "unfinished" | "finished";
 
@@ -38,6 +38,7 @@ export const NO_CASE_FILTERS: CaseFilters = {
 export const FLAG_FILTER_OPTIONS: { value: FlagFilter; label: string }[] = [
   { value: "emergency", label: "Emergency" },
   { value: "escalated", label: "Escalated" },
+  { value: "flagged", label: "Flagged" },
 ];
 
 /** What a case needs to carry for the filters to read it. */
@@ -48,6 +49,8 @@ export type FilterableCase = {
   country: string;
   emergency: boolean;
   escalated: boolean;
+  /** A reviewer flagged the case as wrong or impossible to rate. Absent reads as not flagged. */
+  flagged?: boolean;
   /** Which came first on a case that has both; "" when it has only one or neither. */
   flagOrder: "emergency-first" | "escalated-first" | "";
   searchText: string;
@@ -55,6 +58,7 @@ export type FilterableCase = {
 
 /** True when the case carries the flag; a case with both matches either choice. */
 export function matchesFlag(c: FilterableCase, flag: FlagFilter): boolean {
+  if (flag === "flagged") return c.flagged === true;
   return flag === "emergency" ? c.emergency : c.escalated;
 }
 

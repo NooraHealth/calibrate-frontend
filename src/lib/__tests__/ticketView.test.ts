@@ -741,11 +741,35 @@ describe("candidate responses and panel notes", () => {
     }
   });
 
+  it("marks a panel note as a placeholder when the turn says so or the text says nothing is there", () => {
+    const p = payload();
+    p.transcript.push(
+      { ...note("Summarized query (English)", "The summariser ran for this chat but its summary was not saved in the DB. Engg team is fixing", 3), placeholder: true } as never,
+      note("Profile summary", "Nothing here: this user's profile data was not collected.", 4) as never,
+    );
+    const t = parseTicket(p, META_OPEN)!;
+    expect(t.panel.map((n) => [n.text.slice(0, 8), n.placeholder])).toEqual([
+      ["Asks if ", false],
+      ["Second p", false],
+      ["The summ", true],
+      ["Nothing ", true],
+    ]);
+  });
+
+  it("does not use a placeholder summary as the line a case shows in the list", () => {
+    const p = payload();
+    p.transcript = p.transcript.filter((e) => e.label !== "Summarized query (English)");
+    p.transcript.push(
+      { ...note("Summarized query (English)", "The summariser ran for this chat but its summary was not saved in the DB. Engg team is fixing", 3), placeholder: true } as never,
+    );
+    expect(ticketRowSummary(p, META_OPEN).preview).not.toMatch(/summariser/);
+  });
+
   it("takes the summary and profile notes out of the timeline and returns them in order", () => {
     const t = parseTicket(payload(), META_OPEN)!;
     expect(t.panel).toEqual([
-      { label: "Summarized query (English)", text: "Asks if the baby is ok" },
-      { label: "Profile summary", text: "Second pregnancy" },
+      { label: "Summarized query (English)", text: "Asks if the baby is ok", placeholder: false },
+      { label: "Profile summary", text: "Second pregnancy", placeholder: false },
     ]);
     const inTimeline = [...t.earlier, ...t.during, ...t.later];
     expect(
@@ -810,7 +834,7 @@ describe("candidate responses and panel notes", () => {
     };
     expect(isTicketPayload(only)).toBe(true);
     expect(parseTicket(only, null)!.panel).toEqual([
-      { label: "Profile summary", text: "Second pregnancy" },
+      { label: "Profile summary", text: "Second pregnancy", placeholder: false },
     ]);
   });
 

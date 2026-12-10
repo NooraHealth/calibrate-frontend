@@ -37,6 +37,8 @@ export type CaseRow = {
   country: string;
   emergency: boolean;
   escalated: boolean;
+  /** A reviewer flagged the ticket as wrong or impossible to rate. */
+  flagged?: boolean;
   /** Which came first on a ticket that has both; empty otherwise. */
   flagOrder: "emergency-first" | "escalated-first" | "";
   /** Lower case, everything a search looks through. */
@@ -354,8 +356,33 @@ export function TicketCaseList({
                       {r.position}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-foreground">
-                        {r.preview || r.title}
+                      <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                        {r.flagged && (
+                          <Tooltip content="Flagged: this ticket can't be rated" position="right">
+                            <span
+                              role="img"
+                              aria-label="Flagged"
+                              data-testid="case-flagged"
+                              className="shrink-0 text-[#DD3E77]"
+                            >
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M4 22V4" fill="none" />
+                                <path d="M4 4h13l-2 4 2 4H4z" />
+                              </svg>
+                            </span>
+                          </Tooltip>
+                        )}
+                        <span className="truncate">{r.preview || r.title}</span>
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
                         {r.keyword}

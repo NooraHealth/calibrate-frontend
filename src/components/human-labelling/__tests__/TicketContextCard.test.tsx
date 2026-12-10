@@ -131,3 +131,18 @@ describe("TicketContextCard fold", () => {
     expect(screen.queryByTestId("ticket-context")).toBeNull();
   });
 });
+
+describe("TicketContextCard placeholders", () => {
+  it("draws a placeholder note in italics and a real one as it was", () => {
+    render(
+      <TicketContextCard
+        notes={[
+          { label: "Summarized query (English)", text: "Nothing here: no summary", placeholder: true },
+          { label: "Profile summary", text: "Second pregnancy" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Nothing here: no summary")).toHaveClass("italic");
+    expect(screen.getByText("Second pregnancy")).not.toHaveClass("italic");
+  });
+});

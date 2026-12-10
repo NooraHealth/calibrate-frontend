@@ -16,6 +16,7 @@ const mk = (position: number, over: Partial<FilterableCase> = {}): FilterableCas
   country: "India",
   emergency: false,
   escalated: false,
+  flagged: false,
   flagOrder: "",
   searchText: `case ${position} baby`,
   ...over,
@@ -47,7 +48,7 @@ describe("filterCases", () => {
   it("keeps the cases that carry the flag, so a case with both matches either choice", () => {
     expect(only({ flags: ["emergency"] })).toEqual([1, 2, 4]);
     expect(only({ flags: ["escalated"] })).toEqual([1, 4, 5]);
-    expect(FLAG_FILTER_OPTIONS.map((o) => o.label)).toEqual(["Emergency", "Escalated"]);
+    expect(FLAG_FILTER_OPTIONS.map((o) => o.label)).toEqual(["Emergency", "Escalated", "Flagged"]);
   });
 
   it("combines filters and reads a number alone as a case number", () => {
@@ -102,5 +103,28 @@ describe("filter counts", () => {
     expect(anyCaseFilter({ ...NO_CASE_FILTERS, status: "finished" })).toBe(true);
     expect(anyCaseFilter({ ...NO_CASE_FILTERS, query: " x" })).toBe(true);
     expect(anyCaseFilter({ ...NO_CASE_FILTERS, countries: ["Nepal"] })).toBe(true);
+  });
+});
+
+describe("the Flagged choice", () => {
+  const flaggedRows = [mk(1, { flagged: true }), mk(2), mk(3, { flagged: true, emergency: true }), mk(4, { emergency: true })];
+  const ids = (f: Partial<typeof NO_CASE_FILTERS>) =>
+    filterCases(flaggedRows, { ...NO_CASE_FILTERS, ...f }).map((r) => r.position);
+
+  it("keeps only the cases a reviewer flagged", () => {
+    expect(ids({ flags: ["flagged"] })).toEqual([1, 3]);
+    expect(matchesFlag(mk(9, { flagged: true }), "flagged")).toBe(true);
+    expect(matchesFlag(mk(9), "flagged")).toBe(false);
+  });
+
+  it("reads a case with no flagged value as not flagged", () => {
+    const { flagged: _unused, ...bare } = mk(5);
+    void _unused;
+    expect(matchesFlag(bare as FilterableCase, "flagged")).toBe(false);
+  });
+
+  it("joins with the other flags as any-of, and counts as one panel choice", () => {
+    expect(ids({ flags: ["flagged", "emergency"] })).toEqual([1, 3, 4]);
+    expect(panelFilterCount({ ...NO_CASE_FILTERS, flags: ["flagged"] })).toBe(1);
   });
 });

@@ -692,3 +692,29 @@ describe("TicketCaseList", () => {
     expect(list.scrollTop).toBe(300);
   });
 });
+
+describe("flagged cases", () => {
+  const flaggedRows: CaseRow[] = rows.map((r, i) => (i === 1 ? { ...r, flagged: true } : r));
+
+  it("marks only the flagged case with a flag", () => {
+    render(plain("a", flaggedRows));
+    const marks = screen.getAllByTestId("case-flagged");
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveAccessibleName("Flagged");
+    expect(within(marks[0].closest("li") as HTMLElement).getByText("Baby will not feed")).toBeInTheDocument();
+  });
+
+  it("offers Flagged as a choice with its count, and narrows the list to those cases", async () => {
+    const user = setupUser();
+    render(<Held currentUuid="a" onSelect={jest.fn()} data={flaggedRows} />);
+    await user.click(screen.getByRole("button", { name: /Filter/ }));
+    const group = screen.getByRole("button", { name: /Emergency and escalation/ }).closest("div") as HTMLElement;
+    const flagged = within(group.parentElement as HTMLElement).getByRole("checkbox", { name: /^Flagged/ });
+    expect(flagged).toHaveAccessibleName(/1$/);
+    await user.click(flagged);
+    await user.click(screen.getByRole("button", { name: /^Show 1 case/ }));
+    const list = screen.getByTestId("ticket-case-list");
+    expect(within(list).getAllByRole("button", { name: /^Case \d/ })).toHaveLength(1);
+    expect(within(list).getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
+  });
+});

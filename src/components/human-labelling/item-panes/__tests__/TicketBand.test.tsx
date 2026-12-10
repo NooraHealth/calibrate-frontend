@@ -1,10 +1,15 @@
 import React from "react";
 import { act } from "@testing-library/react";
-import { render, screen, setupUser, within } from "@/test-utils";
+import { toast } from "sonner";
+import { render, screen, setupUser, waitFor, within } from "@/test-utils";
+import { reportError } from "@/lib/reportError";
 import { istToMs, parseTicket } from "@/lib/ticketView";
 import { TicketBand, useBandHeight, type TicketFind } from "../TicketBand";
 import { TicketItemPane } from "../TicketItemPane";
 
+
+jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock("../../../../lib/reportError", () => ({ reportError: jest.fn() }));
 
 const at = (s: string) => ({ at_ist: s, ts: istToMs(s) });
 const meta = [
@@ -399,5 +404,49 @@ describe("useBandHeight", () => {
     render(<Bare />);
     expect(screen.getByTestId("host").style.getPropertyValue("--band-h")).toBe("");
     render(<Host />);
+  });
+});
+
+describe("the copy button beside Ticket n of N", () => {
+  const withId = (ticketId?: string) => (
+    <TicketBand
+      ticket={ticket}
+      nav={{ position: 2, total: 30, hasPrev: true, hasNext: true, onPrev: jest.fn(), onNext: jest.fn(), ticketId }}
+    />
+  );
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it("is not drawn when the ticket has no ID", () => {
+    render(withId());
+    expect(screen.queryByTestId("copy-ticket-id-band")).not.toBeInTheDocument();
+  });
+
+  it("sits between the counter and the next arrow", () => {
+    render(withId("full-id"));
+    const group = screen.getByRole("group", { name: "Switch ticket" });
+    const labels = within(group)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+    expect(labels).toEqual(["Previous ticket", "Copy ticket ID", "Next ticket"]);
+  });
+
+  it("copies the full ID and says so", async () => {
+    const user = setupUser();
+    const writeText = jest.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    render(withId("full-id"));
+    await user.click(screen.getByTestId("copy-ticket-id-band"));
+    expect(writeText).toHaveBeenCalledWith("full-id");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ticket ID copied"));
+  });
+
+  it("stays quiet on screen when the browser refuses the copy", async () => {
+    const user = setupUser();
+    const writeText = jest.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+    render(withId("full-id"));
+    await user.click(screen.getByTestId("copy-ticket-id-band"));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(reportError).toHaveBeenCalled();
   });
 });

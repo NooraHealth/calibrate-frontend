@@ -11,6 +11,18 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.5 (not released)
+
+Slack note: Two small things and one new option. There is now a small clipboard button next to "Ticket n of N" that copies the full ticket ID. When a chat summary or profile summary is missing, the note says so in italics instead of looking like real text. And under the questions there is a new tick box, "See something wrong? Or this ticket can't be rated?". Tick it and write a reason (the reason is required): the questions turn grey and become optional, and the case counts as finished once the reason is saved. Flagged cases show a small flag in the list and can be found with the new Flagged choice in the filter.
+
+For the team:
+
+- Flag: a ticket job a labeller answers (`autosave`) gets `CannotRateBlock` under the questions. The flag rides on the row-level annotation entry (`evaluator_id: null`) beside the comment, as `value: { comment, cannot_rate: true, cannot_rate_reason }`; it is sent whole on every save of that entry and left out when unticked. **The backend must accept `cannot_rate` and `cannot_rate_reason` on that entry and count a flagged item as complete without evaluator answers, or saving a flag is refused.** Until it does, ticking the box on the live page fails to save.
+- A flagged ticket needs only its reason: `canSaveItem`, `itemCompleted`, the next-unfinished search and the required-reason check all skip the evaluators while the flag is on. A ticket flagged with no reason is not left (`navigateTo` marks the box red instead), and the quiet autosave waits for the reason.
+- Case list: `CaseRow.flagged` draws a flag before the title; `FlagFilter` gains `flagged` ("Flagged") in the Emergency and escalation group. The reviewer's own read-only view shows the flag and its reason (`flag-note`).
+- `TicketNav.ticketId` adds the copy button to the band's switcher (`copy-ticket-id-band`); the case list still has its own hover button.
+- `TicketPanelNote.placeholder` is true when the turn carries `placeholder: true` or the text begins "Nothing here" (`isNothingHereNote`); the summary and profile cards draw such a note in italics, and a placeholder summary never titles a case in the list.
+
 ## v0.6.4 (not released)
 
 Slack note: The list of cases now has more filters behind the funnel button. You can narrow it by country and by Emergency and Escalated flags, on top of the condition filter that was already there. You can tick several choices in each group, and the Show N cases button is always in view, so there is no scrolling down to apply. The filters you applied show as small chips above the list, each with an x, and Clear all removes them. The case header now also shows an Emergency flag next to the country, condition area and language, beside Escalated. The Previous and Next arrows, the arrow keys and "next case" after saving now follow the filtered list, and the ticket header says "Ticket 2 of 5" for the filtered list. A case with no chat summary is now titled by the first message, not by "Nothing here".

@@ -205,7 +205,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
           notes.map((n, i) => (
             <p
               key={`${n.label}-${i}`}
-              className="whitespace-pre-wrap break-words text-[#1F4E63]"
+              className={`whitespace-pre-wrap break-words text-[#1F4E63] ${n.placeholder ? "italic" : ""}`}
             >
               {n.text}
             </p>

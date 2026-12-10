@@ -133,7 +133,9 @@ export function TicketContextCard({
             <h3 className="text-xs font-semibold text-muted-foreground">
               {n.label}
             </h3>
-            <p className="mt-1 text-sm text-foreground whitespace-pre-wrap break-words">
+            <p
+              className={`mt-1 text-sm text-foreground whitespace-pre-wrap break-words ${n.placeholder ? "italic" : ""}`}
+            >
               {n.text}
             </p>
           </div>

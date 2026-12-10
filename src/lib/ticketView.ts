@@ -62,6 +62,8 @@ export type TicketNote = {
   /** The English translation, when there is one and it differs. */
   english: string | null;
   variant: TicketNoteVariant;
+  /** The turn is marked as a stand-in for missing text. */
+  placeholder: boolean;
 };
 
 /** The labels that make a note a candidate response. Exact, case-sensitive. */
@@ -90,7 +92,12 @@ export function isAiTag(tag: string): boolean {
 }
 
 /** A note shown in the card at the top of the questions panel. */
-export type TicketPanelNote = { label: string; text: string };
+export type TicketPanelNote = {
+  label: string;
+  text: string;
+  /** The text stands in for a summary or profile that does not exist, so it is drawn in italics. */
+  placeholder?: boolean;
+};
 
 export type TicketEscalation = {
   kind: "escalation";
@@ -268,6 +275,7 @@ function readTurn(turn: unknown): TicketEvent | null {
           text,
           english: english && english !== text ? english : null,
           variant: noteVariant(label),
+          placeholder: t.placeholder === true,
         }
       : null;
   }
@@ -385,7 +393,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     if (!e) continue;
     // Summary and profile notes are not part of the conversation: they go to the
     // questions panel and take no place in the timeline, the folds or the counts.
-    if (e.kind === "note" && e.variant === "panel") panel.push({ label: e.label, text: e.text });
+    if (e.kind === "note" && e.variant === "panel") panel.push({ label: e.label, text: e.text, placeholder: e.placeholder || isNothingHereNote(e.text) });
     else read.push(e);
   }
   const landsOnOpened =
@@ -572,7 +580,7 @@ export function ticketRowSummary(
   const events = ticket ? [...ticket.earlier, ...ticket.during, ...ticket.later] : [];
   const messages = events.filter((e): e is TicketMessage => e.kind === "message");
   const summary = (ticket?.panel ?? []).find((n) => n.label === "Summarized query (English)" || n.label === "Summarized query");
-  const summaryText = summary && !isNothingHereNote(summary.text) ? summary.text : "";
+  const summaryText = summary && !summary.placeholder ? summary.text : "";
   const summaryLine = summaryText.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   const preview = summaryLine || (ticket?.title ?? "");
   const emergencyAt = ticket?.during.find((e) => e.kind === "message" && e.emergencyTag)?.ts;
