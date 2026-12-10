@@ -6,6 +6,16 @@ import { toast } from "sonner";
 import { Tooltip } from "@/components/Tooltip";
 import { reportError } from "@/lib/reportError";
 import { typingInto } from "@/lib/typingInto";
+import {
+  FLAG_FILTER_OPTIONS,
+  filterCases,
+  matchesFlag,
+  panelFilterCount,
+  toggled,
+  type CaseFilters,
+  type FlagFilter,
+  type StatusFilter,
+} from "@/lib/caseFilters";
 import { PaneFoldButton } from "./PaneFoldButton";
 
 export type CaseStatus = "completed" | "in progress" | null;
@@ -22,7 +32,15 @@ export type CaseRow = {
   /** A short keyword shown under the title, such as the condition area. */
   keyword?: string;
   /** The stored condition code the Condition filter groups by. */
-  conditionCode?: string;
+  conditionCode: string;
+  /** The country the ticket came from; empty when none is stored. */
+  country: string;
+  emergency: boolean;
+  escalated: boolean;
+  /** A reviewer flagged the ticket as wrong or impossible to rate. */
+  flagged?: boolean;
+  /** Which came first on a ticket that has both; empty otherwise. */
+  flagOrder: "emergency-first" | "escalated-first" | "";
   /** Lower case, everything a search looks through. */
   searchText: string;
 };
@@ -65,27 +83,40 @@ function StatusBar({ status }: { status: CaseStatus }) {
  */
 export function TicketCaseList({
   rows,
+  shown,
+  filters,
+  onFiltersChange,
   currentUuid,
   onSelect,
   folded,
   onFoldedChange,
 }: {
+  /** Every case in the job. */
   rows: CaseRow[];
+  /** The cases the filters leave in, worked out by the parent with `filterCases`. */
+  shown: CaseRow[];
+  filters: CaseFilters;
+  onFiltersChange: (filters: CaseFilters) => void;
   currentUuid: string | null;
   onSelect: (uuid: string) => void;
   folded: boolean;
   onFoldedChange: (folded: boolean) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [condition, setCondition] = useState("");
-  const [filter, setFilter] = useState<"all" | "unfinished" | "finished">("all");
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
-  const unfinished = rows.filter((r) => r.status !== "completed").length;
-  const finished = rows.length - unfinished;
-  // The conditions the cases carry, by name, for the Condition filter.
+  // Overall progress, whatever is filtered.
+  const finished = rows.filter((r) => r.status === "completed").length;
+  // The tabs count within the other filters (condition, country, emergency and
+  // escalation, search), so each number is what its tab would show right now.
+  const inScope = useMemo(
+    () => filterCases(rows, { ...filters, status: "all" }),
+    [rows, filters],
+  );
+  const scopeFinished = inScope.filter((r) => r.status === "completed").length;
+  const scopeUnfinished = inScope.length - scopeFinished;
+  // The conditions and countries the cases carry, for the filter panel.
   const conditions = useMemo(() => {
     const byCode = new Map<string, string>();
     for (const r of rows)
@@ -93,19 +124,32 @@ export function TicketCaseList({
         byCode.set(r.conditionCode, r.keyword || r.conditionCode);
     return [...byCode.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows]);
-  const q = query.trim().toLowerCase();
-  const shown = useMemo(
+  const countries = useMemo(
     () =>
-      rows.filter(
-        (r) =>
-          (filter === "all" ||
-            (filter === "finished") === (r.status === "completed")) &&
-          (!condition || r.conditionCode === condition) &&
-          // A number alone is a case number, so typing 12 jumps to case 12.
-          (!q || r.searchText.includes(q) || String(r.position) === q),
+      [...new Set(rows.map((r) => r.country).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b),
       ),
-    [rows, filter, condition, q],
+    [rows],
   );
+
+  // One chip per applied choice, countries first, then conditions, then flags.
+  const chips = [
+    ...filters.countries.map((v) => ({
+      key: `country:${v}`,
+      label: v,
+      remove: () => onFiltersChange({ ...filters, countries: toggled(filters.countries, v) }),
+    })),
+    ...filters.conditions.map((v) => ({
+      key: `condition:${v}`,
+      label: conditions.find(([code]) => code === v)?.[1] ?? v,
+      remove: () => onFiltersChange({ ...filters, conditions: toggled(filters.conditions, v) }),
+    })),
+    ...filters.flags.map((v) => ({
+      key: `flag:${v}`,
+      label: FLAG_FILTER_OPTIONS.find((o) => o.value === v)?.label ?? v,
+      remove: () => onFiltersChange({ ...filters, flags: toggled(filters.flags, v) }),
+    })),
+  ];
 
   // "/" jumps to the search box, as in the safety viewer.
   useEffect(() => {
@@ -152,7 +196,7 @@ export function TicketCaseList({
       >
         <span>All cases</span>
         <span className="text-on-surface-variant">
-          {unfinished} unfinished {phoneOpen ? "▴" : "▾"}
+          {scopeUnfinished} unfinished {phoneOpen ? "▴" : "▾"}
         </span>
       </button>
 
@@ -184,11 +228,11 @@ export function TicketCaseList({
             <input
               ref={searchRef}
               type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={filters.query}
+              onChange={(e) => onFiltersChange({ ...filters, query: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
-                  setQuery("");
+                  onFiltersChange({ ...filters, query: "" });
                   e.currentTarget.blur();
                 }
               }}
@@ -196,14 +240,39 @@ export function TicketCaseList({
               placeholder="Search or type a number ( / )"
               className="h-11 md:h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-surface-container px-3 text-sm text-foreground outline-none placeholder:text-on-surface-variant focus-visible:ring-2 focus-visible:ring-secondary"
             />
-            {conditions.length > 0 && (
-              <ConditionFilter
-                conditions={conditions}
-                value={condition}
-                onChange={setCondition}
-              />
-            )}
+            <FilterPanel
+              rows={rows}
+              conditions={conditions}
+              countries={countries}
+              filters={filters}
+              onApply={(next) => onFiltersChange({ ...filters, ...next })}
+            />
           </div>
+          {panelFilterCount(filters) > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="filter-chips">
+              {chips.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  aria-label={`Remove filter ${c.label}`}
+                  onClick={c.remove}
+                  className="flex min-h-11 md:min-h-8 max-w-full cursor-pointer items-center gap-1 rounded-full bg-primary-container px-2.5 text-xs font-medium text-foreground outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary"
+                >
+                  <span className="truncate">{c.label}</span>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => onFiltersChange({ ...filters, conditions: [], countries: [], flags: [] })}
+                className="min-h-11 md:min-h-8 cursor-pointer px-1.5 text-xs font-medium text-secondary underline outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+              >
+                Clear all
+              </button>
+            </div>
+          )}
           <div
             className="h-1 overflow-hidden rounded-full bg-outline-variant/60"
             aria-hidden="true"
@@ -223,19 +292,19 @@ export function TicketCaseList({
           >
             {(
               [
-                ["all", "All", rows.length],
-                ["unfinished", "Unfinished", unfinished],
-                ["finished", "Finished", finished],
+                ["all", "All", inScope.length],
+                ["unfinished", "Unfinished", scopeUnfinished],
+                ["finished", "Finished", scopeFinished],
               ] as const
             ).map(([value, label, count]) => (
               <button
                 key={value}
                 type="button"
                 role="radio"
-                aria-checked={filter === value}
-                onClick={() => setFilter(value)}
+                aria-checked={filters.status === value}
+                onClick={() => onFiltersChange({ ...filters, status: value as StatusFilter })}
                 className={`-mb-px min-h-11 md:min-h-8 cursor-pointer border-b-2 px-0.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
-                  filter === value
+                  filters.status === value
                     ? "border-secondary text-foreground"
                     : "border-transparent text-on-surface-variant hover:text-foreground"
                 }`}
@@ -251,7 +320,7 @@ export function TicketCaseList({
 
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-sm text-on-surface-variant">
-            No cases match. Clear the search or the filters to see more
+            No cases match these filters. Clear a filter to see more cases
           </p>
         ) : (
           <ol
@@ -287,8 +356,33 @@ export function TicketCaseList({
                       {r.position}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-foreground">
-                        {r.preview || r.title}
+                      <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                        {r.flagged && (
+                          <Tooltip content="Flagged: this ticket can't be rated" position="right">
+                            <span
+                              role="img"
+                              aria-label="Flagged"
+                              data-testid="case-flagged"
+                              className="shrink-0 text-[#DD3E77]"
+                            >
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M4 22V4" fill="none" />
+                                <path d="M4 4h13l-2 4 2 4H4z" />
+                              </svg>
+                            </span>
+                          </Tooltip>
+                        )}
+                        <span className="truncate">{r.preview || r.title}</span>
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
                         {r.keyword}
@@ -361,17 +455,118 @@ function CopyIdButton({ id, selected }: { id: string; selected: boolean }) {
   );
 }
 
-/** A funnel button beside the search box that opens a short list of conditions. A dot on it says a condition is picked. */
-function ConditionFilter({
-  conditions,
-  value,
-  onChange,
+type PanelChoice = Pick<CaseFilters, "conditions" | "countries" | "flags">;
+
+const EMPTY_CHOICE: PanelChoice = { conditions: [], countries: [], flags: [] };
+
+const choiceOf = (f: CaseFilters): PanelChoice => ({
+  conditions: f.conditions,
+  countries: f.countries,
+  flags: f.flags,
+});
+
+/**
+ * One group of checkbox rows in the panel. Each row has a filled check mark box
+ * when ticked, so a tick never rests on colour alone, and the number of cases
+ * in the whole list that carry the choice on the right.
+ */
+function CheckGroup({
+  label,
+  options,
+  onToggle,
+  defaultOpen = true,
 }: {
+  label: string;
+  options: { value: string; label: string; count: number; checked: boolean }[];
+  onToggle: (value: string) => void;
+  /** A long group starts folded; it opens by itself when something in it is ticked. */
+  defaultOpen?: boolean;
+}) {
+  const ticked = options.filter((o) => o.checked).length;
+  const [open, setOpen] = useState(defaultOpen || ticked > 0);
+  return (
+    <div className="border-b border-outline-variant pb-1 last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-11 md:min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-1 text-left text-xs font-semibold text-foreground outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary"
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+        >
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+        <span className="flex-1">{label}</span>
+        {ticked > 0 && (
+          <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold leading-4 text-on-primary">
+            {ticked}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div role="group" aria-label={label} className="pb-1">
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="checkbox"
+              aria-checked={o.checked}
+              onClick={() => onToggle(o.value)}
+              className={`flex min-h-11 md:min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary ${
+                o.checked
+                  ? "bg-primary-container font-medium text-foreground"
+                  : o.count === 0
+                    ? "text-on-surface-variant opacity-50"
+                    : "text-on-surface-variant"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                  o.checked ? "border-primary bg-primary text-on-primary" : "border-outline-variant"
+                }`}
+              >
+                {o.checked && (
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12l5 5L20 7" />
+                  </svg>
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{o.label}</span>
+              <span className="shrink-0 text-xs tabular-nums text-on-surface-variant">{o.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FilterPanel({
+  rows,
+  conditions,
+  countries,
+  filters,
+  onApply,
+}: {
+  rows: CaseRow[];
   conditions: [string, string][];
-  value: string;
-  onChange: (code: string) => void;
+  countries: string[];
+  filters: CaseFilters;
+  onApply: (choice: PanelChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<PanelChoice>(choiceOf(filters));
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -388,56 +583,133 @@ function ConditionFilter({
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
-  const pick = (code: string) => {
-    onChange(code);
-    setOpen(false);
+  const count = panelFilterCount(filters);
+  const toggle = () => {
+    if (!open) setDraft(choiceOf(filters));
+    setOpen((o) => !o);
   };
-  const item = (code: string, name: string) => (
-    <li key={code || "all"}>
-      <button
-        type="button"
-        role="option"
-        aria-selected={value === code}
-        onClick={() => pick(code)}
-        className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:bg-surface-container ${
-          value === code ? "font-medium text-foreground" : "text-on-surface-variant"
-        }`}
-      >
-        <span className="truncate">{name}</span>
-        {value === code && <span aria-hidden="true">✓</span>}
-      </button>
-    </li>
-  );
+  const result = filterCases(rows, { ...filters, ...draft }).length;
+  // The number beside a choice is how many cases it would leave in on top of
+  // what is ticked in the OTHER groups (and the tab and search), so the numbers
+  // move as the reader ticks.
+  const within = (group: keyof PanelChoice) =>
+    filterCases(rows, { ...filters, ...draft, [group]: [] });
+  const conditionRows = within("conditions");
+  const countryRows = within("countries");
+  const flagRows = within("flags");
+  const applyLabel =
+    result === 0 ? "No cases match" : `Show ${result} ${result === 1 ? "case" : "cases"}`;
   return (
     <div ref={ref} className="relative shrink-0">
-      <Tooltip content="Filter by condition" position="bottom">
+      <Tooltip content="Filter cases" position="bottom">
         <button
           type="button"
-          aria-label="Filter by condition"
-          aria-haspopup="listbox"
+          aria-label="Filter cases"
+          aria-haspopup="dialog"
           aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          onClick={toggle}
           className={`relative flex h-11 w-11 md:h-10 md:w-10 cursor-pointer items-center justify-center rounded-lg border border-transparent outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
-            value ? "bg-primary-container text-foreground" : "bg-surface-container text-on-surface-variant hover:text-foreground"
+            count > 0
+              ? "bg-primary-container text-foreground"
+              : "bg-surface-container text-on-surface-variant hover:text-foreground"
           }`}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 5h18l-7 8v6l-4-2v-4L3 5z" />
           </svg>
-          {value && (
-            <span data-testid="condition-active" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-secondary" />
+          {count > 0 && (
+            <span
+              data-testid="filter-count"
+              className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-on-primary"
+            >
+              {count}
+            </span>
           )}
         </button>
       </Tooltip>
       {open && (
-        <ul
-          role="listbox"
-          aria-label="Condition"
-          className="absolute right-0 top-full z-20 mt-1 max-h-64 w-60 overflow-y-auto rounded-lg border border-border bg-background py-1 shadow-lg"
+        <div
+          role="dialog"
+          aria-label="Filter cases"
+          className="absolute right-0 top-full z-20 mt-1 flex max-h-[70vh] w-72 flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-lowest shadow-lg"
         >
-          {item("", "All conditions")}
-          {conditions.map(([code, name]) => item(code, name))}
-        </ul>
+          <div className="flex shrink-0 items-center justify-between border-b border-outline-variant px-3 py-2">
+            <p className="text-sm font-bold text-foreground">Filter cases</p>
+            <button
+              type="button"
+              onClick={() => setDraft(EMPTY_CHOICE)}
+              className="min-h-11 md:min-h-8 cursor-pointer px-1 text-xs font-medium text-secondary underline outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+            >
+              Clear all
+            </button>
+          </div>
+          <div
+            data-testid="filter-panel-body"
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
+          >
+            {countries.length > 0 && (
+              <CheckGroup
+                label="Country"
+                options={countries.map((c) => ({
+                  value: c,
+                  label: c,
+                  count: countryRows.filter((r) => r.country === c).length,
+                  checked: draft.countries.includes(c),
+                }))}
+                onToggle={(c) =>
+                  setDraft((d) => ({ ...d, countries: toggled(d.countries, c) }))
+                }
+              />
+            )}
+            <CheckGroup
+              label="Emergency and escalation"
+              options={FLAG_FILTER_OPTIONS.map((o) => ({
+                value: o.value,
+                label: o.label,
+                count: flagRows.filter((r) => matchesFlag(r, o.value)).length,
+                checked: draft.flags.includes(o.value),
+              }))}
+              onToggle={(flag) =>
+                setDraft((d) => ({ ...d, flags: toggled(d.flags, flag as FlagFilter) }))
+              }
+            />
+            {conditions.length > 0 && (
+              <CheckGroup
+                label="Condition"
+                defaultOpen={false}
+                options={conditions.map(([code, name]) => ({
+                  value: code,
+                  label: name,
+                  count: conditionRows.filter((r) => r.conditionCode === code).length,
+                  checked: draft.conditions.includes(code),
+                }))}
+                onToggle={(code) =>
+                  setDraft((d) => ({ ...d, conditions: toggled(d.conditions, code) }))
+                }
+              />
+            )}
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-outline-variant p-3">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="h-11 md:h-9 cursor-pointer rounded-lg bg-surface-container px-4 text-sm font-medium text-foreground outline-none hover:bg-surface-high focus-visible:ring-2 focus-visible:ring-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={result === 0}
+              onClick={() => {
+                onApply(draft);
+                setOpen(false);
+              }}
+              className="h-11 md:h-9 cursor-pointer rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary outline-none hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {applyLabel}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

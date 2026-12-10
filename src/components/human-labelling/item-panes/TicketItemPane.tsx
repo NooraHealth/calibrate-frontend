@@ -266,11 +266,13 @@ export function TicketItemPane({
         id === "opened"
           ? "Ticket opened"
           : id === "closed"
-            ? "Ticket closed"
+            ? ticket?.closedAt
+              ? "Ticket closed"
+              : "Ticket still open"
             : `Message ${n} of ${marks.length}`;
       jumpTo(id, null, said);
     },
-    [jumpTo, order],
+    [jumpTo, order, ticket?.closedAt],
   );
   // j and k step through the messages, f goes to the find box.
   const classic = flags.classic;
@@ -475,8 +477,9 @@ export function TicketItemPane({
               onToggle: () => setLaterOpen((o) => !o),
             }}
           >
-            Ticket closed
-            {ticket.closedAt ? ` · ${dayAndTime(ticket.closedAt)} IST` : ""}
+            {ticket.closedAt
+              ? `Ticket closed · ${dayAndTime(ticket.closedAt)} IST`
+              : "Ticket still open"}
           </Pill>
           <FoldedEvents
             events={ticket.later}

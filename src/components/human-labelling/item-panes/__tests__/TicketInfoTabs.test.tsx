@@ -153,3 +153,25 @@ describe("TicketInfoTabs", () => {
     expect(profile).toHaveFocus();
   });
 });
+
+describe("a placeholder note", () => {
+  it("is drawn in italics, and a real summary is not", async () => {
+    const u = setupUser();
+    const t = parseTicket(
+      {
+        name: "x",
+        transcript: [
+          user,
+          { ...note("Summarized query (English)", "The summariser ran for this chat but its summary was not saved in the DB. Engg team is fixing", 1), placeholder: true },
+          note("Profile summary", "Second pregnancy", 2),
+        ],
+      },
+      [{ key: "Opened", value: "2026-11-16 19:00:00" }],
+    )!;
+    render(<TicketInfoTabs ticket={t} />);
+    await u.click(screen.getByRole("tab", { name: "Full chat summary" }));
+    expect(screen.getByText(/The summariser ran/)).toHaveClass("italic");
+    await u.click(screen.getByRole("tab", { name: "Profile" }));
+    expect(screen.getByText("Second pregnancy")).not.toHaveClass("italic");
+  });
+});

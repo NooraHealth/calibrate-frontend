@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { toast } from "sonner";
 import { Tooltip } from "@/components/Tooltip";
+import { reportError } from "@/lib/reportError";
 import {
   dayAndTime,
   dayMonth,
@@ -25,6 +27,8 @@ export type TicketNav = {
   hasNext: boolean;
   onPrev: () => void;
   onNext: () => void;
+  /** The ticket's full ID, which the copy button beside "Ticket n of N" puts on the clipboard. Absent: no button. */
+  ticketId?: string;
 };
 
 export type TicketFind = {
@@ -66,6 +70,37 @@ const CHIP =
 /** The small heading that names each part of the band. */
 const SECTION_LABEL = "text-xs font-semibold tracking-wide text-muted-foreground";
 
+/**
+ * A small clipboard button beside "Ticket n of N" that copies the ticket's full
+ * ID. A copy the browser refuses changes nothing on screen.
+ */
+function CopyTicketIdButton({ id }: { id: string }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      toast.success("Ticket ID copied");
+    } catch (error) {
+      reportError("Copying the ticket ID failed", error);
+    }
+  };
+  return (
+    <Tooltip content="Copy ticket ID" position="bottom">
+      <button
+        type="button"
+        data-testid="copy-ticket-id-band"
+        aria-label="Copy ticket ID"
+        onClick={copy}
+        className={`${ICON_BUTTON} ml-1`}
+      >
+        <Svg size={16}>
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+        </Svg>
+      </button>
+    </Tooltip>
+  );
+}
+
 /** Previous and next arrows around "Ticket n of N". */
 function TicketSwitcher({ nav }: { nav: TicketNav }) {
   return (
@@ -91,6 +126,7 @@ function TicketSwitcher({ nav }: { nav: TicketNav }) {
       <span className="whitespace-nowrap text-xs font-medium tabular-nums text-foreground">
         Ticket {nav.position} of {nav.total}
       </span>
+      {nav.ticketId && <CopyTicketIdButton id={nav.ticketId} />}
       <Tooltip content="Next ticket" position="bottom">
         <button
           type="button"
@@ -274,11 +310,11 @@ function areaOf(ticket: Ticket): string {
 }
 
 function hasAnyChip(ticket: Ticket): boolean {
-  const { escalated, probed } = ticket.flags;
-  return !!(ticket.country || areaOf(ticket) || ticket.language || escalated || probed);
+  const { emergency, escalated, probed } = ticket.flags;
+  return !!(ticket.country || areaOf(ticket) || ticket.language || emergency || escalated || probed);
 }
 
-/** Country, area, language, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways. */
+/** Country, area, language, emergency, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways. */
 function Chips({
   ticket,
   onJump,
@@ -286,7 +322,7 @@ function Chips({
   ticket: Ticket;
   onJump?: (step: TicketStep) => void;
 }) {
-  const { escalated, probed } = ticket.flags;
+  const { emergency, escalated, probed } = ticket.flags;
   // The probed chip stands for a step on the timeline, so a click on it goes to that question.
   const step = ticket.steps.find((t) => t.key === "probed" && t.targetId);
   const probeJump =
@@ -366,6 +402,17 @@ function Chips({
             <path d="m12 20 4.5-10L21 20M13.7 16.5h5.6" />
           </>,
           ticket.language,
+        )}
+      {emergency &&
+        chip(
+          "flag-emergency",
+          "bg-[#FBE3EC] text-[#8F1745]",
+          "A message on this ticket carries the emergency tag",
+          <>
+            <path d="M12 3 2 20h20Z" />
+            <path d="M12 10v4M12 17h.01" />
+          </>,
+          "Emergency",
         )}
       {escalated &&
         chip(

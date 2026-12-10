@@ -3,35 +3,63 @@ import { render, screen, setupUser, within } from "@/test-utils";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { reportError } from "@/lib/reportError";
+import { filterCases, NO_CASE_FILTERS, type CaseFilters } from "@/lib/caseFilters";
 import { TicketCaseList, type CaseRow } from "../TicketCaseList";
 
 jest.mock("../../../lib/reportError", () => ({ reportError: jest.fn() }));
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
 const rows: CaseRow[] = [
-  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Antenatal care", conditionCode: "anc", searchText: "ticket aaaa fever since yesterday" },
-  { uuid: "b", position: 2, title: "Ticket bbbb", status: "in progress", preview: "Baby will not feed", keyword: "Hypertension", conditionCode: "ncd_htn", searchText: "ticket bbbb baby will not feed" },
-  { uuid: "c", position: 3, title: "Ticket cccc", status: "completed", preview: "", searchText: "ticket cccc" },
+  { uuid: "a", position: 1, title: "Ticket aaaa", status: null, preview: "Fever since yesterday", keyword: "Antenatal care", conditionCode: "anc", country: "India", emergency: true, escalated: false, flagOrder: "", searchText: "ticket aaaa fever since yesterday" },
+  { uuid: "b", position: 2, title: "Ticket bbbb", status: "in progress", preview: "Baby will not feed", keyword: "Hypertension", conditionCode: "ncd_htn", country: "Nepal", emergency: false, escalated: true, flagOrder: "", searchText: "ticket bbbb baby will not feed" },
+  { uuid: "c", position: 3, title: "Ticket cccc", conditionCode: "", status: "completed", preview: "", country: "India", emergency: true, escalated: true, flagOrder: "emergency-first", searchText: "ticket cccc" },
 ];
 
-/** Holds the fold the way the labelling page does, so the arrows can be clicked. */
+/** Owns the filters the way the labelling page does, so the list is exercised end to end. */
 function Held({
   currentUuid,
   onSelect,
   startFolded = false,
+  data = rows,
+  onFilters,
 }: {
   currentUuid: string | null;
   onSelect: (uuid: string) => void;
   startFolded?: boolean;
+  data?: CaseRow[];
+  onFilters?: (f: CaseFilters) => void;
 }) {
   const [folded, setFolded] = useState(startFolded);
+  const [filters, setFilters] = useState<CaseFilters>(NO_CASE_FILTERS);
   return (
     <TicketCaseList
-      rows={rows}
+      rows={data}
+      shown={filterCases(data, filters)}
+      filters={filters}
+      onFiltersChange={(f) => {
+        onFilters?.(f);
+        setFilters(f);
+      }}
       currentUuid={currentUuid}
       onSelect={onSelect}
       folded={folded}
       onFoldedChange={setFolded}
+    />
+  );
+}
+
+/** The list with fixed filters, for tests that rerender it by hand. */
+function plain(currentUuid: string | null, data: CaseRow[] = rows) {
+  return (
+    <TicketCaseList
+      rows={data}
+      shown={data}
+      filters={NO_CASE_FILTERS}
+      onFiltersChange={jest.fn()}
+      currentUuid={currentUuid}
+      onSelect={jest.fn()}
+      folded={false}
+      onFoldedChange={jest.fn()}
     />
   );
 }
@@ -78,7 +106,7 @@ describe("TicketCaseList", () => {
     expect(screen.getByText("Baby will not feed")).toBeInTheDocument();
     expect(screen.queryByText("Fever since yesterday")).not.toBeInTheDocument();
     await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "zzz");
-    expect(screen.getByText(/No cases match/)).toBeInTheDocument();
+    expect(screen.getByText("No cases match these filters. Clear a filter to see more cases")).toBeInTheDocument();
   });
 
   it("clears the search with Escape", async () => {
@@ -118,30 +146,428 @@ describe("TicketCaseList", () => {
     expect(screen.getByTestId("case-progress")).toHaveTextContent("1 of 3 done");
   });
 
-  it("filters by condition from a funnel button, and says when one is picked", async () => {
+  type U = ReturnType<typeof setupUser>;
+  const openPanel = async (user: U) => {
+    await user.click(screen.getByRole("button", { name: "Filter cases" }));
+    return screen.getByRole("dialog", { name: "Filter cases" });
+  };
+  /** The header button of a group; its name carries the ticked-count pill when there is one. */
+  const header = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const expand = async (user: U, name: string) => {
+    if (header(name).getAttribute("aria-expanded") === "false") await user.click(header(name));
+  };
+  const tick = async (user: U, group: string, name: RegExp | string) => {
+    await expand(user, group);
+    const g = screen.getByRole("group", { name: group });
+    await user.click(within(g).getByRole("checkbox", { name }));
+  };
+  const apply = (user: U, name: RegExp = /^(Show \d+ cases?|No cases match)$/) =>
+    user.click(screen.getByRole("button", { name }));
+  const chipRow = () => screen.queryByTestId("filter-chips");
+
+  it("opens a panel with every group, nothing ticked, no badge and no chips", async () => {
     const { user } = setup();
-    expect(screen.queryByTestId("condition-active")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
-    const list = screen.getByRole("listbox", { name: "Condition" });
-    expect(within(list).getByRole("option", { name: "All conditions" })).toHaveAttribute("aria-selected", "true");
-    await user.click(within(list).getByRole("option", { name: "Hypertension" }));
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByTestId("condition-active")).toBeInTheDocument();
-    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    expect(screen.queryByTestId("filter-count")).toBeNull();
+    expect(chipRow()).toBeNull();
+    const panel = await openPanel(user);
+    expect(within(panel).getByText("Filter cases")).toBeInTheDocument();
+    // Condition starts folded; the other two start open.
+    expect(within(panel).queryByRole("group", { name: "Condition" })).toBeNull();
+    await expand(user, "Condition");
+    for (const name of ["Condition", "Country", "Emergency and escalation"])
+      expect(within(panel).getByRole("group", { name })).toBeInTheDocument();
+    for (const box of within(panel).getAllByRole("checkbox"))
+      expect(box).toHaveAttribute("aria-checked", "false");
+    expect(within(panel).getByRole("checkbox", { name: /^India/ })).toBeInTheDocument();
+    expect(within(panel).getByRole("checkbox", { name: /^Nepal/ })).toBeInTheDocument();
+  });
+
+  it("shows how many cases carry each choice", async () => {
+    const { user } = setup();
+    const panel = await openPanel(user);
+    await expand(user, "Condition");
+    const count = (name: RegExp) => within(within(panel).getByRole("checkbox", { name })).getByText(/^\d+$/);
+    expect(count(/^India/)).toHaveTextContent("2");
+    expect(count(/^Nepal/)).toHaveTextContent("1");
+    expect(count(/^Antenatal care/)).toHaveTextContent("1");
+    expect(count(/^Hypertension/)).toHaveTextContent("1");
+    // A case with both flags (case 3) counts under each.
+    expect(count(/^Emergency/)).toHaveTextContent("2");
+    expect(count(/^Escalated/)).toHaveTextContent("2");
+  });
+
+  it("draws a check mark in a ticked row and moves nothing until Apply", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await expand(user, "Condition");
+    await tick(user, "Condition", /^Hypertension/);
+    const box = screen.getByRole("checkbox", { name: /^Hypertension/ });
+    expect(box).toHaveAttribute("aria-checked", "true");
+    expect(box.querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("checkbox", { name: /^Antenatal care/ }).querySelector("svg")).toBeNull();
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+    await tick(user, "Condition", /^Hypertension/);
+    expect(box).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("gives the union within a group", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await tick(user, "Country", /^India/);
+    await tick(user, "Country", /^Nepal/);
+    await apply(user, /^Show 3 cases$/);
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+    expect(screen.getByTestId("filter-count")).toHaveTextContent("2");
+  });
+
+  it("gives the intersection across groups", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await tick(user, "Country", /^India/);
+    await tick(user, "Emergency and escalation", /^Emergency/);
+    await apply(user, /^Show 2 cases$/);
+    expect(screen.getByTestId("case-count")).toHaveTextContent("2 of 3 cases");
+    expect(screen.getByRole("button", { name: "Case 1, not answered" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Case 3, completed" })).toBeInTheDocument();
+    expect(screen.getByTestId("filter-count")).toHaveTextContent("2");
+  });
+
+  it("combines several flags and conditions", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await tick(user, "Emergency and escalation", /^Emergency/);
+    await tick(user, "Emergency and escalation", /^Escalated/);
+    await tick(user, "Condition", /^Hypertension/);
+    await apply(user, /^Show 1 case$/);
     expect(screen.getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
-    await user.click(screen.getByRole("option", { name: "All conditions" }));
+  });
+
+  it("labels Apply with what the draft would show: plural, singular, none", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    expect(screen.getByRole("button", { name: "Show 3 cases" })).toBeEnabled();
+    await tick(user, "Country", /^India/);
+    expect(screen.getByRole("button", { name: "Show 2 cases" })).toBeEnabled();
+    await tick(user, "Emergency and escalation", /^Escalated/);
+    // India cases 1 and 3; only case 3 is also escalated.
+    expect(screen.getByRole("button", { name: "Show 1 case" })).toBeEnabled();
+    await tick(user, "Country", /^India/);
+    await tick(user, "Country", /^Nepal/);
+    await tick(user, "Condition", /^Antenatal care/);
+    const none = screen.getByRole("button", { name: "No cases match" });
+    expect(none).toBeDisabled();
+    await user.click(none);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
   });
 
-  it("closes the condition list on Escape and on a click elsewhere", async () => {
+  it("counts the Apply label within the search and the status tab", async () => {
     const { user } = setup();
-    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
+    await user.click(screen.getByRole("radio", { name: "Unfinished 2" }));
+    await openPanel(user);
+    await tick(user, "Country", /^India/);
+    // India has cases 1 and 3, and only case 1 is unfinished.
+    expect(screen.getByRole("button", { name: "Show 1 case" })).toBeInTheDocument();
+  });
+
+  it("clears the draft with Clear all in the panel, and nothing applies until Apply", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await tick(user, "Country", /^Nepal/);
+    await apply(user);
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    const panel = await openPanel(user);
+    expect(within(panel).getByRole("checkbox", { name: /^Nepal/ })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(panel).getByRole("button", { name: "Clear all" }));
+    expect(within(panel).getByRole("checkbox", { name: /^Nepal/ })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    await apply(user, /^Show 3 cases$/);
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+    expect(screen.queryByTestId("filter-count")).toBeNull();
+    expect(chipRow()).toBeNull();
+  });
+
+  it("keeps the search and the status tab when the panel applies", async () => {
+    const onFilters = jest.fn();
+    const user = setupUser();
+    render(<Held currentUuid="a" onSelect={jest.fn()} onFilters={onFilters} />);
+    await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "t");
+    await user.click(screen.getByRole("radio", { name: "Unfinished 2" }));
+    await openPanel(user);
+    await tick(user, "Country", /^India/);
+    await apply(user);
+    expect(onFilters).toHaveBeenLastCalledWith({
+      status: "unfinished",
+      conditions: [],
+      countries: ["India"],
+      flags: [],
+      query: "t",
+    });
+  });
+
+  it("reports the search and tabs through onFiltersChange", async () => {
+    const onFilters = jest.fn();
+    const user = setupUser();
+    render(<Held currentUuid="a" onSelect={jest.fn()} onFilters={onFilters} />);
+    await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "f");
+    expect(onFilters).toHaveBeenLastCalledWith({ ...NO_CASE_FILTERS, query: "f" });
+    await user.click(screen.getByRole("radio", { name: "Finished 0" }));
+    expect(onFilters).toHaveBeenLastCalledWith({ ...NO_CASE_FILTERS, query: "f", status: "finished" });
+  });
+
+  it("counts the All, Unfinished and Finished tabs within the other filters", async () => {
+    const { user } = setup();
+    expect(screen.getByRole("radio", { name: "All 3" })).toBeInTheDocument();
+    await openPanel(user);
+    await tick(user, "Country", /^India/);
+    await apply(user);
+    expect(screen.getByRole("radio", { name: "All 2" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Unfinished 1" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Finished 1" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Finished 1" }));
+    expect(screen.getByRole("radio", { name: "All 2" })).toBeInTheDocument();
+    expect(screen.getByTestId("case-progress")).toHaveTextContent("1 of 3 done");
+    await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "fever");
+    expect(screen.getByRole("radio", { name: "All 1" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Finished 0" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Emergency", [1, 3]],
+    ["Escalated", [2, 3]],
+  ] as const)("applies the emergency and escalation choice %s", async (label, positions) => {
+    const { user } = setup();
+    await openPanel(user);
+    await tick(user, "Emergency and escalation", new RegExp(`^${label}`));
+    await apply(user);
+    expect(screen.getByTestId("case-count")).toHaveTextContent(`${positions.length} of 3 cases`);
+    for (const n of positions) expect(screen.getByLabelText(new RegExp(`^Case ${n},`))).toBeInTheDocument();
+  });
+
+  it("keeps the header and footer outside the scrolling body", async () => {
+    const { user } = setup();
+    const panel = await openPanel(user);
+    const body = screen.getByTestId("filter-panel-body");
+    expect(body).toHaveClass("overflow-y-auto");
+    expect(panel).toHaveClass("max-h-[70vh]", "flex-col");
+    const applyButton = screen.getByRole("button", { name: "Show 3 cases" });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const clearAll = within(panel).getByRole("button", { name: "Clear all" });
+    for (const el of [applyButton, cancel, clearAll, within(panel).getByText("Filter cases")])
+      expect(body.contains(el)).toBe(false);
+    expect(panel.contains(applyButton)).toBe(true);
+  });
+
+  it("drops the draft on Cancel, on Escape and on a click elsewhere", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await tick(user, "Country", /^Nepal/);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+    await openPanel(user);
+    expect(screen.getByRole("checkbox", { name: /^Nepal/ })).toHaveAttribute("aria-checked", "false");
+    await tick(user, "Country", /^Nepal/);
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("listbox")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Filter by condition" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await openPanel(user);
+    expect(screen.getByRole("checkbox", { name: /^Nepal/ })).toHaveAttribute("aria-checked", "false");
+    await tick(user, "Country", /^Nepal/);
     await user.click(document.body);
-    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+    expect(screen.queryByTestId("filter-count")).toBeNull();
+    expect(chipRow()).toBeNull();
+  });
+
+  it("closes the panel when its own button is pressed again", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await user.click(screen.getByRole("button", { name: "Filter cases" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows one chip per applied choice, and a chip removes only its own choice", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await tick(user, "Country", /^India/);
+    await tick(user, "Country", /^Nepal/);
+    await tick(user, "Condition", /^Antenatal care/);
+    await tick(user, "Emergency and escalation", /^Emergency/);
+    await apply(user);
+    expect(screen.getByTestId("filter-count")).toHaveTextContent("4");
+    const chips = within(chipRow()!);
+    for (const l of ["India", "Nepal", "Antenatal care", "Emergency"])
+      expect(chips.getByRole("button", { name: `Remove filter ${l}` })).toBeInTheDocument();
+    await user.click(chips.getByRole("button", { name: "Remove filter Nepal" }));
+    expect(screen.getByTestId("filter-count")).toHaveTextContent("3");
+    expect(screen.queryByRole("button", { name: "Remove filter Nepal" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove filter India" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove filter Antenatal care" }));
+    await user.click(screen.getByRole("button", { name: "Remove filter Emergency" }));
+    expect(screen.getByTestId("filter-count")).toHaveTextContent("1");
+    await user.click(screen.getByRole("button", { name: "Remove filter India" }));
+    expect(chipRow()).toBeNull();
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+  });
+
+  it("clears every chip with Clear all, keeping the status tab and the search", async () => {
+    const onFilters = jest.fn();
+    const user = setupUser();
+    render(<Held currentUuid="a" onSelect={jest.fn()} onFilters={onFilters} />);
+    await user.type(screen.getByRole("searchbox", { name: "Search cases" }), "t");
+    await user.click(screen.getByRole("radio", { name: "Unfinished 2" }));
+    await openPanel(user);
+    await tick(user, "Country", /^India/);
+    await tick(user, "Emergency and escalation", /^Emergency/);
+    await apply(user);
+    await user.click(within(chipRow()!).getByRole("button", { name: "Clear all" }));
+    expect(onFilters).toHaveBeenLastCalledWith({
+      status: "unfinished",
+      conditions: [],
+      countries: [],
+      flags: [],
+      query: "t",
+    });
+    expect(chipRow()).toBeNull();
+    expect(screen.queryByTestId("filter-count")).toBeNull();
+  });
+
+  it("names a condition chip by its keyword, falling back to the code", () => {
+    const f: CaseFilters = { ...NO_CASE_FILTERS, conditions: ["ncd_htn", "unknown_code"] };
+    render(
+      <TicketCaseList
+        rows={rows}
+        shown={rows}
+        filters={f}
+        onFiltersChange={jest.fn()}
+        currentUuid={null}
+        onSelect={jest.fn()}
+        folded={false}
+        onFoldedChange={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove filter Hypertension" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove filter unknown_code" })).toBeInTheDocument();
+  });
+
+  it("starts the Condition group folded, and its header toggles aria-expanded", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "false");
+    expect(header("Country")).toHaveAttribute("aria-expanded", "true");
+    expect(header("Emergency and escalation")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("checkbox", { name: /^Hypertension/ })).toBeNull();
+    await user.click(header("Condition"));
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: /^Hypertension/ })).toBeInTheDocument();
+    await user.click(header("Condition"));
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("checkbox", { name: /^Hypertension/ })).toBeNull();
+    // Country can be folded too.
+    await user.click(header("Country"));
+    expect(screen.queryByRole("group", { name: "Country" })).toBeNull();
+  });
+
+  it("starts the Condition group open when a condition is already applied", async () => {
+    const user = setupUser();
+    render(
+      <TicketCaseList
+        rows={rows}
+        shown={rows}
+        filters={{ ...NO_CASE_FILTERS, conditions: ["ncd_htn"] }}
+        onFiltersChange={jest.fn()}
+        currentUuid={null}
+        onSelect={jest.fn()}
+        folded={false}
+        onFoldedChange={jest.fn()}
+      />,
+    );
+    await openPanel(user);
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: /^Hypertension/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("shows how many choices are ticked in a group on its header", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    const pill = (name: string) => within(header(name)).queryByText(/^\d+$/);
+    expect(pill("Country")).toBeNull();
+    await tick(user, "Country", /^India/);
+    expect(pill("Country")).toHaveTextContent("1");
+    await tick(user, "Country", /^Nepal/);
+    expect(pill("Country")).toHaveTextContent("2");
+    expect(pill("Emergency and escalation")).toBeNull();
+    await tick(user, "Emergency and escalation", /^Escalated/);
+    expect(pill("Emergency and escalation")).toHaveTextContent("1");
+    await tick(user, "Country", /^Nepal/);
+    expect(pill("Country")).toHaveTextContent("1");
+    await tick(user, "Country", /^India/);
+    expect(pill("Country")).toBeNull();
+  });
+
+  describe("live option counts", () => {
+    const countOf = (name: RegExp) =>
+      within(screen.getByRole("checkbox", { name })).getByText(/^\d+$/);
+
+    it("recounts the other groups within what is ticked, and dims an option with no cases", async () => {
+      const { user } = setup();
+      await openPanel(user);
+      await expand(user, "Condition");
+      expect(countOf(/^Antenatal care/)).toHaveTextContent("1");
+      expect(screen.getByRole("checkbox", { name: /^Antenatal care/ })).not.toHaveClass("opacity-50");
+      await tick(user, "Country", /^Nepal/);
+      // Within Nepal: only case 2 (Hypertension, escalated) is left.
+      expect(countOf(/^Antenatal care/)).toHaveTextContent("0");
+      expect(countOf(/^Hypertension/)).toHaveTextContent("1");
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+      expect(countOf(/^Escalated/)).toHaveTextContent("1");
+      expect(screen.getByRole("checkbox", { name: /^Antenatal care/ })).toHaveClass("opacity-50");
+      expect(screen.getByRole("checkbox", { name: /^Emergency/ })).toHaveClass("opacity-50");
+      expect(screen.getByRole("checkbox", { name: /^Hypertension/ })).not.toHaveClass("opacity-50");
+      expect(screen.getByRole("checkbox", { name: /^Escalated/ })).not.toHaveClass("opacity-50");
+      // Unticking brings the numbers back.
+      await tick(user, "Country", /^Nepal/);
+      expect(countOf(/^Antenatal care/)).toHaveTextContent("1");
+      expect(countOf(/^Emergency/)).toHaveTextContent("2");
+      expect(screen.getByRole("checkbox", { name: /^Antenatal care/ })).not.toHaveClass("opacity-50");
+    });
+
+    it("does not dim a ticked option even when it leaves no cases", async () => {
+      const { user } = setup();
+      await openPanel(user);
+      await tick(user, "Country", /^Nepal/);
+      await tick(user, "Emergency and escalation", /^Emergency/);
+      // Emergency has 0 cases within Nepal, but it is ticked.
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+      expect(screen.getByRole("checkbox", { name: /^Emergency/ })).not.toHaveClass("opacity-50");
+    });
+
+    it("keeps a group's own counts when another choice in it is ticked", async () => {
+      const { user } = setup();
+      await openPanel(user);
+      await tick(user, "Country", /^Nepal/);
+      // Union within a group: ticking Nepal leaves India's own count alone.
+      expect(countOf(/^India/)).toHaveTextContent("2");
+      expect(countOf(/^Nepal/)).toHaveTextContent("1");
+      expect(screen.getByRole("checkbox", { name: /^India/ })).not.toHaveClass("opacity-50");
+      await tick(user, "Emergency and escalation", /^Escalated/);
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+      expect(countOf(/^Escalated/)).toHaveTextContent("1");
+      await tick(user, "Emergency and escalation", /^Emergency/);
+      expect(countOf(/^Escalated/)).toHaveTextContent("1");
+      expect(countOf(/^Emergency/)).toHaveTextContent("0");
+    });
+  });
+
+  it("hides the condition and country groups when no case carries one", async () => {
+    const bare = rows.map((r) => ({ ...r, conditionCode: "", country: "" }));
+    const user = setupUser();
+    render(<Held data={bare} currentUuid="a" onSelect={jest.fn()} />);
+    await openPanel(user);
+    expect(screen.queryByRole("group", { name: "Condition" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Country" })).toBeNull();
+    expect(screen.getByRole("group", { name: "Emergency and escalation" })).toBeInTheDocument();
   });
 
   it("jumps to the search box on /, but not while typing somewhere else", async () => {
@@ -202,9 +628,7 @@ describe("TicketCaseList", () => {
     const withIds = rows.map((r) => ({ ...r, ticketId: `full-id-${r.uuid}` }));
     const drawWithIds = () => {
       const onSelect = jest.fn();
-      render(
-        <TicketCaseList rows={withIds} currentUuid="b" onSelect={onSelect} folded={false} onFoldedChange={jest.fn()} />,
-      );
+      render(<Held data={withIds} currentUuid="b" onSelect={onSelect} />);
       return onSelect;
     };
     beforeEach(() => jest.clearAllMocks());
@@ -254,19 +678,43 @@ describe("TicketCaseList", () => {
   });
 
   it("keeps the case being read in view as the list scrolls", () => {
-    const { rerender } = render(
-      <TicketCaseList rows={rows} currentUuid="a" onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />,
-    );
+    const { rerender } = render(plain("a"));
     const list = screen.getByRole("list");
     Object.defineProperty(list, "clientHeight", { configurable: true, value: 100 });
     const rowB = screen.getByRole("button", { name: "Case 2, in progress" });
     Object.defineProperty(rowB, "offsetTop", { configurable: true, value: 300 });
     Object.defineProperty(rowB, "offsetHeight", { configurable: true, value: 50 });
-    rerender(<TicketCaseList rows={rows} currentUuid="b" onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />);
+    rerender(plain("b"));
     expect(list.scrollTop).toBe(250);
     list.scrollTop = 600;
-    rerender(<TicketCaseList rows={rows} currentUuid={null} onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />);
-    rerender(<TicketCaseList rows={rows} currentUuid="b" onSelect={jest.fn()} folded={false} onFoldedChange={jest.fn()} />);
+    rerender(plain(null));
+    rerender(plain("b"));
     expect(list.scrollTop).toBe(300);
+  });
+});
+
+describe("flagged cases", () => {
+  const flaggedRows: CaseRow[] = rows.map((r, i) => (i === 1 ? { ...r, flagged: true } : r));
+
+  it("marks only the flagged case with a flag", () => {
+    render(plain("a", flaggedRows));
+    const marks = screen.getAllByTestId("case-flagged");
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveAccessibleName("Flagged");
+    expect(within(marks[0].closest("li") as HTMLElement).getByText("Baby will not feed")).toBeInTheDocument();
+  });
+
+  it("offers Flagged as a choice with its count, and narrows the list to those cases", async () => {
+    const user = setupUser();
+    render(<Held currentUuid="a" onSelect={jest.fn()} data={flaggedRows} />);
+    await user.click(screen.getByRole("button", { name: /Filter/ }));
+    const group = screen.getByRole("button", { name: /Emergency and escalation/ }).closest("div") as HTMLElement;
+    const flagged = within(group.parentElement as HTMLElement).getByRole("checkbox", { name: /^Flagged/ });
+    expect(flagged).toHaveAccessibleName(/1$/);
+    await user.click(flagged);
+    await user.click(screen.getByRole("button", { name: /^Show 1 case/ }));
+    const list = screen.getByTestId("ticket-case-list");
+    expect(within(list).getAllByRole("button", { name: /^Case \d/ })).toHaveLength(1);
+    expect(within(list).getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
   });
 });

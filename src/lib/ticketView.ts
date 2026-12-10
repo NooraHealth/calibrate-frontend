@@ -62,6 +62,8 @@ export type TicketNote = {
   /** The English translation, when there is one and it differs. */
   english: string | null;
   variant: TicketNoteVariant;
+  /** The turn is marked as a stand-in for missing text. */
+  placeholder: boolean;
 };
 
 /** The labels that make a note a candidate response. Exact, case-sensitive. */
@@ -90,7 +92,12 @@ export function isAiTag(tag: string): boolean {
 }
 
 /** A note shown in the card at the top of the questions panel. */
-export type TicketPanelNote = { label: string; text: string };
+export type TicketPanelNote = {
+  label: string;
+  text: string;
+  /** The text stands in for a summary or profile that does not exist, so it is drawn in italics. */
+  placeholder?: boolean;
+};
 
 export type TicketEscalation = {
   kind: "escalation";
@@ -268,6 +275,7 @@ function readTurn(turn: unknown): TicketEvent | null {
           text,
           english: english && english !== text ? english : null,
           variant: noteVariant(label),
+          placeholder: t.placeholder === true,
         }
       : null;
   }
@@ -385,7 +393,7 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
     if (!e) continue;
     // Summary and profile notes are not part of the conversation: they go to the
     // questions panel and take no place in the timeline, the folds or the counts.
-    if (e.kind === "note" && e.variant === "panel") panel.push({ label: e.label, text: e.text });
+    if (e.kind === "note" && e.variant === "panel") panel.push({ label: e.label, text: e.text, placeholder: e.placeholder || isNothingHereNote(e.text) });
     else read.push(e);
   }
   const landsOnOpened =
@@ -474,7 +482,8 @@ export function parseTicket(payload: unknown, metadata: Meta): Ticket | null {
   return {
     title,
     flags: {
-      emergency: events.some((e) => e.kind === "message" && e.emergencyTag),
+      // Only while the ticket was open: earlier messages carry their own tags from older chats.
+      emergency: during.some((e) => e.kind === "message" && e.emergencyTag),
       escalated: escalatedAt
         ? {
             at: escalatedAt,
@@ -537,9 +546,26 @@ export type TicketRowSummary = {
   keyword: string;
   /** The stored condition code, which the list's Condition filter groups by; empty when none is stored. */
   conditionCode: string;
+  /** The country the ticket came from; empty when none is stored. */
+  country: string;
+  /** Some message carries the emergency tag. */
+  emergency: boolean;
+  /** The ticket was escalated. */
+  escalated: boolean;
+  /** Which came first on a ticket that has both; empty otherwise. */
+  flagOrder: "emergency-first" | "escalated-first" | "";
   /** Everything a search should look through, in lower case. */
   searchText: string;
 };
+
+/**
+ * The placeholder a chat summary or profile note carries when none was written
+ * ("Nothing here: no summary was produced for this chat."). It belongs in the
+ * note, where a reader sees why it is empty, and never in a case's title.
+ */
+export function isNothingHereNote(text: string): boolean {
+  return /^\s*nothing here\b/i.test(text);
+}
 
 /**
  * Reads the line a ticket gets in the list of cases: the first line of its
@@ -554,8 +580,17 @@ export function ticketRowSummary(
   const events = ticket ? [...ticket.earlier, ...ticket.during, ...ticket.later] : [];
   const messages = events.filter((e): e is TicketMessage => e.kind === "message");
   const summary = (ticket?.panel ?? []).find((n) => n.label === "Summarized query (English)" || n.label === "Summarized query");
-  const summaryLine = (summary?.text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const summaryText = summary && !summary.placeholder ? summary.text : "";
+  const summaryLine = summaryText.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   const preview = summaryLine || (ticket?.title ?? "");
+  const emergencyAt = ticket?.during.find((e) => e.kind === "message" && e.emergencyTag)?.ts;
+  const escalatedAt = ticket?.flags.escalated ? istToMs(ticket.flags.escalated.at) : undefined;
+  const flagOrder =
+    emergencyAt !== undefined && escalatedAt !== undefined
+      ? emergencyAt <= escalatedAt
+        ? "emergency-first"
+        : "escalated-first"
+      : "";
   const conditionCode = metaValue(metadata, "Condition area");
   const keyword = conditionName(conditionCode);
 
@@ -564,6 +599,10 @@ export function ticketRowSummary(
     preview,
     keyword,
     conditionCode,
+    country: ticket?.country ?? "",
+    emergency: ticket?.flags.emergency ?? false,
+    escalated: !!ticket?.flags.escalated,
+    flagOrder,
     searchText: [id, keyword, summary?.text ?? "", ...messages.flatMap((m) => [m.text, m.english ?? ""])]
       .filter(Boolean)
       .join(" ")

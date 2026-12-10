@@ -94,6 +94,13 @@ describe("TicketItemPane", () => {
     ).toBeInTheDocument();
   });
 
+  it("says a ticket with no closing time is still open, never closed", () => {
+    const open = metadata.filter((m) => m.key !== "Closed");
+    render(<TicketItemPane payload={payload} metadata={open} />);
+    expect(screen.getByText("Ticket still open")).toBeInTheDocument();
+    expect(screen.queryByText(/Ticket closed/)).not.toBeInTheDocument();
+  });
+
   it("always shows the translation first with the original under it, with no switch", () => {
     render(<TicketItemPane payload={payload} metadata={metadata} />);
     expect(chat().getByText("So is everything normal?")).toBeInTheDocument();
@@ -123,8 +130,8 @@ describe("TicketItemPane", () => {
       screen.getByText("QUERY-I had my checkup today"),
     ).toBeInTheDocument();
     expect(screen.getByText("ai-Medical")).toBeInTheDocument();
-    // The emergency is not shown in the band, and never as a mark on the message.
-    expect(screen.queryByTestId("flag-emergency")).not.toBeInTheDocument();
+    // The emergency shows as a chip in the band, and never as a mark on the message.
+    expect(screen.getByTestId("flag-emergency")).toBeInTheDocument();
     expect(screen.queryByTestId("marker-emergency")).not.toBeInTheDocument();
     expect(screen.getByText("[Audio message]")).toBeInTheDocument();
   });

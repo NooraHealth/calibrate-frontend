@@ -623,11 +623,55 @@ describe("ticketRowSummary", () => {
     expect(none.preview).toBe("");
   });
 
+  describe("emergency only counts inside the ticket window", () => {
+    const tagged = (at: string) => turn("user", "Help", at, { emergency_tag: true });
+    const escalatedMeta = [...meta, { key: "Escalated", value: "2026-11-16 20:00:00" }];
+    const summaryOf = (...turns: ReturnType<typeof turn>[]) =>
+      ticketRowSummary({ name: "t", transcript: [turn("user", "Hello", "2026-11-16 19:01:00"), ...turns] }, escalatedMeta);
+    const flagsOf = (...turns: ReturnType<typeof turn>[]) =>
+      parseTicket({ name: "t", transcript: [turn("user", "Hello", "2026-11-16 19:01:00"), ...turns] }, escalatedMeta)?.flags;
+
+    it("is true, with the order, for a tagged message while the ticket was open", () => {
+      const sum = summaryOf(tagged("2026-11-16 19:30:00"));
+      expect(sum.emergency).toBe(true);
+      expect(sum.escalated).toBe(true);
+      expect(sum.flagOrder).toBe("emergency-first");
+      expect(flagsOf(tagged("2026-11-16 19:30:00"))?.emergency).toBe(true);
+    });
+
+    it("is false, with no order, for a tagged message before the ticket opened", () => {
+      const early = tagged("2026-11-15 10:00:00");
+      const sum = summaryOf(early);
+      expect(sum.emergency).toBe(false);
+      expect(sum.flagOrder).toBe("");
+      expect(sum.escalated).toBe(true);
+      expect(flagsOf(early)?.emergency).toBe(false);
+    });
+
+    it("is false, with no order, for a tagged message after the ticket closed", () => {
+      const late = tagged("2026-11-17 09:00:00");
+      const sum = summaryOf(late);
+      expect(sum.emergency).toBe(false);
+      expect(sum.flagOrder).toBe("");
+      expect(flagsOf(late)?.emergency).toBe(false);
+    });
+
+    it("looks only inside the window when tagged messages sit on both sides of it", () => {
+      const sum = summaryOf(tagged("2026-11-15 10:00:00"), tagged("2026-11-17 09:00:00"), tagged("2026-11-16 21:00:00"));
+      expect(sum.emergency).toBe(true);
+      expect(sum.flagOrder).toBe("escalated-first");
+    });
+  });
+
   it("copes with something that is not a ticket", () => {
     expect(ticketRowSummary({ chat_history: [] }, meta)).toEqual({
       preview: "",
       keyword: "",
       conditionCode: "",
+      country: "",
+      emergency: false,
+      escalated: false,
+      flagOrder: "",
       searchText: "",
     });
   });
@@ -697,11 +741,35 @@ describe("candidate responses and panel notes", () => {
     }
   });
 
+  it("marks a panel note as a placeholder when the turn says so or the text says nothing is there", () => {
+    const p = payload();
+    p.transcript.push(
+      { ...note("Summarized query (English)", "The summariser ran for this chat but its summary was not saved in the DB. Engg team is fixing", 3), placeholder: true } as never,
+      note("Profile summary", "Nothing here: this user's profile data was not collected.", 4) as never,
+    );
+    const t = parseTicket(p, META_OPEN)!;
+    expect(t.panel.map((n) => [n.text.slice(0, 8), n.placeholder])).toEqual([
+      ["Asks if ", false],
+      ["Second p", false],
+      ["The summ", true],
+      ["Nothing ", true],
+    ]);
+  });
+
+  it("does not use a placeholder summary as the line a case shows in the list", () => {
+    const p = payload();
+    p.transcript = p.transcript.filter((e) => e.label !== "Summarized query (English)");
+    p.transcript.push(
+      { ...note("Summarized query (English)", "The summariser ran for this chat but its summary was not saved in the DB. Engg team is fixing", 3), placeholder: true } as never,
+    );
+    expect(ticketRowSummary(p, META_OPEN).preview).not.toMatch(/summariser/);
+  });
+
   it("takes the summary and profile notes out of the timeline and returns them in order", () => {
     const t = parseTicket(payload(), META_OPEN)!;
     expect(t.panel).toEqual([
-      { label: "Summarized query (English)", text: "Asks if the baby is ok" },
-      { label: "Profile summary", text: "Second pregnancy" },
+      { label: "Summarized query (English)", text: "Asks if the baby is ok", placeholder: false },
+      { label: "Profile summary", text: "Second pregnancy", placeholder: false },
     ]);
     const inTimeline = [...t.earlier, ...t.during, ...t.later];
     expect(
@@ -766,7 +834,7 @@ describe("candidate responses and panel notes", () => {
     };
     expect(isTicketPayload(only)).toBe(true);
     expect(parseTicket(only, null)!.panel).toEqual([
-      { label: "Profile summary", text: "Second pregnancy" },
+      { label: "Profile summary", text: "Second pregnancy", placeholder: false },
     ]);
   });
 

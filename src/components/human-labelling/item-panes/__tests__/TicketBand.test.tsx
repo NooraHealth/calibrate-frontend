@@ -1,10 +1,15 @@
 import React from "react";
 import { act } from "@testing-library/react";
-import { render, screen, setupUser, within } from "@/test-utils";
+import { toast } from "sonner";
+import { render, screen, setupUser, waitFor, within } from "@/test-utils";
+import { reportError } from "@/lib/reportError";
 import { istToMs, parseTicket } from "@/lib/ticketView";
 import { TicketBand, useBandHeight, type TicketFind } from "../TicketBand";
 import { TicketItemPane } from "../TicketItemPane";
 
+
+jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock("../../../../lib/reportError", () => ({ reportError: jest.fn() }));
 
 const at = (s: string) => ({ at_ist: s, ts: istToMs(s) });
 const meta = [
@@ -45,7 +50,7 @@ const find = (over: Partial<TicketFind> = {}): TicketFind => ({
 describe("TicketBand", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("draws no ticket id and no emergency, and names its parts Overview and Timeline", () => {
+  it("draws no ticket id, and names its parts Overview and Timeline", () => {
     render(<TicketBand ticket={ticket} />);
     expect(screen.getByRole("region", { name: "Overview" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Overview" })).toBeInTheDocument();
@@ -53,9 +58,6 @@ describe("TicketBand", () => {
     expect(screen.queryByTestId("ticket-id-chip")).not.toBeInTheDocument();
     // Nothing to switch with, so no arrows.
     expect(screen.queryByRole("group", { name: "Switch ticket" })).not.toBeInTheDocument();
-    // The emergency is never shown.
-    expect(screen.queryByTestId("flag-emergency")).not.toBeInTheDocument();
-    expect(screen.queryByText("Emergency")).not.toBeInTheDocument();
   });
 
   it("switches ticket from the Overview line, with Ticket n of N, beside find", async () => {
@@ -97,6 +99,7 @@ describe("TicketBand", () => {
     expect(within(chips).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Antenatal care: due date",
       "hindi",
+      "Emergency",
       "Escalated · 19:30",
       "Probed",
     ]);
@@ -107,8 +110,28 @@ describe("TicketBand", () => {
     expect(await screen.findByText("The MSE asked a question")).toBeInTheDocument();
   });
 
+  it("shows an Emergency chip between the language and escalated chips only when the ticket carries the tag", () => {
+    const { unmount } = render(<TicketBand ticket={ticket} />);
+    const chip = screen.getByTestId("flag-emergency");
+    expect(chip).toHaveTextContent("Emergency");
+    expect(chip).toHaveClass("bg-[#FBE3EC]", "text-[#8F1745]");
+    expect(chip.querySelector("svg")).not.toBeNull();
+    const ids = within(screen.getByRole("list", { name: "Flags" }))
+      .getAllByRole("listitem")
+      .map((li) => li.firstElementChild?.querySelector("[data-testid]")?.getAttribute("data-testid"));
+    expect(ids.indexOf("flag-emergency")).toBe(ids.indexOf("chip-language") + 1);
+    expect(ids.indexOf("flag-escalated")).toBe(ids.indexOf("flag-emergency") + 1);
+    unmount();
+    const calm = parseTicket(
+      { transcript: [{ ...payload.transcript[0], emergency_tag: false }, payload.transcript[1]] },
+      meta,
+    )!;
+    render(<TicketBand ticket={calm} />);
+    expect(screen.queryByTestId("flag-emergency")).not.toBeInTheDocument();
+  });
+
   it("puts the country first when the item has one, and shows it as the only chip when nothing else applies", () => {
-    const withCountry = parseTicket(payload, [...meta, { key: "Country", value: "Nepal" }]);
+    const withCountry = parseTicket(payload, [...meta, { key: "Country", value: "Nepal" }])!;
     const { unmount } = render(<TicketBand ticket={withCountry} />);
     const items = within(screen.getByRole("list", { name: "Flags" })).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Nepal");
@@ -117,7 +140,7 @@ describe("TicketBand", () => {
     const only = parseTicket(
       payload,
       [{ key: "Country", value: "India" }],
-    );
+    )!;
     render(<TicketBand ticket={only} />);
     expect(screen.getByTestId("chip-country")).toHaveTextContent("India");
   });
@@ -381,5 +404,49 @@ describe("useBandHeight", () => {
     render(<Bare />);
     expect(screen.getByTestId("host").style.getPropertyValue("--band-h")).toBe("");
     render(<Host />);
+  });
+});
+
+describe("the copy button beside Ticket n of N", () => {
+  const withId = (ticketId?: string) => (
+    <TicketBand
+      ticket={ticket}
+      nav={{ position: 2, total: 30, hasPrev: true, hasNext: true, onPrev: jest.fn(), onNext: jest.fn(), ticketId }}
+    />
+  );
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it("is not drawn when the ticket has no ID", () => {
+    render(withId());
+    expect(screen.queryByTestId("copy-ticket-id-band")).not.toBeInTheDocument();
+  });
+
+  it("sits between the counter and the next arrow", () => {
+    render(withId("full-id"));
+    const group = screen.getByRole("group", { name: "Switch ticket" });
+    const labels = within(group)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+    expect(labels).toEqual(["Previous ticket", "Copy ticket ID", "Next ticket"]);
+  });
+
+  it("copies the full ID and says so", async () => {
+    const user = setupUser();
+    const writeText = jest.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    render(withId("full-id"));
+    await user.click(screen.getByTestId("copy-ticket-id-band"));
+    expect(writeText).toHaveBeenCalledWith("full-id");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ticket ID copied"));
+  });
+
+  it("stays quiet on screen when the browser refuses the copy", async () => {
+    const user = setupUser();
+    const writeText = jest.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+    render(withId("full-id"));
+    await user.click(screen.getByTestId("copy-ticket-id-band"));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(reportError).toHaveBeenCalled();
   });
 });

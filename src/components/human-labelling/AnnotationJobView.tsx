@@ -41,6 +41,13 @@ import { ConversationItemPane } from "./item-panes/ConversationItemPane";
 import { TicketItemPane } from "./item-panes/TicketItemPane";
 import type { TicketNav } from "./item-panes/TicketBand";
 import {
+  CannotRateBlock,
+  NO_FLAG,
+  flagReady,
+  sameFlag,
+  type CannotRateValue,
+} from "./CannotRateBlock";
+import {
   isTicketPayload,
   rubricTaskTitle,
   ticketLandsOnOpened,
@@ -51,6 +58,7 @@ import {
   ticketTitle,
 } from "@/lib/ticketView";
 import { TicketCaseList, type CaseRow } from "./TicketCaseList";
+import { NO_CASE_FILTERS, filterCases, type CaseFilters } from "@/lib/caseFilters";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import { QuestionHelp } from "./QuestionHelp";
 import { QuestionSteps } from "./QuestionSteps";
@@ -306,6 +314,23 @@ function readSavedComment(v: unknown): string {
   return "";
 }
 
+/** What the row-level entry says about a ticket flagged as wrong or impossible to rate. */
+function readSavedFlag(v: unknown): CannotRateValue {
+  if (v && typeof v === "object") {
+    const obj = v as Record<string, unknown>;
+    if (obj.cannot_rate === true) {
+      return {
+        on: true,
+        reason:
+          typeof obj.cannot_rate_reason === "string"
+            ? obj.cannot_rate_reason
+            : "",
+      };
+    }
+  }
+  return NO_FLAG;
+}
+
 export type AnnotationJobMode = "public" | "admin" | "public-readonly";
 
 export type AnnotationJobMeta = {
@@ -365,6 +390,12 @@ const ITEM_LIST_STATUS_CLASS: Record<ItemListStatus, string> = {
     "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/20 dark:text-amber-400 noora:border-transparent noora:bg-warning-container noora:text-on-warning-container",
 };
 
+/** The ticket's full ID, which is the name its item is stored under. Empty when the item has none. */
+function ticketIdOf(payload: unknown): string {
+  const name = (payload as { name?: unknown } | null | undefined)?.name;
+  return typeof name === "string" ? name : "";
+}
+
 export function AnnotationJobView({
   token,
   mode,
@@ -399,6 +430,15 @@ export function AnnotationJobView({
   const [savedComments, setSavedComments] = useState<Record<string, string>>(
     {},
   );
+  // Tickets flagged as wrong or impossible to rate, kept on the row-level
+  // entry beside the comment. `itemFlags` is what is on screen; `savedFlags`
+  // is what the server holds.
+  const [itemFlags, setItemFlags] = useState<Record<string, CannotRateValue>>(
+    {},
+  );
+  const [savedFlags, setSavedFlags] = useState<
+    Record<string, CannotRateValue>
+  >({});
   const [submitting, setSubmitting] = useState(false);
   const [topError, setTopError] = useState<string | null>(null);
   // Admin-only "show items scored X" filter over the annotator's answers.
@@ -422,10 +462,13 @@ export function AnnotationJobView({
       const next: Record<FieldKey, FieldValue> = {};
       const savedNow: Record<FieldKey, FieldValue> = {};
       const comments: Record<string, string> = {};
+      const flags: Record<string, CannotRateValue> = {};
       for (const a of data.annotations) {
         if (!a.evaluator_id) {
           const c = readSavedComment(a.value);
           if (c) comments[a.item_id] = c;
+          const flag = readSavedFlag(a.value);
+          if (flag.on) flags[a.item_id] = flag;
           continue;
         }
         const value = readSavedValue(a.value);
@@ -448,6 +491,8 @@ export function AnnotationJobView({
       setSaved(savedNow);
       setItemComments(restored.comments);
       setSavedComments(comments);
+      setItemFlags(flags);
+      setSavedFlags(flags);
       setDraftJob(keepsDraft ? data.job.uuid : null);
 
       // A reload or a shared link names the item that was open; honour that
@@ -671,6 +716,10 @@ export function AnnotationJobView({
       setItemComments={setItemComments}
       savedComments={savedComments}
       setSavedComments={setSavedComments}
+      itemFlags={itemFlags}
+      setItemFlags={setItemFlags}
+      savedFlags={savedFlags}
+      setSavedFlags={setSavedFlags}
       submitting={submitting}
       setSubmitting={setSubmitting}
       topError={topError}
@@ -706,6 +755,14 @@ type ViewProps = {
   setSavedComments: React.Dispatch<
     React.SetStateAction<Record<string, string>>
   >;
+  itemFlags: Record<string, CannotRateValue>;
+  setItemFlags: React.Dispatch<
+    React.SetStateAction<Record<string, CannotRateValue>>
+  >;
+  savedFlags: Record<string, CannotRateValue>;
+  setSavedFlags: React.Dispatch<
+    React.SetStateAction<Record<string, CannotRateValue>>
+  >;
   submitting: boolean;
   setSubmitting: (b: boolean) => void;
   topError: string | null;
@@ -734,6 +791,10 @@ function AnnotateView({
   setItemComments,
   savedComments,
   setSavedComments,
+  itemFlags,
+  setItemFlags,
+  savedFlags,
+  setSavedFlags,
   submitting,
   setSubmitting,
   topError,
@@ -750,6 +811,8 @@ function AnnotateView({
   // A job of tickets saves each answer as it is given, with no Submit button.
   const autosave = hasTickets && !isAdmin;
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  // The reviewer tried to go on from a flagged ticket with no reason written.
+  const [flagReasonMissing, setFlagReasonMissing] = useState(false);
   // Answers saved while a required reason is still empty: the case stays
   // unfinished until the reason is written.
   const [reasonPending, setReasonPending] = useState<Set<FieldKey>>(new Set());
@@ -859,9 +922,13 @@ function AnnotateView({
   const commentChangedFor = (itemId: string) =>
     (itemComments[itemId] ?? "").trim() !==
     (savedComments[itemId] ?? "").trim();
+  const flagFor = (itemId: string) => itemFlags[itemId] ?? NO_FLAG;
+  const flagChangedFor = (itemId: string) =>
+    !sameFlag(itemFlags[itemId], savedFlags[itemId]);
   const itemDirty = (itemId: string) =>
     evaluatorsFor(itemId).some((ev) => fieldDirty(itemId, ev)) ||
-    commentChangedFor(itemId);
+    commentChangedFor(itemId) ||
+    flagChangedFor(itemId);
 
   // A row counts as finished only when every required evaluator is saved,
   // something was actually saved for it (a task whose evaluators are all
@@ -869,6 +936,11 @@ function AnnotateView({
   // and nothing on screen differs from what was saved, so an edited or
   // removed answer leaves the row unfinished until it is saved.
   const itemCompleted = (itemId: string) => {
+    // A flagged ticket is finished once the flag and its reason are saved: its
+    // questions are optional, and the other answers are not required.
+    if (savedFlags[itemId]?.on) {
+      return !flagChangedFor(itemId) && !commentChangedFor(itemId);
+    }
     const applicable = evaluatorsFor(itemId);
     const savedFor = (ev: Evaluator) => isSaved(itemId, ev);
     if (!requiredEvaluatorsFor(itemId).every(savedFor)) return false;
@@ -879,17 +951,21 @@ function AnnotateView({
   };
   // Something changed, and every required evaluator is either answered or
   // was saved before (blank now because the annotator removed it).
-  const canSaveItem = (itemId: string) =>
-    itemDirty(itemId) &&
-    requiredEvaluatorsFor(itemId).every(
+  const canSaveItem = (itemId: string) => {
+    if (!itemDirty(itemId)) return false;
+    // A flagged ticket needs its reason and nothing else.
+    if (flagFor(itemId).on) return flagReady(flagFor(itemId));
+    return requiredEvaluatorsFor(itemId).every(
       (ev) => evaluatorAnswered(itemId, ev) || isSaved(itemId, ev),
     );
+  };
   // How an item reads in the item list: finished, started (some answer on
   // screen, saved or not), or untouched.
   const itemListStatus = (itemId: string): ItemListStatus | null =>
     itemCompleted(itemId)
       ? "completed"
-      : evaluatorsFor(itemId).some((ev) => evaluatorAnswered(itemId, ev))
+      : flagFor(itemId).on ||
+          evaluatorsFor(itemId).some((ev) => evaluatorAnswered(itemId, ev))
         ? "in progress"
         : null;
   // Worked out once per render: the phone list, the desktop list and the
@@ -918,12 +994,52 @@ function AnnotateView({
       title: ticketTitle(typeof payload.name === "string" ? payload.name : ""),
       ticketId: typeof payload.name === "string" ? payload.name : "",
       status: statusByItem.get(it.uuid) ?? null,
+      flagged: flagFor(it.uuid).on,
       preview: sum?.preview ?? "",
       keyword: sum?.keyword ?? "",
       conditionCode: sum?.conditionCode ?? "",
+      country: sum?.country ?? "",
+      emergency: sum?.emergency ?? false,
+      escalated: sum?.escalated ?? false,
+      flagOrder: sum?.flagOrder ?? "",
       searchText: sum?.searchText ?? "",
     };
   });
+
+  const skin = hasTickets && !isAdmin;
+  // The cases the list, the arrows and the keys move through (ticket jobs only).
+  // The open case stays in the list after answering it under a status tab, until
+  // another case is opened, so it does not vanish under the reader.
+  const [filters, setFilters] = useState<CaseFilters>(NO_CASE_FILTERS);
+  const [pinnedUuid, setPinnedUuid] = useState<string | null>(null);
+  const openUuid = items[currentIndex]?.uuid ?? null;
+  const caseStatusKey = caseRows.map((r) => `${r.uuid}:${r.status}`).join("|");
+  const matchingCases = useMemo(
+    () => filterCases(caseRows, filters),
+    // caseRows is rebuilt every render; it only changes in substance with status.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [caseStatusKey, filters],
+  );
+  useEffect(() => {
+    if (openUuid && matchingCases.some((r) => r.uuid === openUuid)) {
+      setPinnedUuid(openUuid);
+    }
+  }, [openUuid, matchingCases]);
+  const shown = useMemo(
+    () =>
+      openUuid &&
+      pinnedUuid === openUuid &&
+      filters.status !== "all" &&
+      !matchingCases.some((r) => r.uuid === openUuid)
+        ? caseRows.filter(
+            (r) =>
+              r.uuid === openUuid ||
+              matchingCases.some((m) => m.uuid === r.uuid),
+          )
+        : matchingCases,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [matchingCases, openUuid, pinnedUuid, filters.status],
+  );
 
   const itemsDone = items.filter(
     (it) => statusByItem.get(it.uuid) === "completed",
@@ -1001,7 +1117,10 @@ function AnnotateView({
    * it unless the annotator changes it: it is not theirs to explain, and
    * asking would leave them unable to save the item at all. */
   const reasoningMissingFor = (itemId: string): FieldKey[] =>
-    evaluatorsFor(itemId)
+    // A flagged ticket asks for nothing but the reason for the flag.
+    flagFor(itemId).on
+      ? []
+      : evaluatorsFor(itemId)
       .filter((ev) => {
         const f = fields[fieldKey(itemId, ev.uuid)];
         return (
@@ -1041,6 +1160,7 @@ function AnnotateView({
     pane.scrollTop = 0;
     if (!landsOnOpened && pane.parentElement) pane.parentElement.scrollTop = 0;
     setMissingAnswerKeys(new Set());
+    setFlagReasonMissing(false);
     if (isAdmin || landsOnOpened) return;
     const started = evaluatorsFor(currentItem.uuid).some((ev) =>
       evaluatorAnswered(currentItem.uuid, ev),
@@ -1070,6 +1190,13 @@ function AnnotateView({
     if (isAdmin) return false;
     if (!currentItem || submitting) return false;
     setTopError(null);
+
+    // A flagged ticket is saved only with its reason. Leaving it without one is
+    // refused in navigateTo, which marks the box red; the quiet save as the
+    // reviewer types just waits.
+    const flag = flagFor(currentItem.uuid);
+    if (flag.on && !flagReady(flag)) return false;
+    setFlagReasonMissing(false);
 
     // Nothing is sent until every changed label that requires reasoning has
     // it. The boxes go red and the first one is scrolled to, so the
@@ -1104,7 +1231,7 @@ function AnnotateView({
           removed.push(k);
           continue;
         }
-        if (ev.is_optional === true || partial) continue;
+        if (ev.is_optional === true || partial || flag.on) continue;
         return false;
       }
       annotationsBody.push({
@@ -1124,10 +1251,18 @@ function AnnotateView({
     // an item that never had one edited.
     const currentComment = (itemComments[currentItem.uuid] ?? "").trim();
     const commentChanged = commentChangedFor(currentItem.uuid);
-    if (commentChanged) {
+    // The flag rides on the same entry, so it is sent whole each time: the
+    // backend replaces the entry, and leaving the flag out would clear it.
+    const flagChanged = flagChangedFor(currentItem.uuid);
+    if (commentChanged || flagChanged) {
       annotationsBody.push({
         evaluator_id: null,
-        value: { comment: currentComment },
+        value: {
+          comment: currentComment,
+          ...(flag.on
+            ? { cannot_rate: true, cannot_rate_reason: flag.reason.trim() }
+            : {}),
+        },
       });
     }
     // Nothing answered and nothing to remove: Submit & Next just moves on.
@@ -1183,10 +1318,16 @@ function AnnotateView({
       const nextSaved = { ...saved, ...sent };
       for (const k of removed) delete nextSaved[k];
       setSaved(nextSaved);
-      if (commentChanged) {
+      if (commentChanged || flagChanged) {
         setSavedComments((prev) => ({
           ...prev,
           [currentItem.uuid]: currentComment,
+        }));
+        setSavedFlags((prev) => ({
+          ...prev,
+          [currentItem.uuid]: flag.on
+            ? { on: true, reason: flag.reason.trim() }
+            : NO_FLAG,
         }));
       }
 
@@ -1207,6 +1348,7 @@ function AnnotateView({
         // Asked of the row's own evaluators, so a tool-call row already
         // answered is not offered again as the next unfinished one.
         const isItemDone = (itemId: string) =>
+          flagFor(itemId).on ||
           requiredEvaluatorsFor(itemId).every(
             (ev) => fieldKey(itemId, ev.uuid) in nextSaved,
           );
@@ -1242,7 +1384,7 @@ function AnnotateView({
     }, 600);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fields, itemComments, currentItem?.uuid, submitting, autosave]);
+  }, [fields, itemComments, itemFlags, currentItem?.uuid, submitting, autosave]);
 
   // Target index the annotator is trying to reach while the current item has
   // changes that will not be saved on the way out. Non-null shows the
@@ -1278,6 +1420,8 @@ function AnnotateView({
       ...prev,
       [itemId]: savedComments[itemId] ?? "",
     }));
+    setItemFlags((prev) => ({ ...prev, [itemId]: savedFlags[itemId] ?? NO_FLAG }));
+    setFlagReasonMissing(false);
     setMissingReasoningKeys((prev) => {
       const next = new Set(prev);
       keys.forEach((k) => next.delete(k));
@@ -1292,6 +1436,12 @@ function AnnotateView({
     if (submitting) return;
     if (!isAdmin && currentItem) {
       const uuid = currentItem.uuid;
+      // A ticket flagged with no reason is not left: the reason is required, so
+      // the box goes red and the reviewer stays to write it or untick the flag.
+      if (autosave && flagFor(uuid).on && !flagReady(flagFor(uuid))) {
+        setFlagReasonMissing(true);
+        return;
+      }
       if (autosave && itemDirty(uuid)) {
         // Leaving is never blocked on a ticket: what is on screen is saved on
         // the way out, and kept in this browser if that fails.
@@ -1392,25 +1542,52 @@ function AnnotateView({
     );
   };
 
+  // Where the open case sits among the cases the filters leave in. Other jobs
+  // step through every item, as they always did.
+  const shownPos = skin ? shown.findIndex((r) => r.uuid === openUuid) : currentIndex;
+  const hasPrevCase = skin ? shownPos > 0 : currentIndex > 0;
+  const hasNextCase = skin
+    ? shownPos >= 0
+      ? shownPos < shown.length - 1
+      : shown.length > 0
+    : currentIndex < total - 1;
+  // The item index of the neighbouring case; with the open case filtered out,
+  // Next goes to the first case in the list.
+  const neighbourIndex = (dir: -1 | 1) => {
+    if (!skin) return currentIndex + dir;
+    const target = shownPos >= 0 ? shown[shownPos + dir] : dir > 0 ? shown[0] : undefined;
+    return target ? items.findIndex((it) => it.uuid === target.uuid) : currentIndex;
+  };
+  const stepCase = (dir: -1 | 1) => navigateTo(neighbourIndex(dir));
+
+  // A filter that hides the open case opens the first case it leaves in.
+  const handleFiltersChange = (next: CaseFilters) => {
+    setFilters(next);
+    setPinnedUuid(null);
+    const list = filterCases(caseRows, next);
+    if (openUuid && list.length > 0 && !list.some((r) => r.uuid === openUuid)) {
+      void navigateTo(items.findIndex((it) => it.uuid === list[0].uuid));
+    }
+  };
+
   // The arrows belong to the page only while nothing is on top of it.
   useDialogNavKeys({
     isOpen: pendingNav === null && !introOpen,
     vertical: true,
     // Ticket jobs only: the other kinds of job keep the arrows they had.
     alsoHorizontal: hasTickets,
-    hasPrev: currentIndex > 0,
+    hasPrev: hasPrevCase,
     onPrev: () => {
-      if (!isTourActive()) navigateTo(currentIndex - 1);
+      if (!isTourActive()) stepCase(-1);
     },
-    hasNext: currentIndex < total - 1,
+    hasNext: hasNextCase,
     onNext: () => {
-      if (!isTourActive()) navigateTo(currentIndex + 1);
+      if (!isTourActive()) stepCase(1);
     },
   });
 
   // A job of support tickets wears the Noora Health look; any other job, and the
   // reviewer's own view inside the app, look as they always did.
-  const skin = hasTickets && !isAdmin;
   const folds = usePaneFolds(skin);
   // Closing the tab or clicking a link in the app with answers not yet saved asks first.
   const leavePrompt = useUnsavedChangesPrompt(
@@ -1680,6 +1857,9 @@ function AnnotateView({
           {skin ? (
             <TicketCaseList
               rows={caseRows}
+              shown={shown}
+              filters={filters}
+              onFiltersChange={handleFiltersChange}
               currentUuid={currentItem?.uuid ?? null}
               onSelect={(uuid) =>
                 navigateTo(items.findIndex((it) => it.uuid === uuid))
@@ -1803,16 +1983,17 @@ function AnnotateView({
                     taskType={data.task.type}
                     ticketDensity={ticketDensity}
                     ticketNav={{
-                      position: currentIndex + 1,
-                      total,
-                      hasPrev: currentIndex > 0,
-                      hasNext: currentIndex < total - 1,
+                      position: skin ? shownPos + 1 : currentIndex + 1,
+                      total: skin ? shown.length : total,
+                      hasPrev: hasPrevCase,
+                      hasNext: hasNextCase,
                       onPrev: () => {
-                        if (!isTourActive()) void navigateTo(currentIndex - 1);
+                        if (!isTourActive()) void stepCase(-1);
                       },
                       onNext: () => {
-                        if (!isTourActive()) void navigateTo(currentIndex + 1);
+                        if (!isTourActive()) void stepCase(1);
                       },
+                      ticketId: ticketIdOf(currentItem.payload),
                     }}
                   />
                 }
@@ -1852,12 +2033,28 @@ function AnnotateView({
                                 partial: true,
                               }),
                             onNextCase:
-                              currentIndex < total - 1
-                                ? () => void navigateTo(currentIndex + 1)
+                              hasNextCase
+                                ? () => void stepCase(1)
                                 : undefined,
                           }
                         : null
                     }
+                    cannotRate={
+                      autosave && !isAdmin
+                        ? {
+                            value: flagFor(currentItem.uuid),
+                            showError: flagReasonMissing,
+                            onChange: (next) => {
+                              setFlagReasonMissing(false);
+                              setItemFlags((prev) => ({
+                                ...prev,
+                                [currentItem.uuid]: next,
+                              }));
+                            },
+                          }
+                        : null
+                    }
+                    flagNote={isAdmin ? flagFor(currentItem.uuid) : null}
                     itemComment={itemComments[currentItem.uuid] ?? ""}
                     onItemCommentChange={(s) =>
                       setItemComments((prev) => ({
@@ -2064,6 +2261,8 @@ function EvaluatorsPane({
   previewAnswerUuid,
   reasonsStillNeeded,
   stepper,
+  cannotRate,
+  flagNote,
   itemComment,
   onItemCommentChange,
 }: {
@@ -2091,6 +2290,14 @@ function EvaluatorsPane({
     onRetry: () => void;
     onNextCase?: () => void;
   } | null;
+  /** The "can't be rated" flag of a ticket, drawn under its questions; null draws nothing. */
+  cannotRate: {
+    value: CannotRateValue;
+    showError: boolean;
+    onChange: (next: CannotRateValue) => void;
+  } | null;
+  /** What the reviewer's own read-only view says about a flagged ticket; null for every other view. */
+  flagNote: CannotRateValue | null;
   /** Current free-text comment for this item — backed by the
    * `evaluator_id IS NULL` annotation slot. */
   itemComment: string;
@@ -2197,15 +2404,35 @@ function EvaluatorsPane({
             The same answers are saved for both.
           </InfoNote>
         )}
-        <QuestionStepsHost
-          itemUuid={item.uuid}
-          steps={steps}
-          status={stepper.status}
-          onPick={(k, v) => setField(k, { value: v })}
-          onComment={(k, text) => setField(k, { comment: text })}
-          onRetry={stepper.onRetry}
-          onNextCase={stepper.onNextCase}
-        />
+        {cannotRate?.value.on && (
+          <p
+            data-testid="questions-optional-note"
+            className="px-4 text-xs font-medium text-muted-foreground"
+          >
+            Optional while flagged
+          </p>
+        )}
+        {/* Greyed, not disabled: a reviewer who flags a ticket can still answer. */}
+        <div className={cannotRate?.value.on ? "opacity-50 transition-opacity" : "transition-opacity"}>
+          <QuestionStepsHost
+            itemUuid={item.uuid}
+            steps={steps}
+            status={stepper.status}
+            onPick={(k, v) => setField(k, { value: v })}
+            onComment={(k, text) => setField(k, { comment: text })}
+            onRetry={stepper.onRetry}
+            onNextCase={stepper.onNextCase}
+          />
+        </div>
+        {cannotRate && (
+          <div className="px-4">
+            <CannotRateBlock
+              value={cannotRate.value}
+              showError={cannotRate.showError}
+              onChange={cannotRate.onChange}
+            />
+          </div>
+        )}
         {commentBlock && <div className="px-4 pb-5 pt-3">{commentBlock}</div>}
       </div>
     );
@@ -2313,6 +2540,19 @@ function EvaluatorsPane({
         payload={item.payload}
         metadata={rightColumnMetadata(item)}
       />
+      {readOnly && flagNote?.on && (
+        <div
+          data-testid="flag-note"
+          className="rounded-xl border border-[#DD3E77] bg-[#DD3E77]/5 px-4 py-3 text-sm"
+        >
+          <p className="font-semibold text-foreground">
+            Flagged: this ticket can&apos;t be rated
+          </p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-foreground">
+            {flagNote.reason}
+          </p>
+        </div>
+      )}
       {readOnly && commentBlock}
       {forItem.map((ev) => {
         const k = fieldKey(item.uuid, ev.uuid);
