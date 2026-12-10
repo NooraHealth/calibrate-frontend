@@ -274,11 +274,11 @@ function areaOf(ticket: Ticket): string {
 }
 
 function hasAnyChip(ticket: Ticket): boolean {
-  const { escalated, probed } = ticket.flags;
-  return !!(ticket.country || areaOf(ticket) || ticket.language || escalated || probed);
+  const { emergency, escalated, probed } = ticket.flags;
+  return !!(ticket.country || areaOf(ticket) || ticket.language || emergency || escalated || probed);
 }
 
-/** Country, area, language, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways. */
+/** Country, area, language, emergency, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways. */
 function Chips({
   ticket,
   onJump,
@@ -286,7 +286,7 @@ function Chips({
   ticket: Ticket;
   onJump?: (step: TicketStep) => void;
 }) {
-  const { escalated, probed } = ticket.flags;
+  const { emergency, escalated, probed } = ticket.flags;
   // The probed chip stands for a step on the timeline, so a click on it goes to that question.
   const step = ticket.steps.find((t) => t.key === "probed" && t.targetId);
   const probeJump =
@@ -366,6 +366,17 @@ function Chips({
             <path d="m12 20 4.5-10L21 20M13.7 16.5h5.6" />
           </>,
           ticket.language,
+        )}
+      {emergency &&
+        chip(
+          "flag-emergency",
+          "bg-[#FBE3EC] text-[#8F1745]",
+          "A message on this ticket carries the emergency tag",
+          <>
+            <path d="M12 3 2 20h20Z" />
+            <path d="M12 10v4M12 17h.01" />
+          </>,
+          "Emergency",
         )}
       {escalated &&
         chip(

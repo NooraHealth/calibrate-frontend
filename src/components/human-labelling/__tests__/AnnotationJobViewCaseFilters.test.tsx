@@ -20,13 +20,24 @@ jest.mock("../TicketCaseList", () => {
     TicketCaseList: (props: {
       shown: { uuid: string }[];
       rows: { uuid: string }[];
-      filters: Record<string, string>;
-      onFiltersChange: (f: Record<string, string>) => void;
+      filters: {
+        countries: string[];
+        flags: string[];
+        status: string;
+      };
+      onFiltersChange: (f: unknown) => void;
     }) => {
-      const set = (patch: Record<string, string>) => () =>
-        props.onFiltersChange({ ...props.filters, ...patch });
-      const btn = (label: string, patch: Record<string, string>) =>
-        React.createElement("button", { key: label, onClick: set(patch) }, label);
+      const toggle = (key: "countries" | "flags", value: string) => () => {
+        const list = props.filters[key];
+        props.onFiltersChange({
+          ...props.filters,
+          [key]: list.includes(value)
+            ? list.filter((v) => v !== value)
+            : [...list, value],
+        });
+      };
+      const btn = (label: string, onClick: () => void) =>
+        React.createElement("button", { key: label, onClick }, label);
       return React.createElement(
         "div",
         {
@@ -34,11 +45,14 @@ jest.mock("../TicketCaseList", () => {
           "data-shown": props.shown.map((r) => r.uuid).join(","),
           "data-rows": String(props.rows.length),
         },
-        btn("India", { country: "India" }),
-        btn("Nepal", { country: "Nepal" }),
-        btn("Mars", { country: "Mars" }),
-        btn("Emergency then escalated", { flag: "emergency-then-escalated" }),
-        btn("Unfinished", { status: "unfinished" }),
+        btn("India", toggle("countries", "India")),
+        btn("Nepal", toggle("countries", "Nepal")),
+        btn("Mars", toggle("countries", "Mars")),
+        btn("Emergency", toggle("flags", "emergency")),
+        btn("Escalated", toggle("flags", "escalated")),
+        btn("Unfinished", () =>
+          props.onFiltersChange({ ...props.filters, status: "unfinished" }),
+        ),
       );
     },
   };
@@ -105,7 +119,7 @@ function ticket(spec: Spec) {
 }
 
 // t-1 India, t-2 Nepal, t-3 India, t-4 Nepal with the emergency tag only,
-// t-5 India with the tag first and then escalated, t-6 India escalated first.
+// t-5 India with the tag and escalated, t-6 India with the tag and escalated.
 const SPECS: Spec[] = [
   { n: 1, country: "India" },
   { n: 2, country: "Nepal" },
@@ -194,15 +208,44 @@ describe("AnnotationJobView case list filters on a ticket job", () => {
     expectOpen(5);
   });
 
-  it("keeps only the cases that were emergency first and then escalated", async () => {
-    const user = await open();
-    await user.click(screen.getByRole("button", { name: "Emergency then escalated" }));
-    expect(shown()).toBe("ticket-5");
-    // The open case (1) was hidden, so the one case left is opened.
-    await waitFor(() => expectOpen(5));
-    expect(within(band()).getByText("Ticket 1 of 1")).toBeInTheDocument();
-    expect(prevBtn()).toBeDisabled();
+  it("shows the union of two ticked countries and keeps the arrows inside it", async () => {
+    const items = [
+      ...SPECS,
+      { n: 7, country: "Brazil" },
+    ].map(ticket);
+    const user = await open(items);
+    await user.click(screen.getByRole("button", { name: "Nepal" }));
+    await user.click(screen.getByRole("button", { name: "India" }));
+    expect(shown()).toBe("ticket-1,ticket-2,ticket-3,ticket-4,ticket-5,ticket-6");
+    // Ticking Nepal first hid case 1, so case 2 was opened and stays open.
+    await waitFor(() => expectOpen(2));
+    expect(within(band()).getByText("Ticket 2 of 6")).toBeInTheDocument();
+    for (const n of [3, 4, 5, 6]) {
+      await user.click(nextBtn());
+      expectOpen(n);
+    }
+    // Case 7 is in another country, so the arrows stop at 6.
+    expect(within(band()).getByText("Ticket 6 of 6")).toBeInTheDocument();
     expect(nextBtn()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Nepal" }));
+    expect(shown()).toBe("ticket-1,ticket-3,ticket-5,ticket-6");
+  });
+
+  it("keeps only the cases that carry the Emergency flag, and only those that were Escalated", async () => {
+    const user = await open();
+    await user.click(screen.getByRole("button", { name: "Emergency" }));
+    expect(shown()).toBe("ticket-4,ticket-5,ticket-6");
+    // The open case (1) was hidden, so the first case left is opened.
+    await waitFor(() => expectOpen(4));
+    expect(within(band()).getByText("Ticket 1 of 3")).toBeInTheDocument();
+    expect(prevBtn()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Emergency" }));
+    await user.click(screen.getByRole("button", { name: "Escalated" }));
+    expect(shown()).toBe("ticket-5,ticket-6");
+    await waitFor(() => expectOpen(5));
+    expect(within(band()).getByText("Ticket 1 of 2")).toBeInTheDocument();
+    expect(prevBtn()).toBeDisabled();
+    expect(nextBtn()).toBeEnabled();
   });
 
   it("follows the filter with the keyboard", async () => {

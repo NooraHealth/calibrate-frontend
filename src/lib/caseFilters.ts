@@ -5,44 +5,39 @@
  * disagree about which cases are in play.
  */
 
-/** Which of the emergency and escalation cases to show. */
-export type FlagFilter =
-  | "all"
-  | "emergency"
-  | "escalated"
-  | "emergency-then-escalated"
-  | "escalated-then-emergency"
-  | "neither";
+/** A flag a case can carry: the emergency tag, or being escalated. */
+export type FlagFilter = "emergency" | "escalated";
 
 export type StatusFilter = "all" | "unfinished" | "finished";
 
+/**
+ * Within one group a case needs to match ANY of the choices ticked; across
+ * groups it needs to match every group that has something ticked. An empty
+ * group is no filter.
+ */
 export type CaseFilters = {
   status: StatusFilter;
-  /** A stored condition code, or "" for every condition. */
-  condition: string;
-  /** A country as the tickets name it, or "" for every country. */
-  country: string;
-  flag: FlagFilter;
+  /** Stored condition codes. */
+  conditions: string[];
+  /** Countries as the tickets name them. */
+  countries: string[];
+  flags: FlagFilter[];
   /** What was typed in the search box. */
   query: string;
 };
 
 export const NO_CASE_FILTERS: CaseFilters = {
   status: "all",
-  condition: "",
-  country: "",
-  flag: "all",
+  conditions: [],
+  countries: [],
+  flags: [],
   query: "",
 };
 
 /** The words the panel shows for each choice, in the order it lists them. */
 export const FLAG_FILTER_OPTIONS: { value: FlagFilter; label: string }[] = [
-  { value: "all", label: "All cases" },
-  { value: "emergency", label: "Emergency only" },
-  { value: "escalated", label: "Escalated only" },
-  { value: "emergency-then-escalated", label: "Emergency, then escalated" },
-  { value: "escalated-then-emergency", label: "Escalated, then emergency" },
-  { value: "neither", label: "Neither" },
+  { value: "emergency", label: "Emergency" },
+  { value: "escalated", label: "Escalated" },
 ];
 
 /** What a case needs to carry for the filters to read it. */
@@ -58,26 +53,9 @@ export type FilterableCase = {
   searchText: string;
 };
 
-/**
- * "Emergency only" is a case with the emergency tag that was never escalated,
- * and "Escalated only" the other way round, so every case is in exactly one of
- * the five choices that name a kind.
- */
+/** True when the case carries the flag; a case with both matches either choice. */
 export function matchesFlag(c: FilterableCase, flag: FlagFilter): boolean {
-  switch (flag) {
-    case "emergency":
-      return c.emergency && !c.escalated;
-    case "escalated":
-      return c.escalated && !c.emergency;
-    case "emergency-then-escalated":
-      return c.emergency && c.escalated && c.flagOrder === "emergency-first";
-    case "escalated-then-emergency":
-      return c.emergency && c.escalated && c.flagOrder === "escalated-first";
-    case "neither":
-      return !c.emergency && !c.escalated;
-    default:
-      return true;
-  }
+  return flag === "emergency" ? c.emergency : c.escalated;
 }
 
 /** The cases the filters leave in, in their original order. */
@@ -89,17 +67,22 @@ export function filterCases<T extends FilterableCase>(
   return rows.filter(
     (r) =>
       (f.status === "all" || (f.status === "finished") === (r.status === "completed")) &&
-      (!f.condition || r.conditionCode === f.condition) &&
-      (!f.country || r.country === f.country) &&
-      matchesFlag(r, f.flag) &&
+      (f.conditions.length === 0 || f.conditions.includes(r.conditionCode)) &&
+      (f.countries.length === 0 || f.countries.includes(r.country)) &&
+      (f.flags.length === 0 || f.flags.some((flag) => matchesFlag(r, flag))) &&
       // A number alone is a case number, so typing 12 jumps to case 12.
       (!q || r.searchText.includes(q) || String(r.position) === q),
   );
 }
 
-/** How many of the three panel choices (condition, country, emergency and escalation) are on. */
+/** How many choices are ticked across the three panel groups (condition, country, emergency and escalation). */
 export function panelFilterCount(f: CaseFilters): number {
-  return (f.condition ? 1 : 0) + (f.country ? 1 : 0) + (f.flag !== "all" ? 1 : 0);
+  return f.conditions.length + f.countries.length + f.flags.length;
+}
+
+/** Adds the value to the list when it is not there and takes it out when it is. */
+export function toggled<T>(list: T[], value: T): T[] {
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
 /** True when anything narrows the list, including the search and the status tabs. */

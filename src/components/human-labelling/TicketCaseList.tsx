@@ -9,7 +9,9 @@ import { typingInto } from "@/lib/typingInto";
 import {
   FLAG_FILTER_OPTIONS,
   filterCases,
+  matchesFlag,
   panelFilterCount,
+  toggled,
   type CaseFilters,
   type FlagFilter,
   type StatusFilter,
@@ -128,6 +130,25 @@ export function TicketCaseList({
     [rows],
   );
 
+  // One chip per applied choice, countries first, then conditions, then flags.
+  const chips = [
+    ...filters.countries.map((v) => ({
+      key: `country:${v}`,
+      label: v,
+      remove: () => onFiltersChange({ ...filters, countries: toggled(filters.countries, v) }),
+    })),
+    ...filters.conditions.map((v) => ({
+      key: `condition:${v}`,
+      label: conditions.find(([code]) => code === v)?.[1] ?? v,
+      remove: () => onFiltersChange({ ...filters, conditions: toggled(filters.conditions, v) }),
+    })),
+    ...filters.flags.map((v) => ({
+      key: `flag:${v}`,
+      label: FLAG_FILTER_OPTIONS.find((o) => o.value === v)?.label ?? v,
+      remove: () => onFiltersChange({ ...filters, flags: toggled(filters.flags, v) }),
+    })),
+  ];
+
   // "/" jumps to the search box, as in the safety viewer.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -218,12 +239,38 @@ export function TicketCaseList({
               className="h-11 md:h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-surface-container px-3 text-sm text-foreground outline-none placeholder:text-on-surface-variant focus-visible:ring-2 focus-visible:ring-secondary"
             />
             <FilterPanel
+              rows={rows}
               conditions={conditions}
               countries={countries}
               filters={filters}
               onApply={(next) => onFiltersChange({ ...filters, ...next })}
             />
           </div>
+          {panelFilterCount(filters) > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="filter-chips">
+              {chips.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  aria-label={`Remove filter ${c.label}`}
+                  onClick={c.remove}
+                  className="flex min-h-11 md:min-h-8 max-w-full cursor-pointer items-center gap-1 rounded-full bg-primary-container px-2.5 text-xs font-medium text-foreground outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary"
+                >
+                  <span className="truncate">{c.label}</span>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => onFiltersChange({ ...filters, conditions: [], countries: [], flags: [] })}
+                className="min-h-11 md:min-h-8 cursor-pointer px-1.5 text-xs font-medium text-secondary underline outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+              >
+                Clear all
+              </button>
+            </div>
+          )}
           <div
             className="h-1 overflow-hidden rounded-full bg-outline-variant/60"
             aria-hidden="true"
@@ -381,47 +428,61 @@ function CopyIdButton({ id, selected }: { id: string; selected: boolean }) {
   );
 }
 
-type PanelChoice = Pick<CaseFilters, "condition" | "country" | "flag">;
+type PanelChoice = Pick<CaseFilters, "conditions" | "countries" | "flags">;
 
-/** One group of radio choices in the panel, each with a filled dot when picked. */
-function RadioGroup({
+const EMPTY_CHOICE: PanelChoice = { conditions: [], countries: [], flags: [] };
+
+const choiceOf = (f: CaseFilters): PanelChoice => ({
+  conditions: f.conditions,
+  countries: f.countries,
+  flags: f.flags,
+});
+
+/**
+ * One group of checkbox rows in the panel. Each row has a filled check mark box
+ * when ticked, so a tick never rests on colour alone, and the number of cases
+ * in the whole list that carry the choice on the right.
+ */
+function CheckGroup({
   label,
-  value,
   options,
-  onChange,
+  onToggle,
 }: {
   label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
+  options: { value: string; label: string; count: number; checked: boolean }[];
+  onToggle: (value: string) => void;
 }) {
   return (
     <div className="space-y-1">
       <p className="text-xs font-semibold text-foreground">{label}</p>
-      <div role="radiogroup" aria-label={label} className="space-y-0.5">
-        {options.map((o) => {
-          const picked = value === o.value;
-          return (
-            <button
-              key={o.value || "all"}
-              type="button"
-              role="radio"
-              aria-checked={picked}
-              onClick={() => onChange(o.value)}
-              className={`flex min-h-11 md:min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary ${
-                picked ? "bg-primary-container font-medium text-foreground" : "text-on-surface-variant"
+      <div role="group" aria-label={label} className="space-y-0.5">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="checkbox"
+            aria-checked={o.checked}
+            onClick={() => onToggle(o.value)}
+            className={`flex min-h-11 md:min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary ${
+              o.checked ? "bg-primary-container font-medium text-foreground" : "text-on-surface-variant"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                o.checked ? "border-secondary bg-secondary text-on-primary" : "border-outline-variant"
               }`}
             >
-              <span
-                aria-hidden="true"
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-outline-variant"
-              >
-                {picked && <span className="h-2 w-2 rounded-full bg-secondary" />}
-              </span>
-              <span className="min-w-0 truncate">{o.label}</span>
-            </button>
-          );
-        })}
+              {o.checked && (
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12l5 5L20 7" />
+                </svg>
+              )}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{o.label}</span>
+            <span className="shrink-0 text-xs tabular-nums text-on-surface-variant">{o.count}</span>
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -429,27 +490,28 @@ function RadioGroup({
 
 /**
  * A funnel button beside the search box that opens one panel with the
- * condition, country and emergency and escalation choices. The choices are a
- * draft until Apply, so the list does not move while someone is still picking.
- * A number on the button says how many of the three are on.
+ * condition, country and emergency and escalation choices. Within a group the
+ * choices add up (any of them), across groups they narrow (all groups). The
+ * choices are a draft until Apply, so the list does not move while someone is
+ * still picking, and Apply says how many cases the draft would show. The header
+ * and footer stay put while the body alone scrolls. A number on the button says
+ * how many choices are on.
  */
 function FilterPanel({
+  rows,
   conditions,
   countries,
   filters,
   onApply,
 }: {
+  rows: CaseRow[];
   conditions: [string, string][];
   countries: string[];
   filters: CaseFilters;
   onApply: (choice: PanelChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<PanelChoice>({
-    condition: filters.condition,
-    country: filters.country,
-    flag: filters.flag,
-  });
+  const [draft, setDraft] = useState<PanelChoice>(choiceOf(filters));
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -468,14 +530,12 @@ function FilterPanel({
   }, [open]);
   const count = panelFilterCount(filters);
   const toggle = () => {
-    if (!open)
-      setDraft({
-        condition: filters.condition,
-        country: filters.country,
-        flag: filters.flag,
-      });
+    if (!open) setDraft(choiceOf(filters));
     setOpen((o) => !o);
   };
+  const result = filterCases(rows, { ...filters, ...draft }).length;
+  const applyLabel =
+    result === 0 ? "No cases match" : `Show ${result} ${result === 1 ? "case" : "cases"}`;
   return (
     <div ref={ref} className="relative shrink-0">
       <Tooltip content="Filter cases" position="bottom">
@@ -508,54 +568,81 @@ function FilterPanel({
         <div
           role="dialog"
           aria-label="Filter cases"
-          className="absolute right-0 top-full z-20 mt-1 max-h-[70vh] w-72 space-y-3 overflow-y-auto rounded-lg border border-border bg-background p-3 shadow-lg"
+          className="absolute right-0 top-full z-20 mt-1 flex max-h-[70vh] w-72 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg"
         >
-          <p className="text-sm font-bold text-foreground">Filter cases</p>
-          {conditions.length > 0 && (
-            <RadioGroup
-              label="Condition"
-              value={draft.condition}
-              options={[
-                { value: "", label: "All conditions" },
-                ...conditions.map(([code, name]) => ({ value: code, label: name })),
-              ]}
-              onChange={(condition) => setDraft((d) => ({ ...d, condition }))}
-            />
-          )}
-          {countries.length > 0 && (
-            <RadioGroup
-              label="Country"
-              value={draft.country}
-              options={[
-                { value: "", label: "All countries" },
-                ...countries.map((c) => ({ value: c, label: c })),
-              ]}
-              onChange={(country) => setDraft((d) => ({ ...d, country }))}
-            />
-          )}
-          <RadioGroup
-            label="Emergency and escalation"
-            value={draft.flag}
-            options={FLAG_FILTER_OPTIONS}
-            onChange={(flag) => setDraft((d) => ({ ...d, flag: flag as FlagFilter }))}
-          />
-          <div className="flex justify-end gap-2 border-t border-border pt-3">
+          <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
+            <p className="text-sm font-bold text-foreground">Filter cases</p>
             <button
               type="button"
-              onClick={() => setDraft({ condition: "", country: "", flag: "all" })}
+              onClick={() => setDraft(EMPTY_CHOICE)}
+              className="min-h-11 md:min-h-8 cursor-pointer px-1 text-xs font-medium text-secondary underline outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+            >
+              Clear all
+            </button>
+          </div>
+          <div
+            data-testid="filter-panel-body"
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
+          >
+            {conditions.length > 0 && (
+              <CheckGroup
+                label="Condition"
+                options={conditions.map(([code, name]) => ({
+                  value: code,
+                  label: name,
+                  count: rows.filter((r) => r.conditionCode === code).length,
+                  checked: draft.conditions.includes(code),
+                }))}
+                onToggle={(code) =>
+                  setDraft((d) => ({ ...d, conditions: toggled(d.conditions, code) }))
+                }
+              />
+            )}
+            {countries.length > 0 && (
+              <CheckGroup
+                label="Country"
+                options={countries.map((c) => ({
+                  value: c,
+                  label: c,
+                  count: rows.filter((r) => r.country === c).length,
+                  checked: draft.countries.includes(c),
+                }))}
+                onToggle={(c) =>
+                  setDraft((d) => ({ ...d, countries: toggled(d.countries, c) }))
+                }
+              />
+            )}
+            <CheckGroup
+              label="Emergency and escalation"
+              options={FLAG_FILTER_OPTIONS.map((o) => ({
+                value: o.value,
+                label: o.label,
+                count: rows.filter((r) => matchesFlag(r, o.value)).length,
+                checked: draft.flags.includes(o.value),
+              }))}
+              onToggle={(flag) =>
+                setDraft((d) => ({ ...d, flags: toggled(d.flags, flag as FlagFilter) }))
+              }
+            />
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-border p-3">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
               className="h-11 md:h-9 cursor-pointer rounded-lg border border-outline-variant px-3 text-sm font-medium text-foreground outline-none hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-secondary"
             >
-              Clear
+              Cancel
             </button>
             <button
               type="button"
+              disabled={result === 0}
               onClick={() => {
                 onApply(draft);
                 setOpen(false);
               }}
-              className="h-11 md:h-9 cursor-pointer rounded-lg bg-secondary px-3 text-sm font-medium text-on-primary outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
+              className="h-11 md:h-9 cursor-pointer rounded-lg bg-secondary px-3 text-sm font-medium text-on-primary outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Apply
+              {applyLabel}
             </button>
           </div>
         </div>
