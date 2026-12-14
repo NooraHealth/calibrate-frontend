@@ -23,6 +23,13 @@ describe("ProgressBand", () => {
     expect(dots().map((x) => x.dataset.reached)).toEqual(["true", "false", "false"]);
   });
 
+  it("paints a reached dot to the edge of its border, so the gradient is not tiled into a square", () => {
+    render(<ProgressBand done={30} total={100} />);
+    const reached = dots()[0];
+    expect(reached.dataset.reached).toBe("true");
+    expect(reached.style.backgroundOrigin).toBe("border-box");
+  });
+
   it("is full at the end, with all dots reached", () => {
     render(<ProgressBand done={10} total={10} />);
     expect(fills()).toEqual(["100%", "100%", "100%", "100%"]);

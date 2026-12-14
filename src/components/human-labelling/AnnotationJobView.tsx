@@ -1968,7 +1968,7 @@ function AnnotateView({
                 leftHasOwnPadding={itemPaneHasOwnPadding(data.task.type)}
                 rightRef={evaluatorsPaneRef}
                 rightFolded={folds.questionsFolded}
-                initialRightPercent={skin ? 34 : undefined}
+                initialRightPercent={skin ? 25 : undefined}
                 onToggleRightFolded={
                   skin
                     ? () => folds.setQuestionsFolded(!folds.questionsFolded)

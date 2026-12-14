@@ -66,7 +66,7 @@ export function ProgressBand({ done, total }: { done: number; total: number }) {
                 className="block h-2.5 w-2.5 rounded-full border-2 border-transparent"
                 style={
                   reached
-                    ? { background: gradient }
+                    ? { backgroundImage: gradient, backgroundOrigin: "border-box" }
                     : {
                         background: `linear-gradient(#fff, #fff) padding-box, ${gradient} border-box`,
                       }
