@@ -1,3 +1,7 @@
+## December 2026
+
+- Raters on ticket comparison jobs can now mark two responses as similar and answer the questions once for both, with the differing words shown when the responses are not close enough to treat as the same ([#26](https://github.com/NooraHealth/calibrate-frontend/pull/26))
+
 ## November 2026
 
 - The Monitoring tab no longer shows a score card or a table column for an evaluator that has been taken off the agent, and its scores still appear in each trace's own window ([#913](https://github.com/ARTPARK-SAHAI-ORG/calibrate-frontend/pull/913))
