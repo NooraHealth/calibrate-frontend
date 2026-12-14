@@ -16,7 +16,7 @@ const colour = (name: string) => `var(--noora-${name})`;
 export function ProgressBand({ done, total }: { done: number; total: number }) {
   const percent = total > 0 ? Math.min(100, (done * 100) / total) : 0;
   return (
-    <div className="relative mb-6 md:mb-7 h-1 shrink-0">
+    <div data-progress-band className="relative mb-6 md:mb-7 h-1 shrink-0">
       <div
         role="progressbar"
         aria-label="Cases done"

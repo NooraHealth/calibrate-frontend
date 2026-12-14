@@ -1969,6 +1969,7 @@ function AnnotateView({
                 rightRef={evaluatorsPaneRef}
                 rightFolded={folds.questionsFolded}
                 initialRightPercent={skin ? 25 : undefined}
+                alignToProgressBand={skin}
                 onToggleRightFolded={
                   skin
                     ? () => folds.setQuestionsFolded(!folds.questionsFolded)

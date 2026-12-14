@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import { fireEvent, render, screen } from "@/test-utils";
-import { JobItemColumns } from "../JobItemColumns";
+import { JobItemColumns, percentUnderBand } from "../JobItemColumns";
 
 const KEY = "calibrate:labelling-right-column-width";
 
@@ -143,6 +143,66 @@ describe("JobItemColumns", () => {
       const rightRef = draw("conversation", false, { folded: true, onToggle: jest.fn() });
       expect(rightRef.current).not.toHaveClass("md:hidden");
       expect(screen.queryByRole("button", { name: /questions/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("aligning under the progress band", () => {
+    const rect = (left: number, width: number) =>
+      ({ left, width, right: left + width, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    it("works out the width that starts the column under the 75 percent dot", () => {
+      // band 0 to 800, so the dot is at 600; the row ends at 780 and is 760 wide
+      expect(percentUnderBand({ left: 0, width: 800 }, { right: 780, width: 760 })).toBeCloseTo((180 / 760) * 100, 5);
+    });
+
+    it("keeps the width within the limits and gives nothing when there is nothing to measure", () => {
+      expect(percentUnderBand({ left: 0, width: 800 }, { right: 800, width: 100 })).toBe(70);
+      expect(percentUnderBand({ left: 0, width: 800 }, { right: 600, width: 1000 })).toBe(20);
+      expect(percentUnderBand({ left: 0, width: 0 }, { right: 10, width: 10 })).toBeNull();
+      expect(percentUnderBand({ left: 0, width: 10 }, { right: 10, width: 0 })).toBeNull();
+    });
+
+    function drawAligned() {
+      const band = document.createElement("div");
+      band.setAttribute("data-progress-band", "");
+      band.getBoundingClientRect = () => rect(0, 800);
+      document.body.appendChild(band);
+      const rightRef = createRef<HTMLDivElement>();
+      const view = render(
+        <JobItemColumns
+          taskType="conversation"
+          canResize
+          leftHasOwnPadding={false}
+          left={<p>the item</p>}
+          right={<p>the evaluators</p>}
+          rightRef={rightRef}
+          initialRightPercent={25}
+          alignToProgressBand
+        />,
+      );
+      const row = screen.getByText("the item").closest("[data-tutorial]")!.parentElement!.parentElement!;
+      row.getBoundingClientRect = () => rect(20, 760);
+      return { band, rightRef, row, view };
+    }
+
+    afterEach(() => document.querySelectorAll("[data-progress-band]").forEach((n) => n.remove()));
+
+    it("moves the column under the dot on a resize, until a width is saved or dragged", () => {
+      const { rightRef } = drawAligned();
+      fireEvent(window, new Event("resize"));
+      expect(parseFloat(widthOf(rightRef.current)!)).toBeCloseTo((180 / 760) * 100, 3);
+
+      fireEvent.mouseDown(screen.getByRole("separator"), { button: 0, clientX: 500 });
+      fireEvent.mouseUp(document);
+      fireEvent(window, new Event("resize"));
+      expect(widthOf(rightRef.current)).not.toBe("");
+    });
+
+    it("leaves a saved width alone", () => {
+      window.localStorage.setItem(KEY, "55");
+      const { rightRef } = drawAligned();
+      fireEvent(window, new Event("resize"));
+      expect(widthOf(rightRef.current)).toBe("55%");
     });
   });
 });
