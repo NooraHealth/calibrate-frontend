@@ -90,4 +90,17 @@ describe("useMouseDrag", () => {
     expect(onMove).not.toHaveBeenCalled();
     expect(onRelease).not.toHaveBeenCalled();
   });
+
+  it("stops text being selected during a drag and gives selection back after, even if unmounted mid-drag", () => {
+    const { result, unmount } = renderHook(() => useMouseDrag());
+    press(result.current, jest.fn());
+    expect(document.body.style.userSelect).toBe("none");
+    up();
+    expect(document.body.style.userSelect).toBe("");
+
+    press(result.current, jest.fn());
+    expect(document.body.style.userSelect).toBe("none");
+    unmount();
+    expect(document.body.style.userSelect).toBe("");
+  });
 });

@@ -53,8 +53,8 @@ describe("ProgressBand", () => {
   it("names a reached dot by its thank-you and an unreached one by what is left", () => {
     render(<ProgressBand done={3} total={10} />);
     expect(screen.getByRole("img", { name: "🌱 A quarter done" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "🎈 Yet to pop: 2 more cases to go" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "🚀 Yet to launch: 5 more cases to go" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "🎈 Yet to pop: 2 more cases to halfway" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "🚀 Yet to launch: 5 more cases to three quarters" })).toBeInTheDocument();
   });
 
   it("fades a dot until it is reached", () => {

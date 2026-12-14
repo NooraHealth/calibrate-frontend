@@ -26,7 +26,17 @@ export function useMouseDrag() {
       e.preventDefault();
       stopListening.current?.();
 
+      // Safari starts selecting text under a drag unless told not to, which
+      // also stops the move events it sends to the page.
+      const body = document.body.style;
+      const previousSelect = body.userSelect;
+      const previousWebkitSelect = body.getPropertyValue("-webkit-user-select");
+      body.userSelect = "none";
+      body.setProperty("-webkit-user-select", "none");
+
       const remove = () => {
+        body.userSelect = previousSelect;
+        body.setProperty("-webkit-user-select", previousWebkitSelect);
         document.removeEventListener("mousemove", onMove);
         document.removeEventListener("mouseup", up);
         stopListening.current = null;

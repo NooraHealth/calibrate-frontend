@@ -20,6 +20,7 @@ For the team:
 - Progress: on a ticket job a labeller answers, `ProgressBand` replaces the green "Cases done" bar and the plain brand stripe. Each of the four colour segments fills over 25 percent of cases done; dots at 25, 50 and 75 percent hold a gradient between the two neighbouring colours and carry the same message as the toast once reached. Unreached dots are faded and say "Yet to sprout / pop / launch: N more cases to go" (`milestoneDotMessage`). The "n of N cases" label sits under the end of the fill. Other labelling jobs keep the green bar.
 - Toasts: `useMilestoneToasts` shows one sonner toast (bottom centre) when completed cases cross 25, 50, 75 or 100 percent. It never fires on load (the first count is the baseline), shows only the highest milestone if one save crosses several, and remembers each milestone once per job in this browser (`calibrate:labelling-milestones:<job uuid>`). Copy lives in `src/lib/noora/milestones.ts`.
 - Filter: every group in the case-list filter starts folded, headers say "None chosen" or "N chosen", a group with ticks opens itself, and an opened group scrolls inside 150px.
+- Dividers: every draggable divider (`ResizeHandle`) has a wider invisible grab area, and `useMouseDrag` turns text selection off while dragging (needed in Safari). Unreached dots now name their target, for example "15 more cases to three quarters".
 - Width: `JobItemColumns` takes `initialRightPercent`; ticket jobs pass 25 (was 40), so the column starts under the 75 percent dot. A width saved by dragging still wins.
 
 ## v0.6.5 (not released)

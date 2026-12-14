@@ -83,10 +83,10 @@ describe("milestones", () => {
   });
 
   it("words an unreached dot as what is left, and a reached one as the thank-you", () => {
-    expect(milestoneDotMessage(at(25), 0, 4)).toBe("🌰 Yet to sprout: 1 more case to go");
-    expect(milestoneDotMessage(at(50), 0, 10)).toBe("🎈 Yet to pop: 5 more cases to go");
-    expect(milestoneDotMessage(at(75), 1, 4)).toBe("🚀 Yet to launch: 2 more cases to go");
-    expect(milestoneDotMessage(at(100), 3, 4)).toBe("🏁 Yet to finish: 1 more case to go");
+    expect(milestoneDotMessage(at(25), 0, 4)).toBe("🌰 Yet to sprout: 1 more case to a quarter");
+    expect(milestoneDotMessage(at(50), 0, 10)).toBe("🎈 Yet to pop: 5 more cases to halfway");
+    expect(milestoneDotMessage(at(75), 1, 4)).toBe("🚀 Yet to launch: 2 more cases to three quarters");
+    expect(milestoneDotMessage(at(100), 3, 4)).toBe("🏁 Yet to finish: 1 more case to the end");
     expect(milestoneDotMessage(at(25), 1, 4)).toBe("🌱 A quarter done");
     expect(casesToMilestone(at(50), 9, 10)).toBe(0);
   });
