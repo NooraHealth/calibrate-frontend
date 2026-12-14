@@ -171,9 +171,10 @@ describe("TicketCaseList", () => {
     expect(chipRow()).toBeNull();
     const panel = await openPanel(user);
     expect(within(panel).getByText("Filter cases")).toBeInTheDocument();
-    // Condition starts folded; the other two start open.
-    expect(within(panel).queryByRole("group", { name: "Condition" })).toBeNull();
-    await expand(user, "Condition");
+    // Every group starts folded.
+    for (const name of ["Condition", "Country", "Emergency and escalation"])
+      expect(within(panel).queryByRole("group", { name })).toBeNull();
+    for (const name of ["Condition", "Country", "Emergency and escalation"]) await expand(user, name);
     for (const name of ["Condition", "Country", "Emergency and escalation"])
       expect(within(panel).getByRole("group", { name })).toBeInTheDocument();
     for (const box of within(panel).getAllByRole("checkbox"))
@@ -185,7 +186,7 @@ describe("TicketCaseList", () => {
   it("shows how many cases carry each choice", async () => {
     const { user } = setup();
     const panel = await openPanel(user);
-    await expand(user, "Condition");
+    for (const g of ["Condition", "Country", "Emergency and escalation"]) await expand(user, g);
     const count = (name: RegExp) => within(within(panel).getByRole("checkbox", { name })).getByText(/^\d+$/);
     expect(count(/^India/)).toHaveTextContent("2");
     expect(count(/^Nepal/)).toHaveTextContent("1");
@@ -366,11 +367,13 @@ describe("TicketCaseList", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
     await openPanel(user);
+    await expand(user, "Country");
     expect(screen.getByRole("checkbox", { name: /^Nepal/ })).toHaveAttribute("aria-checked", "false");
     await tick(user, "Country", /^Nepal/);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     await openPanel(user);
+    await expand(user, "Country");
     expect(screen.getByRole("checkbox", { name: /^Nepal/ })).toHaveAttribute("aria-checked", "false");
     await tick(user, "Country", /^Nepal/);
     await user.click(document.body);
@@ -451,12 +454,14 @@ describe("TicketCaseList", () => {
     expect(screen.getByRole("button", { name: "Remove filter unknown_code" })).toBeInTheDocument();
   });
 
-  it("starts the Condition group folded, and its header toggles aria-expanded", async () => {
+  it("starts every group folded, and a header toggles aria-expanded", async () => {
     const { user } = setup();
     await openPanel(user);
     expect(header("Condition")).toHaveAttribute("aria-expanded", "false");
+    expect(header("Country")).toHaveAttribute("aria-expanded", "false");
+    expect(header("Emergency and escalation")).toHaveAttribute("aria-expanded", "false");
+    await user.click(header("Country"));
     expect(header("Country")).toHaveAttribute("aria-expanded", "true");
-    expect(header("Emergency and escalation")).toHaveAttribute("aria-expanded", "true");
     expect(screen.queryByRole("checkbox", { name: /^Hypertension/ })).toBeNull();
     await user.click(header("Condition"));
     expect(header("Condition")).toHaveAttribute("aria-expanded", "true");
@@ -464,7 +469,7 @@ describe("TicketCaseList", () => {
     await user.click(header("Condition"));
     expect(header("Condition")).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("checkbox", { name: /^Hypertension/ })).toBeNull();
-    // Country can be folded too.
+    // Country can be folded again.
     await user.click(header("Country"));
     expect(screen.queryByRole("group", { name: "Country" })).toBeNull();
   });
@@ -491,19 +496,47 @@ describe("TicketCaseList", () => {
   it("shows how many choices are ticked in a group on its header", async () => {
     const { user } = setup();
     await openPanel(user);
-    const pill = (name: string) => within(header(name)).queryByText(/^\d+$/);
-    expect(pill("Country")).toBeNull();
+    const note = (name: string) => within(header(name)).getByText(/chosen$/);
+    expect(note("Country")).toHaveTextContent("None chosen");
     await tick(user, "Country", /^India/);
-    expect(pill("Country")).toHaveTextContent("1");
+    expect(note("Country")).toHaveTextContent("1 chosen");
     await tick(user, "Country", /^Nepal/);
-    expect(pill("Country")).toHaveTextContent("2");
-    expect(pill("Emergency and escalation")).toBeNull();
+    expect(note("Country")).toHaveTextContent("2 chosen");
+    expect(note("Emergency and escalation")).toHaveTextContent("None chosen");
     await tick(user, "Emergency and escalation", /^Escalated/);
-    expect(pill("Emergency and escalation")).toHaveTextContent("1");
+    expect(note("Emergency and escalation")).toHaveTextContent("1 chosen");
     await tick(user, "Country", /^Nepal/);
-    expect(pill("Country")).toHaveTextContent("1");
+    expect(note("Country")).toHaveTextContent("1 chosen");
     await tick(user, "Country", /^India/);
-    expect(pill("Country")).toBeNull();
+    expect(note("Country")).toHaveTextContent("None chosen");
+  });
+
+  it("opens a group with ticks already applied and leaves the others folded", async () => {
+    const user = setupUser();
+    render(
+      <TicketCaseList
+        rows={rows}
+        shown={rows}
+        filters={{ ...NO_CASE_FILTERS, countries: ["India"] }}
+        onFiltersChange={jest.fn()}
+        currentUuid={null}
+        onSelect={jest.fn()}
+        folded={false}
+        onFoldedChange={jest.fn()}
+      />,
+    );
+    await openPanel(user);
+    expect(header("Country")).toHaveAttribute("aria-expanded", "true");
+    expect(within(header("Country")).getByText("1 chosen")).toBeInTheDocument();
+    expect(header("Condition")).toHaveAttribute("aria-expanded", "false");
+    expect(header("Emergency and escalation")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("scrolls an opened group inside its own capped height", async () => {
+    const { user } = setup();
+    await openPanel(user);
+    await expand(user, "Condition");
+    expect(screen.getByRole("group", { name: "Condition" })).toHaveClass("max-h-[150px]", "overflow-y-auto");
   });
 
   describe("live option counts", () => {
@@ -513,7 +546,7 @@ describe("TicketCaseList", () => {
     it("recounts the other groups within what is ticked, and dims an option with no cases", async () => {
       const { user } = setup();
       await openPanel(user);
-      await expand(user, "Condition");
+      for (const g of ["Condition", "Country", "Emergency and escalation"]) await expand(user, g);
       expect(countOf(/^Antenatal care/)).toHaveTextContent("1");
       expect(screen.getByRole("checkbox", { name: /^Antenatal care/ })).not.toHaveClass("opacity-50");
       await tick(user, "Country", /^Nepal/);
@@ -567,7 +600,7 @@ describe("TicketCaseList", () => {
     await openPanel(user);
     expect(screen.queryByRole("group", { name: "Condition" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Country" })).toBeNull();
-    expect(screen.getByRole("group", { name: "Emergency and escalation" })).toBeInTheDocument();
+    expect(header("Emergency and escalation")).toBeInTheDocument();
   });
 
   it("jumps to the search box on /, but not while typing somewhere else", async () => {
@@ -708,6 +741,7 @@ describe("flagged cases", () => {
     const user = setupUser();
     render(<Held currentUuid="a" onSelect={jest.fn()} data={flaggedRows} />);
     await user.click(screen.getByRole("button", { name: /Filter/ }));
+    await user.click(screen.getByRole("button", { name: /Emergency and escalation/ }));
     const group = screen.getByRole("button", { name: /Emergency and escalation/ }).closest("div") as HTMLElement;
     const flagged = within(group.parentElement as HTMLElement).getByRole("checkbox", { name: /^Flagged/ });
     expect(flagged).toHaveAccessibleName(/1$/);

@@ -26,6 +26,7 @@ export function JobItemColumns({
   rightRef,
   rightFolded = false,
   onToggleRightFolded,
+  initialRightPercent,
 }: {
   taskType: string;
   canResize: boolean;
@@ -35,13 +36,15 @@ export function JobItemColumns({
   rightRef: Ref<HTMLDivElement>;
   rightFolded?: boolean;
   onToggleRightFolded?: () => void;
+  /** Where the questions column opens when this browser has no saved width. A ticket job passes a narrower one. */
+  initialRightPercent?: number;
 }) {
   const canFold = canResize && onToggleRightFolded !== undefined;
   const folded = canFold && rightFolded;
   const isSpeech = taskType === "stt" || taskType === "tts";
   const { percent, startDrag } = useSavedColumnWidth(
     WIDTH_KEY,
-    isSpeech ? 50 : 40,
+    initialRightPercent ?? (isSpeech ? 50 : 40),
     MIN_PERCENT,
     MAX_PERCENT,
   );

@@ -8,6 +8,7 @@ function draw(
   taskType: string,
   canResize: boolean,
   fold?: { folded: boolean; onToggle: () => void },
+  initialRightPercent?: number,
 ) {
   const rightRef = createRef<HTMLDivElement>();
   render(
@@ -20,6 +21,7 @@ function draw(
       rightRef={rightRef}
       rightFolded={fold?.folded}
       onToggleRightFolded={fold?.onToggle}
+      initialRightPercent={initialRightPercent}
     />,
   );
   return rightRef;
@@ -48,6 +50,17 @@ describe("JobItemColumns", () => {
       expect(widthOf(rightRef.current)).toBe(width);
     },
   );
+
+  it("opens at the narrower width a ticket job asks for", () => {
+    const rightRef = draw("conversation", true, undefined, 34);
+    expect(widthOf(rightRef.current)).toBe("34%");
+  });
+
+  it("still opens at the width saved in this browser when a narrower default is asked for", () => {
+    window.localStorage.setItem(KEY, "45");
+    const rightRef = draw("conversation", true, undefined, 34);
+    expect(widthOf(rightRef.current)).toBe("45%");
+  });
 
   it("opens at the width saved in this browser", () => {
     window.localStorage.setItem(KEY, "45");

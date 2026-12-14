@@ -11,6 +11,17 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.6 (not released)
+
+Slack note: Three small changes to the ticket page. The four-colour band under the top row now fills in as you finish cases, with a small dot at a quarter, half and three quarters that shows a short thank-you when you point at it. You also get a thank-you message at the bottom of the screen when you pass each of those points and when you finish. In the case list, the filter now opens with every section folded, so it no longer covers the list. And the questions column opens a little narrower; you can still drag it, and a width you chose before stays as it is.
+
+For the team:
+
+- Progress: on a ticket job a labeller answers, `ProgressBand` replaces the green "Cases done" bar and the plain brand stripe. Each of the four colour segments fills over 25 percent of cases done; dots at 25, 50 and 75 percent hold a gradient between the two neighbouring colours and carry the same message as the toast. Other labelling jobs keep the green bar.
+- Toasts: `useMilestoneToasts` shows one sonner toast (bottom centre) when completed cases cross 25, 50, 75 or 100 percent. It never fires on load (the first count is the baseline), shows only the highest milestone if one save crosses several, and remembers each milestone once per job in this browser (`calibrate:labelling-milestones:<job uuid>`). Copy lives in `src/lib/noora/milestones.ts`.
+- Filter: every group in the case-list filter starts folded, headers say "None chosen" or "N chosen", a group with ticks opens itself, and an opened group scrolls inside 150px.
+- Width: `JobItemColumns` takes `initialRightPercent`; ticket jobs pass 34 (was 40). A width saved by dragging still wins.
+
 ## v0.6.5 (not released)
 
 Slack note: Two small things and one new option. There is now a small clipboard button next to "Ticket n of N" that copies the full ticket ID. When a chat summary or profile summary is missing, the note says so in italics instead of looking like real text. And under the questions there is a new tick box, "See something wrong? Or this ticket can't be rated?". Tick it and write a reason (the reason is required): the questions turn grey and become optional, and the case counts as finished once the reason is saved. Flagged cases show a small flag in the list and can be found with the new Flagged choice in the filter.
