@@ -12,15 +12,15 @@ name: Changelog
 # step below reads its first line to decide whether this month already has a
 # heading, so a title there would give every merge its own duplicate heading.
 
-# pull_request_target, not pull_request, so a merged pull request opened from
-# someone else's fork gets its line too. On pull_request, GitHub runs the copy of
-# this file from the pull request itself and hands the run no secrets, so the
-# push at the end has nothing to push with. pull_request_target runs the copy
-# already on main, which nobody outside can change, so the secrets are there.
-# That is only safe because the checkout below takes main and this job never runs
-# the pull request's code.
+# pull_request, not pull_request_target. GitHub refuses pull_request_target on a
+# public repository unless an organisation admin sets an Actions policy for it,
+# and the run then fails at startup with no jobs, which is the failure email this
+# file used to send on every merge. Noora's pull requests come from branches in
+# this repository, never from outside forks, so on pull_request the run gets the
+# secrets it needs and the trigger is allowed by default. Do not switch it back
+# unless pull requests from forks have to be handled again.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
     branches: [main]
 
@@ -31,12 +31,14 @@ concurrency: changelog
 jobs:
   append:
     # Anyone who forks this repo gets a copy of this file. The repository check
-    # keeps it from writing to their changelog and pushing to their main.
+    # keeps it from writing to their changelog and pushing to their main. It
+    # names the Noora repository, so the upstream copy of this file no longer
+    # runs here and this one no longer runs upstream.
     #
     # The merged check matters more here than it looks: closed also fires when
     # someone closes a pull request without merging it, which anyone can do to
     # their own at any time.
-    if: github.event.pull_request.merged && github.repository == 'ARTPARK-SAHAI-ORG/calibrate-frontend'
+    if: github.event.pull_request.merged && github.repository == 'NooraHealth/calibrate-frontend'
     runs-on: ubuntu-latest
     permissions:
       contents: write
