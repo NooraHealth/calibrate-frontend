@@ -66,5 +66,5 @@ export function useSavedColumnWidth(
     [storageKey, min, max, side, beginDrag],
   );
 
-  return { percent, startDrag };
+  return { percent, setPercent, startDrag };
 }

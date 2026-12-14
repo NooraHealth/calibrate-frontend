@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { ResizeHandle } from "@/components/test-results/shared";
 import { useSavedColumnWidth } from "@/hooks/useSavedColumnWidth";
@@ -8,6 +9,29 @@ import { PaneFoldButton } from "./PaneFoldButton";
 const WIDTH_KEY = "calibrate:labelling-right-column-width";
 const MIN_PERCENT = 20;
 const MAX_PERCENT = 70;
+
+/** How far across the progress band the questions column starts. */
+const BAND_ALIGN_FRACTION = 0.75;
+
+/** The questions column's width, as a percentage of the row, that puts its left
+ *  edge under the 75 percent dot of the band. Null when nothing is measurable. */
+export function percentUnderBand(
+  band: { left: number; width: number },
+  row: { right: number; width: number },
+): number | null {
+  if (band.width <= 0 || row.width <= 0) return null;
+  const edge = band.left + band.width * BAND_ALIGN_FRACTION;
+  const percent = ((row.right - edge) / row.width) * 100;
+  return Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, percent));
+}
+
+const hasSavedWidth = () => {
+  try {
+    return window.localStorage.getItem(WIDTH_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * The item on the left and the evaluators on the right of a labelling job,
@@ -26,6 +50,8 @@ export function JobItemColumns({
   rightRef,
   rightFolded = false,
   onToggleRightFolded,
+  initialRightPercent,
+  alignToProgressBand = false,
 }: {
   taskType: string;
   canResize: boolean;
@@ -35,16 +61,47 @@ export function JobItemColumns({
   rightRef: Ref<HTMLDivElement>;
   rightFolded?: boolean;
   onToggleRightFolded?: () => void;
+  /** Where the questions column opens when this browser has no saved width. A ticket job passes a narrower one. */
+  initialRightPercent?: number;
+  /** Open the questions column with its left edge under the band's 75 percent dot, wherever the window is sized. A saved or dragged width wins. */
+  alignToProgressBand?: boolean;
 }) {
   const canFold = canResize && onToggleRightFolded !== undefined;
   const folded = canFold && rightFolded;
   const isSpeech = taskType === "stt" || taskType === "tts";
-  const { percent, startDrag } = useSavedColumnWidth(
+  const { percent, setPercent, startDrag } = useSavedColumnWidth(
     WIDTH_KEY,
-    isSpeech ? 50 : 40,
+    initialRightPercent ?? (isSpeech ? 50 : 40),
     MIN_PERCENT,
     MAX_PERCENT,
   );
+
+  const leftRef = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
+
+  useEffect(() => {
+    if (!alignToProgressBand || !canResize) return;
+    const row = leftRef.current?.parentElement;
+    const band = document.querySelector("[data-progress-band]");
+    if (!row || !band) return;
+    const align = () => {
+      if (dragged.current || hasSavedWidth()) return;
+      const next = percentUnderBand(
+        band.getBoundingClientRect(),
+        row.getBoundingClientRect(),
+      );
+      if (next !== null) setPercent(next);
+    };
+    align();
+    window.addEventListener("resize", align);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align);
+    observer?.observe(row);
+    return () => {
+      window.removeEventListener("resize", align);
+      observer?.disconnect();
+    };
+  }, [alignToProgressBand, canResize, setPercent]);
 
   const leftWidth = canResize
     ? "md:flex-1 md:min-w-0"
@@ -58,6 +115,7 @@ export function JobItemColumns({
   return (
     <>
       <div
+        ref={leftRef}
         className={`${leftWidth} md:min-h-0 md:overflow-y-auto px-4 md:px-6 ${
           leftHasOwnPadding ? "pb-4 md:pb-6" : "py-4 md:py-6"
         }`}
@@ -70,7 +128,12 @@ export function JobItemColumns({
         </div>
       </div>
       {canResize && !folded && (
-        <ResizeHandle onMouseDown={startDrag} label="Resize the columns" />
+        <ResizeHandle
+          onMouseDown={(e) => {
+            dragged.current = true;
+            startDrag(e);
+          }} label="Resize the columns"
+        />
       )}
       {folded && (
         <div className="hidden w-14 shrink-0 justify-center border-l border-border bg-background p-2 md:flex">

@@ -28,6 +28,8 @@ import {
   writeAnswerDraft,
 } from "@/lib/answerDraft";
 import { JobItemColumns } from "./JobItemColumns";
+import { ProgressBand } from "./ProgressBand";
+import { useMilestoneToasts } from "@/hooks/useMilestoneToasts";
 import {
   getBinaryColor,
   getBinaryDescription,
@@ -234,18 +236,6 @@ function requiredOnly(evaluators: Evaluator[]): Evaluator[] {
 
 function hasFieldValue(f?: FieldValue): boolean {
   return !!f && f.value !== undefined && f.value !== null && f.value !== "";
-}
-
-/** The four Noora Health colours, in a thin bar under the top row. */
-function BrandStripe() {
-  return (
-    <div aria-hidden className="mb-4 md:mb-6 flex h-1 shrink-0">
-      <span className="flex-1 bg-[var(--noora-pink)]" />
-      <span className="flex-1 bg-[var(--noora-blue)]" />
-      <span className="flex-1 bg-[var(--noora-green)]" />
-      <span className="flex-1 bg-[var(--noora-orange)]" />
-    </div>
-  );
 }
 
 function GreenBar({
@@ -1044,6 +1034,12 @@ function AnnotateView({
   const itemsDone = items.filter(
     (it) => statusByItem.get(it.uuid) === "completed",
   ).length;
+  useMilestoneToasts({
+    jobUuid: data.job.uuid,
+    done: itemsDone,
+    total: items.length,
+    enabled: skin,
+  });
 
   // Labels whose reasoning box is empty, marked red after a save was
   // refused. Emptied as soon as the annotator starts typing in one.
@@ -1694,7 +1690,7 @@ function AnnotateView({
           </div>
         </header>
       )}
-      {skin && <BrandStripe />}
+      {skin && <ProgressBand done={itemsDone} total={items.length} />}
       <main
         className={
           isAdmin
@@ -1702,7 +1698,7 @@ function AnnotateView({
             : `flex-1 min-h-0 flex flex-col overflow-hidden border border-border rounded-xl mx-4 md:mx-6 mb-4 md:mb-6 noora:rounded-xl noora:border-outline-variant noora:bg-surface-lowest`
         }
       >
-        {!isAdmin && (
+        {!isAdmin && !skin && (
           <GreenBar
             label="Cases done"
             done={itemsDone}
@@ -1972,6 +1968,8 @@ function AnnotateView({
                 leftHasOwnPadding={itemPaneHasOwnPadding(data.task.type)}
                 rightRef={evaluatorsPaneRef}
                 rightFolded={folds.questionsFolded}
+                initialRightPercent={skin ? 25 : undefined}
+                alignToProgressBand={skin}
                 onToggleRightFolded={
                   skin
                     ? () => folds.setQuestionsFolded(!folds.questionsFolded)

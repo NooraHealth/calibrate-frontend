@@ -468,22 +468,22 @@ const choiceOf = (f: CaseFilters): PanelChoice => ({
 /**
  * One group of checkbox rows in the panel. Each row has a filled check mark box
  * when ticked, so a tick never rests on colour alone, and the number of cases
- * in the whole list that carry the choice on the right.
+ * in the whole list that carry the choice on the right. Every group starts
+ * folded and says how many choices are ticked; a group with ticks already
+ * applied opens by itself. An opened group scrolls inside its own height so
+ * the panel never takes over the case list.
  */
 function CheckGroup({
   label,
   options,
   onToggle,
-  defaultOpen = true,
 }: {
   label: string;
   options: { value: string; label: string; count: number; checked: boolean }[];
   onToggle: (value: string) => void;
-  /** A long group starts folded; it opens by itself when something in it is ticked. */
-  defaultOpen?: boolean;
 }) {
   const ticked = options.filter((o) => o.checked).length;
-  const [open, setOpen] = useState(defaultOpen || ticked > 0);
+  const [open, setOpen] = useState(ticked > 0);
   return (
     <div className="border-b border-outline-variant pb-1 last:border-b-0">
       <button
@@ -507,14 +507,12 @@ function CheckGroup({
           <path d="M9 6l6 6-6 6" />
         </svg>
         <span className="flex-1">{label}</span>
-        {ticked > 0 && (
-          <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold leading-4 text-on-primary">
-            {ticked}
-          </span>
-        )}
+        <span className="shrink-0 text-xs font-normal text-on-surface-variant">
+          {ticked > 0 ? `${ticked} chosen` : "None chosen"}
+        </span>
       </button>
       {open && (
-        <div role="group" aria-label={label} className="pb-1">
+        <div role="group" aria-label={label} className="max-h-[150px] overflow-y-auto pb-1">
           {options.map((o) => (
             <button
               key={o.value}
@@ -645,7 +643,7 @@ function FilterPanel({
           </div>
           <div
             data-testid="filter-panel-body"
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
+            className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3"
           >
             {countries.length > 0 && (
               <CheckGroup
@@ -676,7 +674,6 @@ function FilterPanel({
             {conditions.length > 0 && (
               <CheckGroup
                 label="Condition"
-                defaultOpen={false}
                 options={conditions.map(([code, name]) => ({
                   value: code,
                   label: name,
