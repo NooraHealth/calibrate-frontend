@@ -11,6 +11,17 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
+## v0.6.7 (not released)
+
+Slack note: When a ticket has two different responses, you now see the question "Do you see these two responses as similar?" with a switch. If you turn it on, you answer the questions once and the same answers are saved for both responses. When the wording is very close you see one response, and "See what differs between the two" shows both with the changed words underlined. When the responses differ a lot, both stay on screen with the differences underlined.
+
+For the team:
+
+- New `src/lib/similarResponses.ts`: `wordSimilarity` (twice the words shared in order over all words, 0 to 1), `diffTexts` (marks the words each text lacks), `responseToShow` (the response with more words, Response 1 on a tie), `SIMILARITY_THRESHOLD` (0.85) and `SIMILAR_RESPONSE_NOTE`. It reads any script, including Devanagari.
+- `TicketItemPane` takes an optional `similar` prop. The switch is offered for every ticket with two responses that are not identical, in a rater's own view only. At 0.85 or more a single response is shown; below it both are shown with the differences underlined.
+- `AnnotationJobView` treats a ticket with the switch on like an identical one: only the shared questions are asked, Response 1 answers are copied to Response 2, and both comparison questions carry the note "Very similar responses, rated once". That note is what analysis reads to tell these tickets apart, and it is what restores the switch on a reload. Turning the switch off removes those notes and keeps the copied answers.
+- Identical responses behave exactly as before.
+
 ## v0.6.6 (not released)
 
 Slack note: Three small changes to the ticket page. The four-colour band under the top row now fills in as you finish cases, with a small dot at a quarter, half and three quarters that shows a short thank-you when you point at it. Dots you have not reached yet are faded and say how many cases are left, and "n of N cases" sits right under where the filled band ends. You also get a thank-you message at the bottom of the screen when you pass each of those points and when you finish. In the case list, the filter now opens with every section folded, so it no longer covers the list. And the questions column opens narrower, starting exactly under the 75 percent dot; you can still drag it, and a width you chose before stays as it is.
