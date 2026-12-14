@@ -70,6 +70,37 @@ export function milestoneMessage(
   return `${emoji} ${title}`;
 }
 
+/** Cases still to finish before a milestone is reached (never below zero). */
+export function casesToMilestone(
+  milestone: Milestone,
+  done: number,
+  total: number,
+): number {
+  return Math.max(0, Math.ceil((milestone.percent * total) / 100) - done);
+}
+
+const YET_TO_DO: Record<MilestonePercent, { emoji: string; text: string }> = {
+  25: { emoji: "🌰", text: "Yet to sprout" },
+  50: { emoji: "🎈", text: "Yet to pop" },
+  75: { emoji: "🚀", text: "Yet to launch" },
+  100: { emoji: "🏁", text: "Yet to finish" },
+};
+
+/** What a dot shows on hover: the thank-you once reached, otherwise a light
+ *  "yet to do" line with how many cases are left to get there. */
+export function milestoneDotMessage(
+  milestone: Milestone,
+  done: number,
+  total: number,
+): string {
+  if (milestoneReached(milestone, done, total)) {
+    return milestoneMessage(milestone, done, total);
+  }
+  const left = casesToMilestone(milestone, done, total);
+  const { emoji, text } = YET_TO_DO[milestone.percent];
+  return `${emoji} ${text}: ${left} more ${left === 1 ? "case" : "cases"} to go`;
+}
+
 /** Whether `done` of `total` has reached a milestone. */
 export function milestoneReached(
   milestone: Milestone,

@@ -50,11 +50,33 @@ describe("ProgressBand", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "3");
   });
 
-  it("names each dot by its milestone, reached or not", () => {
-    render(<ProgressBand done={1} total={10} />);
+  it("names a reached dot by its thank-you and an unreached one by what is left", () => {
+    render(<ProgressBand done={3} total={10} />);
     expect(screen.getByRole("img", { name: "🌱 A quarter done" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "🎉 Halfway there" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "⭐ Three quarters done" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "🎈 Yet to pop: 2 more cases to go" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "🚀 Yet to launch: 5 more cases to go" })).toBeInTheDocument();
+  });
+
+  it("fades a dot until it is reached", () => {
+    render(<ProgressBand done={3} total={10} />);
+    const [a, b] = dots();
+    expect(a.className).not.toContain("opacity-40");
+    expect(b.className).toContain("opacity-40");
+  });
+
+  it("puts the count right below where the filled band ends", () => {
+    render(<ProgressBand done={5} total={10} />);
+    const count = screen.getByTestId("band-count");
+    expect(count).toHaveTextContent("5 of 10 cases");
+    expect(count.style.left).toBe("50%");
+    expect(count.style.transform).toBe("translateX(-50%)");
+  });
+
+  it("keeps the count inside the band at the start and the end", () => {
+    const { rerender } = render(<ProgressBand done={0} total={10} />);
+    expect(screen.getByTestId("band-count").style.transform).toBe("translateX(-0%)");
+    rerender(<ProgressBand done={10} total={10} />);
+    expect(screen.getByTestId("band-count").style.transform).toBe("translateX(-100%)");
   });
 
   it("puts the dots at a quarter, half and three quarters, none at the ends", () => {
@@ -63,12 +85,9 @@ describe("ProgressBand", () => {
     expect(lefts).toEqual(["25%", "50%", "75%"]);
   });
 
-  it("shows the count on hover of the band and the milestone on hover of a dot", async () => {
+  it("shows the milestone line on hover of a dot", async () => {
     const user = setupUser();
     render(<ProgressBand done={3} total={8} />);
-    await user.hover(screen.getByRole("progressbar", { name: "Cases done" }));
-    expect(await screen.findByText("3 of 8 cases done")).toBeInTheDocument();
-    await user.unhover(screen.getByRole("progressbar", { name: "Cases done" }));
     await user.hover(screen.getByRole("img", { name: "🌱 A quarter done" }));
     expect(await screen.findAllByText("🌱 A quarter done")).not.toHaveLength(0);
   });

@@ -4,6 +4,8 @@ import {
   highestMilestoneCrossed,
   milestoneCopy,
   milestoneMessage,
+  milestoneDotMessage,
+  casesToMilestone,
   milestoneReached,
   milestonesCrossed,
 } from "../milestones";
@@ -78,5 +80,14 @@ describe("milestones", () => {
     expect(highestMilestoneCrossed(0, 3, 4)?.percent).toBe(75);
     expect(highestMilestoneCrossed(0, 4, 4)?.percent).toBe(100);
     expect(highestMilestoneCrossed(2, 2, 4)).toBeNull();
+  });
+
+  it("words an unreached dot as what is left, and a reached one as the thank-you", () => {
+    expect(milestoneDotMessage(at(25), 0, 4)).toBe("🌰 Yet to sprout: 1 more case to go");
+    expect(milestoneDotMessage(at(50), 0, 10)).toBe("🎈 Yet to pop: 5 more cases to go");
+    expect(milestoneDotMessage(at(75), 1, 4)).toBe("🚀 Yet to launch: 2 more cases to go");
+    expect(milestoneDotMessage(at(100), 3, 4)).toBe("🏁 Yet to finish: 1 more case to go");
+    expect(milestoneDotMessage(at(25), 1, 4)).toBe("🌱 A quarter done");
+    expect(casesToMilestone(at(50), 9, 10)).toBe(0);
   });
 });
