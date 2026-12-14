@@ -23,6 +23,14 @@ import {
 import { clearFinds, markFinds } from "@/lib/ticketHighlight";
 import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
 import { nooraVersionLabel } from "@/lib/noora/version";
+import { Tooltip } from "@/components/Tooltip";
+import {
+  diffTexts,
+  SIMILARITY_THRESHOLD,
+  responseToShow,
+  wordSimilarity,
+  type TextPiece,
+} from "@/lib/similarResponses";
 import {
   dayAndTime,
   dayHeading,
@@ -54,6 +62,15 @@ export const RESPONSES_TITLE_TWO = "Two responses to review for this query";
 export const RESPONSES_TITLE_ONE = "One response to review";
 export const RESPONSES_TITLE_SAME =
   "One response to review: both responses are exactly the same";
+export const RESPONSES_TITLE_SIMILAR = "One response to review for this query";
+export const SIMILAR_QUESTION = "Do you see these two responses as similar?";
+export const SIMILAR_TOOLTIP =
+  "Turn this on if the two responses say the same thing. You answer once and the same answers are saved for both";
+export const SIMILAR_SHOWING = "Showing the longer of the two. You answer once for both";
+export const SIMILAR_SEE_DIFF = "See what differs between the two";
+export const SIMILAR_HIDE_DIFF = "Hide the differences";
+export const SIMILAR_DIFF_NOTE =
+  "Words that differ are underlined. Your answers still apply to both";
 export const RESPONSES_FOOTER = "Translated to English (automatic)";
 
 const LAYOUT_KEY = "calibrate:ticket-responses-layout";
@@ -148,6 +165,7 @@ export function TicketItemPane({
   density = "comfortable",
   itemKey,
   nav,
+  similar,
 }: {
   payload: unknown;
   metadata?: { key: string; value: string }[] | null;
@@ -156,6 +174,8 @@ export function TicketItemPane({
   itemKey?: string;
   /** Where the reader is in the job and the two ways to move, drawn in the band's Overview line. */
   nav?: TicketNav;
+  /** The rater's answer to "Do you see these two responses as similar?". Left out, the question is never asked. */
+  similar?: { on: boolean; onChange: (on: boolean) => void };
 }) {
   const ticket = useMemo(
     () => parseTicket(payload, metadata),
@@ -386,9 +406,22 @@ export function TicketItemPane({
   const s = SPACING[density];
 
   // The two responses are drawn together in one box, at the place of the first.
+  const notes = responseNotes(ticket);
+  const identical = responsesAreIdentical(ticket);
+  const pair = similarPair(notes);
   const responses: ResponsesInfo = {
-    notes: responseNotes(ticket),
-    identical: responsesAreIdentical(ticket),
+    notes,
+    identical,
+    similar:
+      similar && !identical && pair
+        ? {
+            ...similar,
+            ...pair,
+            close:
+              wordSimilarity(pair.one.text, pair.two.text) >=
+              SIMILARITY_THRESHOLD,
+          }
+        : null,
   };
 
   return (
@@ -649,7 +682,55 @@ function FoldedEvents({
 }
 
 /** The candidate responses of the ticket, and whether the two say exactly the same. */
-type ResponsesInfo = { notes: TicketNote[]; identical: boolean };
+type ResponsesInfo = {
+  notes: TicketNote[];
+  identical: boolean;
+  /** Set only when the rater is to be asked whether the two are similar. */
+  similar: {
+    on: boolean;
+    onChange: (on: boolean) => void;
+    one: SimilarSide;
+    two: SimilarSide;
+    /** The two overlap enough to be shown as one. Below that, yes opens the differences instead. */
+    close: boolean;
+  } | null;
+};
+
+/** One response as the rater reads it first, with its note. */
+type SimilarSide = { label: string; text: string; note: TicketNote };
+
+/** Response 1 and Response 2 as read first (the English when there is one), or null unless both are there. */
+function similarPair(
+  notes: TicketNote[],
+): { one: SimilarSide; two: SimilarSide } | null {
+  const find = (label: string): SimilarSide | null => {
+    const note = notes.find((n) => n.label.trim() === label);
+    return note ? { label, text: note.english ?? note.text, note } : null;
+  };
+  const one = find("Response 1");
+  const two = find("Response 2");
+  return one && two ? { one, two } : null;
+}
+
+/** A first-read text with the words that differ underlined in pink. The text itself is never changed. */
+function MarkedText({ pieces }: { pieces: TextPiece[] }) {
+  return (
+    <>
+      {pieces.map((piece, i) =>
+        piece.changed ? (
+          <u
+            key={i}
+            className="decoration-[#DD3E77] decoration-2 underline-offset-2"
+          >
+            {piece.text}
+          </u>
+        ) : (
+          <span key={i}>{piece.text}</span>
+        ),
+      )}
+    </>
+  );
+}
 
 function Events({
   events,
@@ -741,7 +822,31 @@ function ResponsesBox({
   s: Spacing;
 }) {
   const [layout, setLayout] = useState(readLayout);
-  const shown = responses.identical ? [responses.notes[0]] : responses.notes;
+  const [showDiff, setShowDiff] = useState(false);
+  const similar = responses.similar;
+  const answeredYes = similar !== null && similar.on;
+  const merged = answeredYes && similar.close;
+  // Far apart: the differences are the only view, so nothing is hidden.
+  const diffOnly = answeredYes && !similar.close;
+  // The differences are only for the rater who said yes; turning it off puts them away.
+  const [diffFor, setDiffFor] = useState(answeredYes);
+  if (diffFor !== answeredYes) {
+    setDiffFor(answeredYes);
+    if (!answeredYes) setShowDiff(false);
+  }
+  const diff = useMemo(
+    () =>
+      similar && (showDiff || diffOnly)
+        ? diffTexts(similar.one.text, similar.two.text)
+        : null,
+    [similar, showDiff, diffOnly],
+  );
+  const single = similar && merged ? responseToShow(similar.one, similar.two) : null;
+  const shown = single
+    ? [(single as SimilarSide).note]
+    : responses.identical
+      ? [responses.notes[0]]
+      : responses.notes;
   const choose = (next: ResponsesLayout) => {
     setLayout(next);
     try {
@@ -750,7 +855,9 @@ function ResponsesBox({
       // Not remembered; it still works for this visit.
     }
   };
-  const title = responses.identical
+  const title = merged
+    ? RESPONSES_TITLE_SIMILAR
+    : responses.identical
     ? RESPONSES_TITLE_SAME
     : shown.length === 1
       ? RESPONSES_TITLE_ONE
@@ -777,7 +884,7 @@ function ResponsesBox({
       aria-label={title}
       className="rounded-xl border border-border bg-background p-3 noora:border-[#383838]/15"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <i
           aria-hidden
           className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#DD3E77]"
@@ -788,7 +895,34 @@ function ResponsesBox({
         >
           {title}
         </h3>
-        {shown.length > 1 && (
+        {similar && (
+          <Tooltip content={SIMILAR_TOOLTIP} position="top">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-[#00607F]">
+                {SIMILAR_QUESTION}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={similar.on}
+                aria-label={SIMILAR_QUESTION}
+                data-testid="ticket-similar-switch"
+                onClick={() => similar.onChange(!similar.on)}
+                className={`relative h-6 w-10 shrink-0 cursor-pointer rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-secondary ${
+                  similar.on ? "bg-[#00607F]" : "bg-[#B9B5B0]"
+                }`}
+              >
+                <span
+                  aria-hidden
+                  className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                    similar.on ? "translate-x-4" : ""
+                  }`}
+                />
+              </button>
+            </div>
+          </Tooltip>
+        )}
+        {shown.length > 1 && !answeredYes && (
           <div
             role="group"
             aria-label="Layout of the responses"
@@ -799,6 +933,44 @@ function ResponsesBox({
           </div>
         )}
       </div>
+      {answeredYes && similar && diff && (
+        <>
+          <p className="mt-3 text-xs text-muted-foreground">{SIMILAR_DIFF_NOTE}</p>
+          <div
+            data-testid="ticket-similar-diff"
+            className="mt-2 flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4"
+          >
+            {[
+              { side: similar.one, pieces: diff.a },
+              { side: similar.two, pieces: diff.b },
+            ].map(({ side: r, pieces }) => (
+              <div key={r.label} data-testid="ticket-similar-diff-response" className="min-w-0">
+                <span
+                  className={`inline-block rounded-full bg-[#E3F4FB] font-medium text-[#00607F] ${s.pill} text-xs`}
+                >
+                  {r.label}
+                </span>
+                <div
+                  data-ticket-bubble
+                  className={`mt-2 border ${s.bubble} ${MSE_SURFACE}`}
+                >
+                  <p className={`${s.body} whitespace-pre-wrap break-words text-foreground`}>
+                    <MarkedText pieces={pieces} />
+                  </p>
+                  {r.note.english !== null && (
+                    <p
+                      className={`mt-2 border-t border-border pt-2 ${s.body} whitespace-pre-wrap break-words text-muted-foreground`}
+                    >
+                      {r.note.text}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {!diffOnly && (
       <div className={`mt-3 ${side ? "flex flex-col md:grid md:grid-cols-2 md:gap-4" : "flex flex-col"}`}>
         {shown.map((n, i) => (
           <div
@@ -818,6 +990,11 @@ function ResponsesBox({
             >
               {responses.identical ? "Response 1 and Response 2" : n.label}
             </span>
+            {merged && (
+              <span className="ml-2 text-xs text-muted-foreground">
+                {SIMILAR_SHOWING}
+              </span>
+            )}
             <div
               data-ticket-bubble
               className={`mt-2 border ${s.bubble} ${MSE_SURFACE}`}
@@ -840,6 +1017,17 @@ function ResponsesBox({
           </div>
         ))}
       </div>
+      )}
+      {merged && (
+        <button
+          type="button"
+          data-testid="ticket-similar-diff-toggle"
+          onClick={() => setShowDiff((v) => !v)}
+          className="mt-3 cursor-pointer text-sm text-[#00607F] underline outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+        >
+          {showDiff ? SIMILAR_HIDE_DIFF : SIMILAR_SEE_DIFF}
+        </button>
+      )}
       {shown.some((n) => n.english !== null) && (
         <p
           data-testid="ticket-responses-footer"

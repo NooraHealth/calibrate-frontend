@@ -57,6 +57,7 @@ import {
   ticketRowSummary,
   parseTicket,
   responsesAreIdentical,
+  responseNotes,
   ticketTitle,
 } from "@/lib/ticketView";
 import { TicketCaseList, type CaseRow } from "./TicketCaseList";
@@ -73,6 +74,12 @@ import {
   sameResponseOption,
   sharedQuestionName,
 } from "@/lib/identicalResponses";
+import {
+  planSimilarOff,
+  planSimilarOn,
+  similarFromAnswers,
+} from "./similarAnswers";
+import { SIMILAR_RESPONSE_NOTE } from "@/lib/similarResponses";
 import { useTicketDensity, type TicketDensity } from "@/hooks/useTicketDensity";
 import { JobSettingsMenu } from "./JobSettingsMenu";
 import Image from "next/image";
@@ -868,10 +875,57 @@ function AnnotateView({
     }
     return m;
   }, [hasTickets, data.items]);
+  // A ticket with both responses that are not the same can still be answered
+  // once, when the rater switches that on.
+  const similarOfferedByItem = useMemo(() => {
+    const m = new Map<string, boolean>();
+    if (!hasTickets) return m;
+    for (const it of data.items) {
+      const t = parseTicket(it.payload, it.metadata);
+      if (!t || responsesAreIdentical(t)) continue;
+      const labels = responseNotes(t).map((n) => n.label.trim());
+      m.set(
+        it.uuid,
+        labels.includes("Response 1") && labels.includes("Response 2"),
+      );
+    }
+    return m;
+  }, [hasTickets, data.items]);
   const identicalPlan = useMemo(() => planIdentical(evaluators), [evaluators]);
-  const sameOptionFor = (ev: Evaluator) => {
+  const [similarByItem, setSimilarByItem] = useState<Record<string, boolean>>(
+    () =>
+      similarFromAnswers(
+        fields,
+        data.items.map((it) => it.uuid),
+        identicalPlan.compare,
+      ),
+  );
+  const [pendingSimilar, setPendingSimilar] = useState<{
+    itemId: string;
+    next: Record<FieldKey, FieldValue>;
+  } | null>(null);
+  // The note the comparison questions carry when an item is answered once, or
+  // undefined when it is answered as usual.
+  const sharedNoteFor = (itemId: string): string | undefined =>
+    identicalByItem.get(itemId)
+      ? SAME_RESPONSE_NOTE
+      : !isAdmin &&
+          similarOfferedByItem.get(itemId) &&
+          similarByItem[itemId]
+        ? SIMILAR_RESPONSE_NOTE
+        : undefined;
+  // The answer saved on a comparison question when the responses are shared. For two
+  // similar responses (not identical ones) a rubric with no "same response" choice
+  // falls back to its "Equivalent" choice, so the note can still be saved and the
+  // item can be finished.
+  const sameOptionFor = (ev: Evaluator, similar = false) => {
     const type = drawableOutputType(ev);
-    return type ? sameResponseOption(stepOptions(ev, type)) : null;
+    if (!type) return null;
+    const options = stepOptions(ev, type);
+    return (
+      sameResponseOption(options) ??
+      (similar ? (options.find((o) => /^\s*equivalent\s*$/i.test(o.label)) ?? null) : null)
+    );
   };
   const evaluatorsFor = useCallback(
     (itemId: string) => evaluatorsForItem(evaluators, itemById.get(itemId)),
@@ -884,12 +938,13 @@ function AnnotateView({
       requiredOnly(evaluatorsFor(itemId)).filter(
         (ev) =>
           !(
-            identicalByItem.get(itemId) &&
+            sharedNoteFor(itemId) &&
             identicalPlan.compare.includes(ev.uuid) &&
-            !sameOptionFor(ev)
+            !sameOptionFor(ev, sharedNoteFor(itemId) === SIMILAR_RESPONSE_NOTE)
           ),
       ),
-    [evaluatorsFor, identicalByItem, identicalPlan],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [evaluatorsFor, identicalByItem, identicalPlan, similarByItem, similarOfferedByItem, isAdmin],
   );
 
   // Shared answered / dirty checks, so the submit guard, the navigate guard,
@@ -1078,7 +1133,8 @@ function AnnotateView({
     const colon = key.indexOf(":");
     const itemId = key.slice(0, colon);
     const evId = key.slice(colon + 1);
-    const mirrorId = identicalByItem.get(itemId)
+    const sharedNote = sharedNoteFor(itemId);
+    const mirrorId = sharedNote
       ? identicalPlan.mirrors.get(evId)
       : undefined;
     setFields((prev) => {
@@ -1097,14 +1153,39 @@ function AnnotateView({
         // The comparison questions say the responses cannot be compared.
         for (const cmpId of identicalPlan.compare) {
           const cmp = evaluators.find((e) => e.uuid === cmpId);
-          const opt = cmp ? sameOptionFor(cmp) : null;
+          const opt = cmp
+            ? sameOptionFor(cmp, sharedNote === SIMILAR_RESPONSE_NOTE)
+            : null;
           const k = fieldKey(itemId, cmpId);
           if (opt && !hasFieldValue(prev[k]))
-            next[k] = apply(k, { value: opt.value, comment: SAME_RESPONSE_NOTE });
+            next[k] = apply(k, { value: opt.value, comment: sharedNote });
         }
       }
       return next;
     });
+  };
+
+  const setSimilar = (itemId: string, on: boolean) => {
+    if (!on) {
+      setSimilarByItem((p) => ({ ...p, [itemId]: false }));
+      setFields((prev) => planSimilarOff(prev, itemId, identicalPlan.compare));
+      return;
+    }
+    const { next, replaces } = planSimilarOn(
+      fields,
+      itemId,
+      identicalPlan,
+      (cmpId) => {
+        const cmp = evaluators.find((e) => e.uuid === cmpId);
+        return (cmp ? sameOptionFor(cmp, true) : null)?.value;
+      },
+    );
+    if (replaces) {
+      setPendingSimilar({ itemId, next });
+      return;
+    }
+    setSimilarByItem((p) => ({ ...p, [itemId]: true }));
+    setFields(next);
   };
 
   /** Labels on this item that require reasoning, differ from what is saved,
@@ -1980,6 +2061,14 @@ function AnnotateView({
                     item={currentItem}
                     taskType={data.task.type}
                     ticketDensity={ticketDensity}
+                    similar={
+                      !isAdmin && similarOfferedByItem.get(currentItem.uuid)
+                        ? {
+                            on: !!similarByItem[currentItem.uuid],
+                            onChange: (on) => setSimilar(currentItem.uuid, on),
+                          }
+                        : undefined
+                    }
                     ticketNav={{
                       position: skin ? shownPos + 1 : currentIndex + 1,
                       total: skin ? shown.length : total,
@@ -2005,9 +2094,10 @@ function AnnotateView({
                     commentsEnabled={commentsEnabled}
                     missingAnswerKeys={missingAnswerKeys}
                     identicalPlan={
-                      identicalByItem.get(currentItem.uuid)
-                        ? identicalPlan
-                        : null
+                      sharedNoteFor(currentItem.uuid) ? identicalPlan : null
+                    }
+                    similarShared={
+                      sharedNoteFor(currentItem.uuid) === SIMILAR_RESPONSE_NOTE
                     }
                     previewAnswerUuid={previewAnswerUuid}
                     reasonsStillNeeded={
@@ -2074,6 +2164,20 @@ function AnnotateView({
           onStart={startTutorial}
         />
       )}
+      <ConfirmDialog
+        isOpen={pendingSimilar !== null}
+        onClose={() => setPendingSimilar(null)}
+        onConfirm={() => {
+          if (pendingSimilar) {
+            setSimilarByItem((p) => ({ ...p, [pendingSimilar.itemId]: true }));
+            setFields(pendingSimilar.next);
+          }
+          setPendingSimilar(null);
+        }}
+        title="Use one set of answers?"
+        message="Your answers for Response 2 and the comparison will be replaced by your answers for Response 1"
+        confirmText="Replace"
+      />
       <ConfirmDialog
         isOpen={leavePrompt.isPrompting}
         onClose={leavePrompt.stay}
@@ -2158,9 +2262,11 @@ export function ItemPane({
   taskType,
   ticketDensity,
   ticketNav,
+  similar,
 }: {
   item: Item;
   taskType: Task["type"];
+  similar?: { on: boolean; onChange: (on: boolean) => void };
   ticketDensity?: TicketDensity;
   ticketNav?: TicketNav;
 }) {
@@ -2175,6 +2281,7 @@ export function ItemPane({
         density={ticketDensity}
         itemKey={item.uuid}
         nav={ticketNav}
+        similar={similar}
       />
     );
   if (taskType === "stt") return <SttItemPane payload={payload} />;
@@ -2256,6 +2363,7 @@ function EvaluatorsPane({
   missingReasoningKeys,
   missingAnswerKeys,
   identicalPlan,
+  similarShared,
   previewAnswerUuid,
   reasonsStillNeeded,
   stepper,
@@ -2267,6 +2375,8 @@ function EvaluatorsPane({
   evaluators: Evaluator[];
   /** Set when the ticket's two responses are the same: Response 2 and the comparison are not asked. */
   identicalPlan: IdenticalPlan | null;
+  /** With `identicalPlan`: the rater chose to answer once, rather than the responses being the same. */
+  similarShared?: boolean;
   item: Item;
   fields: Record<FieldKey, FieldValue>;
   setField: (key: FieldKey, partial: Partial<FieldValue>) => void;
@@ -2398,8 +2508,9 @@ function EvaluatorsPane({
         />
         {identicalPlan && (
           <InfoNote>
-            Response 1 and Response 2 are exactly the same, so you answer once.
-            The same answers are saved for both.
+            {similarShared
+              ? "You said the two responses are similar, so you answer once. The same answers are saved for both"
+              : "Response 1 and Response 2 are exactly the same, so you answer once. The same answers are saved for both."}
           </InfoNote>
         )}
         {cannotRate?.value.on && (
