@@ -11,7 +11,15 @@ How we release:
 
 Each entry has a note written for raters and the team, short enough to paste into Slack.
 
-## v0.6.7 (not released)
+## v0.6.8 (not released)
+
+Slack note: The switch on tickets with two different responses now reads "Use one review for both", and once it is on the review says "One review applies to both". Nothing else changes: you still see the same response text, and turning it on still saves the same answers for both responses.
+
+For the team:
+
+- Strings only: `SIMILAR_QUESTION` in `TicketItemPane.tsx` and the note in `EvaluatorsPane` (`AnnotationJobView.tsx`). Saved answers, the "Very similar responses, rated once" note and the reload logic are untouched.
+
+## v0.6.7
 
 Slack note: When a ticket has two different responses, you now see the question "Do you see these two responses as similar?" with a switch. If you turn it on, you answer the questions once and the same answers are saved for both responses. When the wording is very close you see one response, and "See what differs between the two" shows both with the changed words underlined. When the responses differ a lot, both stay on screen with the differences underlined.
 

@@ -63,7 +63,7 @@ export const RESPONSES_TITLE_ONE = "One response to review";
 export const RESPONSES_TITLE_SAME =
   "One response to review: both responses are exactly the same";
 export const RESPONSES_TITLE_SIMILAR = "One response to review for this query";
-export const SIMILAR_QUESTION = "Do you see these two responses as similar?";
+export const SIMILAR_QUESTION = "Use one review for both";
 export const SIMILAR_TOOLTIP =
   "Turn this on if the two responses say the same thing. You answer once and the same answers are saved for both";
 export const SIMILAR_SHOWING = "Showing the longer of the two. You answer once for both";
@@ -174,7 +174,7 @@ export function TicketItemPane({
   itemKey?: string;
   /** Where the reader is in the job and the two ways to move, drawn in the band's Overview line. */
   nav?: TicketNav;
-  /** The rater's answer to "Do you see these two responses as similar?". Left out, the question is never asked. */
+  /** The rater's answer to "Use one review for both". Left out, the question is never asked. */
   similar?: { on: boolean; onChange: (on: boolean) => void };
 }) {
   const ticket = useMemo(

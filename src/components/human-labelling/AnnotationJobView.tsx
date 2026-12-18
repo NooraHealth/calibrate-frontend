@@ -2509,7 +2509,7 @@ function EvaluatorsPane({
         {identicalPlan && (
           <InfoNote>
             {similarShared
-              ? "You said the two responses are similar, so you answer once. The same answers are saved for both"
+              ? "One review applies to both. The same answers are saved for both"
               : "Response 1 and Response 2 are exactly the same, so you answer once. The same answers are saved for both."}
           </InfoNote>
         )}

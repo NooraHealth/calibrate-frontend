@@ -1,7 +1,6 @@
 /**
  * Two responses that are not exactly the same but say almost the same thing.
- * When their wording overlaps enough, the rater is asked whether they see the two
- * as similar. Answering yes means the rater answers once, and the page saves the
+ * When their wording overlaps enough, the rater is offered a switch, "Use one review for both". Turning it on means the rater answers once, and the page saves the
  * same answers for both responses (the same way it does for identical responses).
  *
  * Everything here is pure: how alike two texts are, which words differ, and which

@@ -73,7 +73,7 @@ describe("TicketItemPane similar responses", () => {
     const sw = screen.getByTestId("ticket-similar-switch");
     expect(sw).toHaveAttribute("role", "switch");
     expect(sw).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Do you see these two responses as similar?")).toBeInTheDocument();
+    expect(screen.getByText("Use one review for both")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Layout of the responses" })).toBeInTheDocument();
     expect(screen.getByTestId("ticket-responses-title")).toHaveTextContent(RESPONSES_TITLE_TWO);
     expect(screen.getAllByTestId("ticket-response")).toHaveLength(2);
