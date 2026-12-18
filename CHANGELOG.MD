@@ -1,5 +1,6 @@
 ## December 2026
 
+- Labellers reviewing a ticket can now answer a case one step at a time with a single main button, tap the usual reasons for a low rating, and pick another case from a list that opens on the side ([#29](https://github.com/NooraHealth/calibrate-frontend/pull/29))
 - In the ticket review, answering Yes to the symptoms question now asks which symptoms or concerns were reported and requires an answer ([#27](https://github.com/NooraHealth/calibrate-frontend/pull/27))
 - The switch for two similar ticket responses now reads "Use one review for both", which makes it clearer that one set of answers is saved for both responses ([#28](https://github.com/NooraHealth/calibrate-frontend/pull/28))
 - Raters on ticket comparison jobs can now mark two responses as similar and answer the questions once for both, with the differing words shown when the responses are not close enough to treat as the same ([#26](https://github.com/NooraHealth/calibrate-frontend/pull/26))
