@@ -670,7 +670,7 @@ describe("the compact head of the review page", () => {
     expect(timeline.querySelector("ol")).not.toHaveClass("overflow-x-auto");
     // The tabs keep to the card.
     const info = within(details).getByTestId("ticket-info");
-    expect(info).toHaveClass("mt-3");
+    expect(info).toHaveClass("mt-4");
     expect(info.className).not.toMatch(/-mx-/);
   });
 

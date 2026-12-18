@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, CSSProperties } from "react";
+import { ResizeHandle } from "@/components/test-results/shared";
+import { useSavedColumnWidth } from "@/hooks/useSavedColumnWidth";
 import confetti from "canvas-confetti";
 import { publicFetch } from "@/lib/publicFetch";
 import { evaluatorFitsItem } from "@/lib/labellingItem";
@@ -227,6 +229,9 @@ type LoadState =
   | { status: "ok"; data: JobResponse }
   | { status: "not_found" }
   | { status: "error"; message: string };
+
+/** Where the review page keeps the width of its questions column. */
+const REVIEW_COLUMN_KEY = "calibrate:review-questions-width";
 
 type FieldKey = string;
 type FieldValue = { value: unknown; comment: string };
@@ -821,6 +826,8 @@ function AnnotateView({
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   // The list of cases is a drawer the top bar opens.
   const [casesOpen, setCasesOpen] = useState(false);
+  // How wide the questions column is on the review page, remembered in this browser.
+  const reviewColumns = useSavedColumnWidth(REVIEW_COLUMN_KEY, 32, 22, 60);
   // Which stage of the open case the questions panel is on. Null until the
   // panel has worked out where this case starts (its first stage with anything
   // left), and again whenever another case is opened.
@@ -2198,10 +2205,13 @@ function AnnotateView({
                     {itemPane}
                   </div>
                 </div>
+                {/* The divider the reader drags to give the ticket or the questions more room. */}
+                <ResizeHandle onMouseDown={reviewColumns.startDrag} label="Resize the columns" />
                 <div
                   ref={evaluatorsPaneRef}
                   data-testid="review-questions"
-                  className="flex flex-col border-t border-[#E0D9D1] bg-white md:w-[440px] md:shrink-0 md:min-h-0 md:border-l md:border-t-0"
+                  style={{ "--right-column-width": `${reviewColumns.percent}%` } as CSSProperties}
+                  className="flex flex-col border-t border-[#E0D9D1] bg-white md:w-[var(--right-column-width)] md:shrink-0 md:min-h-0 md:border-t-0"
                 >
                   {evaluatorsPane}
                 </div>

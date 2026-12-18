@@ -266,7 +266,7 @@ describe("the top bar of a ticket review", () => {
     expect(screen.getByTestId("case-prev")).toBeEnabled();
   });
 
-  it("lays the ticket and the questions out as two fixed columns with nothing to fold", async () => {
+  it("lays the ticket and the questions out as two columns with a divider to drag and nothing to fold", async () => {
     await open();
     expect(
       within(screen.getByTestId("review-reading")).getByTestId("ticket-pane"),
@@ -278,7 +278,16 @@ describe("the top bar of a ticket review", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Hide cases/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Hide questions/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    // The questions column takes its width from the divider, and starts at 32 percent.
+    expect(screen.getByRole("separator", { name: "Resize the columns" })).toBeInTheDocument();
+    expect(screen.getByTestId("review-questions").style.getPropertyValue("--right-column-width")).toBe("32%");
+  });
+
+  it("remembers the width of the questions column in this browser", async () => {
+    window.localStorage.setItem("calibrate:review-questions-width", "45");
+    await open();
+    expect(screen.getByTestId("review-questions").style.getPropertyValue("--right-column-width")).toBe("45%");
+    window.localStorage.removeItem("calibrate:review-questions-width");
   });
 
   it("marks a completed job beside the title", async () => {
