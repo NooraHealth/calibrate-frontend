@@ -6,6 +6,13 @@ import {
   type BinaryScaleEntryLike,
 } from "@/lib/binaryLabels";
 import { SHARED_SECTION } from "@/lib/identicalResponses";
+import {
+  isSymptomsQuestion,
+  reasoningModeFor,
+  SYMPTOMS_BOX_LABEL,
+  SYMPTOMS_BOX_NEEDED,
+  SYMPTOMS_BOX_PLACEHOLDER,
+} from "@/lib/symptomsQuestion";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import type {
   ReasoningMode,
@@ -218,7 +225,14 @@ export function buildSteps(args: {
         : stepOptions(ev, outputType),
       value,
       comment: typeof f?.comment === "string" ? f.comment : "",
-      reasoningMode: ev.reasoning_mode ?? "optional",
+      reasoningMode: reasoningModeFor(ev, value),
+      ...(isSymptomsQuestion(ev.name)
+        ? {
+            reasonLabel: SYMPTOMS_BOX_LABEL,
+            reasonPlaceholder: SYMPTOMS_BOX_PLACEHOLDER,
+            reasonNeededText: SYMPTOMS_BOX_NEEDED,
+          }
+        : {}),
       reasonNeeded: value !== null && args.reasonPending.has(key),
       missing: args.missing.has(key),
       optional: ev.is_optional === true,

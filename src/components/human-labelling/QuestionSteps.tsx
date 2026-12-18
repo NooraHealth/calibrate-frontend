@@ -287,13 +287,13 @@ function StepRow({
             <div className="mt-3 flex flex-col gap-1.5">
               {step.reasoningMode === "required" && (
                 <label htmlFor={reasonId} className="text-sm text-[#6B655C]">
-                  Reason (required)
+                  {step.reasonLabel ?? "Reason (required)"}
                 </label>
               )}
               <textarea
                 id={reasonId}
                 aria-label={step.reasoningMode === "required" ? undefined : "Reason"}
-                placeholder="Why did you choose this?"
+                placeholder={step.reasonPlaceholder ?? "Why did you choose this?"}
                 value={step.comment}
                 onChange={(e) => onComment(step.key, e.target.value)}
                 className={`min-h-[72px] w-full resize-y rounded-[10px] border-0 px-3.5 py-2.5 text-sm text-[#383838] outline-none focus-visible:ring-2 focus-visible:ring-[#00607F] ${
@@ -301,7 +301,9 @@ function StepRow({
                 }`}
               />
               {step.reasonNeeded && (
-                <span className="text-sm text-[#9C1F18]">A reason is needed</span>
+                <span className="text-sm text-[#9C1F18]">
+                  {step.reasonNeededText ?? "A reason is needed"}
+                </span>
               )}
             </div>
           )}
