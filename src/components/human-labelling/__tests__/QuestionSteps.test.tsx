@@ -343,4 +343,26 @@ describe("QuestionSteps", () => {
     setup();
     expect(screen.getByText("Saves as you go")).toBeInTheDocument();
   });
+  it("words the box of a question that asks for symptoms", () => {
+    setup({
+      steps: [
+        step({
+          key: "s",
+          value: true,
+          reasoningMode: "required",
+          reasonNeeded: true,
+          reasonLabel: "Which symptoms or concerns were reported?",
+          reasonPlaceholder: "e.g. fever, bleeding, baby not feeding",
+          reasonNeededText: "Write the symptoms before you save",
+        }),
+      ],
+      currentKey: "s",
+    });
+    expect(screen.getByLabelText("Which symptoms or concerns were reported?")).toHaveAttribute(
+      "placeholder",
+      "e.g. fever, bleeding, baby not feeding",
+    );
+    expect(screen.getByText("Write the symptoms before you save")).toBeInTheDocument();
+    expect(screen.queryByText("A reason is needed")).not.toBeInTheDocument();
+  });
 });

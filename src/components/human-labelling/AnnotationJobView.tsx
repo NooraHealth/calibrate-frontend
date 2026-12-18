@@ -80,6 +80,7 @@ import {
   similarFromAnswers,
 } from "./similarAnswers";
 import { SIMILAR_RESPONSE_NOTE } from "@/lib/similarResponses";
+import { isSymptomsQuestion, reasoningModeFor } from "@/lib/symptomsQuestion";
 import { useTicketDensity, type TicketDensity } from "@/hooks/useTicketDensity";
 import { JobSettingsMenu } from "./JobSettingsMenu";
 import Image from "next/image";
@@ -1133,6 +1134,15 @@ function AnnotateView({
     const colon = key.indexOf(":");
     const itemId = key.slice(0, colon);
     const evId = key.slice(colon + 1);
+    // Symptoms are written only on Yes: moving to No leaves nothing behind.
+    const target = evaluators.find((e) => e.uuid === evId);
+    if (
+      target &&
+      isSymptomsQuestion(target.name) &&
+      partial.value !== undefined &&
+      partial.value !== true
+    )
+      partial = { ...partial, comment: "" };
     const sharedNote = sharedNoteFor(itemId);
     const mirrorId = sharedNote
       ? identicalPlan.mirrors.get(evId)
@@ -1201,7 +1211,7 @@ function AnnotateView({
       .filter((ev) => {
         const f = fields[fieldKey(itemId, ev.uuid)];
         return (
-          ev.reasoning_mode === "required" &&
+          reasoningModeFor(ev, f?.value) === "required" &&
           fieldDirty(itemId, ev) &&
           hasFieldValue(f) &&
           !(f?.comment ?? "").trim()
@@ -1384,7 +1394,11 @@ function AnnotateView({
           const next = new Set(prev);
           for (const ev of evaluatorsFor(currentItem.uuid)) {
             const k = fieldKey(currentItem.uuid, ev.uuid);
-            if (k in sent && ev.reasoning_mode === "required" && !sent[k].comment.trim())
+            if (
+              k in sent &&
+              reasoningModeFor(ev, sent[k].value) === "required" &&
+              !sent[k].comment.trim()
+            )
               next.add(k);
             else next.delete(k);
           }
@@ -1600,7 +1614,7 @@ function AnnotateView({
                 {
                   uuid: ev.uuid,
                   outputType,
-                  reasoningMode: ev.reasoning_mode ?? "optional",
+                  reasoningMode: reasoningModeFor(ev, undefined),
                   trueLabel: getBinaryLabel(
                     ev.output_config?.scale ?? null,
                     true,
@@ -2784,7 +2798,7 @@ function EvaluatorsPane({
               }
               comment={typeof f?.comment === "string" ? f.comment : ""}
               reasoningMissing={missingReasoningKeys.has(k)}
-              reasoningMode={ev.reasoning_mode ?? "optional"}
+              reasoningMode={reasoningModeFor(ev, f?.value)}
               onValueChange={(v) => setField(k, { value: v })}
               onCommentChange={(s) => setField(k, { comment: s })}
               trueLabel={trueLabel}

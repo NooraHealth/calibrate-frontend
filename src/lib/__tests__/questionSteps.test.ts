@@ -127,6 +127,27 @@ describe("buildSteps", () => {
     });
     expect(s.help).not.toBeNull();
   });
+  it("words the symptoms question's box for symptoms and asks for it on Yes only", () => {
+    const symptoms: StepEvaluator = { ...binary, name: "Symptoms or concerns reported by the user" };
+    const yes = run({ questions: [{ ev: symptoms, outputType: "binary" }] });
+    expect(yes).toMatchObject({
+      reasoningMode: "required",
+      reasonLabel: "Which symptoms or concerns were reported?",
+      reasonPlaceholder: "e.g. fever, bleeding, baby not feeding",
+      reasonNeededText: "Write the symptoms before you save",
+    });
+    const no = run({
+      questions: [{ ev: symptoms, outputType: "binary" }],
+      field: () => ({ value: false, comment: "" }),
+    });
+    expect(no.reasoningMode).toBe("hidden");
+  });
+  it("leaves the wording of every other question's box unset", () => {
+    const s = run();
+    expect(s.reasonLabel).toBeUndefined();
+    expect(s.reasonPlaceholder).toBeUndefined();
+    expect(s.reasonNeededText).toBeUndefined();
+  });
   it("puts a question under the heading the team gave it", () => {
     const named: StepEvaluator = { ...binary, name: "Response 2 – Communication quality" };
     expect(run({ questions: [{ ev: named, outputType: "binary" }] }).section).toBe("Response 2");

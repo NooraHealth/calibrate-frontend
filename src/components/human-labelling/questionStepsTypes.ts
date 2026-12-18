@@ -24,6 +24,11 @@ export type Step = {
   value?: boolean | number | null;
   comment: string;
   reasoningMode: ReasoningMode;
+  /** Wording of the comment box when a question asks for something more specific than a reason. */
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+  /** The line under an empty required box. */
+  reasonNeededText?: string;
   /** An answer is saved but the reason that is required is still empty. */
   reasonNeeded: boolean;
   /** The question was left blank when Next case was pressed: drawn red. */
