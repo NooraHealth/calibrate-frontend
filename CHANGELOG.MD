@@ -1,5 +1,6 @@
 ## December 2026
 
+- In the ticket review, answering Yes to the symptoms question now asks which symptoms or concerns were reported and requires an answer ([#27](https://github.com/NooraHealth/calibrate-frontend/pull/27))
 - The switch for two similar ticket responses now reads "Use one review for both", which makes it clearer that one set of answers is saved for both responses ([#28](https://github.com/NooraHealth/calibrate-frontend/pull/28))
 - Raters on ticket comparison jobs can now mark two responses as similar and answer the questions once for both, with the differing words shown when the responses are not close enough to treat as the same ([#26](https://github.com/NooraHealth/calibrate-frontend/pull/26))
 
