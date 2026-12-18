@@ -108,7 +108,7 @@ let fetchMock: jest.Mock;
 const posts = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST");
 const bodyOf = (n: number) => JSON.parse((posts()[n][1] as RequestInit).body as string);
 const SWITCH = { name: "similar switch" };
-const INFO = /You said the two responses are similar, so you answer once/;
+const INFO = /One review applies to both/;
 
 const open = async (item: unknown = different, annotations: unknown[] = [], mode: "public" | "public-readonly" = "public") => {
   fetchMock.mockImplementation((_u: string, init?: RequestInit) =>

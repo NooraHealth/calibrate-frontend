@@ -20,9 +20,16 @@ For the team:
 - New `src/lib/symptomsQuestion.ts`: finds the question by its name and gives the comment box of that one question a mode that follows the answer (required on Yes, hidden on No or before an answer). Every other question keeps the mode its label was given.
 - The symptoms are saved as the comment of the answer, the same field every question's reason uses, so nothing changes in the backend and exports read it from there. Changing the answer from Yes to No clears the text.
 - The rule reads the question by name in whatever job is open, so jobs already running get the box too, not only new ones. An answer saved before this release keeps its Yes with no symptoms and is not asked again unless the rater changes it. The wording of the box (`reasonLabel`, `reasonPlaceholder`, `reasonNeededText`) is carried on the step in `buildSteps`.
-- Numbering: v0.6.8 is the label rename on the similar-responses switch. If this ships first, v0.6.8 is skipped.
 
-## v0.6.7 (not released)
+## v0.6.8 (not released)
+
+Slack note: The switch on tickets with two different responses now reads "Use one review for both", and once it is on the review says "One review applies to both". Nothing else changes: you still see the same response text, and turning it on still saves the same answers for both responses.
+
+For the team:
+
+- Strings only: `SIMILAR_QUESTION` in `TicketItemPane.tsx` and the note in `EvaluatorsPane` (`AnnotationJobView.tsx`). Saved answers, the "Very similar responses, rated once" note and the reload logic are untouched.
+
+## v0.6.7
 
 Slack note: When a ticket has two different responses, you now see the question "Do you see these two responses as similar?" with a switch. If you turn it on, you answer the questions once and the same answers are saved for both responses. When the wording is very close you see one response, and "See what differs between the two" shows both with the changed words underlined. When the responses differ a lot, both stay on screen with the differences underlined.
 
