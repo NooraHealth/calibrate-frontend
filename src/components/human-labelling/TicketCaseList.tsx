@@ -73,6 +73,8 @@ function StatusBar({ status }: { status: CaseStatus }) {
   );
 }
 
+const NOTHING_TO_FOLD = () => {};
+
 /**
  * The list of cases on the left of a ticket job, in the style of the standalone
  * safety viewer: one row per ticket with what the user first wrote, its
@@ -80,6 +82,12 @@ function StatusBar({ status }: { status: CaseStatus }) {
  * `/`), narrowed to the cases still to do, and folded away with the "Hide cases"
  * button into a narrow rail. Each row has a button that copies the ticket's ID.
  * On a phone it sits above the ticket behind an "All cases" button.
+ *
+ * With `variant="drawer"` it is the inside of the cases drawer instead: it
+ * fills the drawer, is always drawn on every width, and has no heading, no
+ * "Hide cases" button and no "All cases" button, since the drawer has its own
+ * heading and close button. The drawer is the named part of the page, so the
+ * list is then a plain block rather than a second "List of cases".
  */
 export function TicketCaseList({
   rows,
@@ -90,6 +98,7 @@ export function TicketCaseList({
   onSelect,
   folded,
   onFoldedChange,
+  variant = "column",
 }: {
   /** Every case in the job. */
   rows: CaseRow[];
@@ -99,9 +108,24 @@ export function TicketCaseList({
   onFiltersChange: (filters: CaseFilters) => void;
   currentUuid: string | null;
   onSelect: (uuid: string) => void;
-  folded: boolean;
-  onFoldedChange: (folded: boolean) => void;
-}) {
+} & (
+  | {
+      /** The fixed column on the left of the page. */
+      variant?: "column";
+      folded: boolean;
+      onFoldedChange: (folded: boolean) => void;
+    }
+  | {
+      /** The inside of the cases drawer, which cannot be folded. */
+      variant: "drawer";
+      folded?: boolean;
+      onFoldedChange?: (folded: boolean) => void;
+    }
+)) {
+  const inDrawer = variant === "drawer";
+  // A drawer has nothing to fold, so both are left alone there.
+  const isFolded = !inDrawer && folded === true;
+  const setFolded = (inDrawer ? undefined : onFoldedChange) ?? NOTHING_TO_FOLD;
   const [phoneOpen, setPhoneOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -157,13 +181,13 @@ export function TicketCaseList({
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (typingInto(e.target)) return;
       e.preventDefault();
-      onFoldedChange(false);
+      setFolded(false);
       setPhoneOpen(true);
       searchRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onFoldedChange]);
+  }, [setFolded]);
 
   // Keep the case being read in view. Moves only the list, never the page.
   useEffect(() => {
@@ -177,37 +201,46 @@ export function TicketCaseList({
   }, [currentUuid, shown.length]);
 
   // Written out in full so Tailwind can see every class.
-  const panelClass = `${phoneOpen ? "flex" : "hidden"} ${folded ? "md:hidden" : "md:flex"}`;
+  const panelClass = inDrawer
+    ? "flex"
+    : `${phoneOpen ? "flex" : "hidden"} ${isFolded ? "md:hidden" : "md:flex"}`;
+  const Root = inDrawer ? "div" : "nav";
   return (
-    <nav
-      aria-label="List of cases"
-      data-tutorial="case-list"
+    <Root
+      aria-label={inDrawer ? undefined : "List of cases"}
+      data-tutorial={inDrawer ? undefined : "case-list"}
       data-testid="ticket-case-list"
-      className={`relative shrink-0 border-b md:border-b-0 md:border-r border-border bg-surface-low md:flex md:flex-col md:min-h-0 ${
-        folded ? "md:w-14" : "md:w-80"
-      }`}
+      className={
+        inDrawer
+          ? "flex h-full min-h-0 w-full flex-col"
+          : `relative shrink-0 border-b md:border-b-0 md:border-r border-border bg-surface-low md:flex md:flex-col md:min-h-0 ${
+              isFolded ? "md:w-14" : "md:w-80"
+            }`
+      }
     >
       {/* Phone: one button opens the list above the ticket. */}
-      <button
-        type="button"
-        aria-expanded={phoneOpen}
-        onClick={() => setPhoneOpen((o) => !o)}
-        className="md:hidden flex w-full cursor-pointer items-center justify-between px-4 py-3 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-      >
-        <span>All cases</span>
-        <span className="text-on-surface-variant">
-          {scopeUnfinished} unfinished {phoneOpen ? "▴" : "▾"}
-        </span>
-      </button>
+      {!inDrawer && (
+        <button
+          type="button"
+          aria-expanded={phoneOpen}
+          onClick={() => setPhoneOpen((o) => !o)}
+          className="md:hidden flex w-full cursor-pointer items-center justify-between px-4 py-3 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+        >
+          <span>All cases</span>
+          <span className="text-on-surface-variant">
+            {scopeUnfinished} unfinished {phoneOpen ? "▴" : "▾"}
+          </span>
+        </button>
+      )}
 
       {/* Desktop, folded away: a narrow rail with one pill brings it back. */}
-      {folded && (
+      {isFolded && (
         <div className="hidden justify-center p-2 md:flex">
           <PaneFoldButton
             pane="cases"
             folded
             count={rows.length}
-            onClick={() => onFoldedChange(false)}
+            onClick={() => setFolded(false)}
           />
         </div>
       )}
@@ -215,14 +248,16 @@ export function TicketCaseList({
       <div
         className={`${panelClass} min-h-0 flex-1 flex-col`}
       >
-        <div className="hidden h-12 items-center justify-between border-b border-border pl-3 pr-2 md:flex">
-          <span className="text-sm font-bold text-foreground">Cases</span>
-          <PaneFoldButton
-            pane="cases"
-            folded={false}
-            onClick={() => onFoldedChange(true)}
-          />
-        </div>
+        {!inDrawer && (
+          <div className="hidden h-12 items-center justify-between border-b border-border pl-3 pr-2 md:flex">
+            <span className="text-sm font-bold text-foreground">Cases</span>
+            <PaneFoldButton
+              pane="cases"
+              folded={false}
+              onClick={() => setFolded(true)}
+            />
+          </div>
+        )}
         <div className="space-y-2 p-3">
           <div className="flex items-center gap-2">
             <input
@@ -325,7 +360,11 @@ export function TicketCaseList({
         ) : (
           <ol
             ref={listRef}
-            className="relative max-h-[60vh] overflow-y-auto border-t border-border md:max-h-none md:flex-1"
+            className={
+              inDrawer
+                ? "relative min-h-0 flex-1 overflow-y-auto border-t border-border"
+                : "relative max-h-[60vh] overflow-y-auto border-t border-border md:max-h-none md:flex-1"
+            }
           >
             {shown.map((r) => {
               const current = r.uuid === currentUuid;
@@ -401,7 +440,7 @@ export function TicketCaseList({
           </ol>
         )}
       </div>
-    </nav>
+    </Root>
   );
 }
 

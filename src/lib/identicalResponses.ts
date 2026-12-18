@@ -77,6 +77,17 @@ export function sharedQuestionName(name: string): string {
   return `Response – ${m[2]}`;
 }
 
+/**
+ * A question's description when one set of answers covers both responses: it
+ * was written about "Response 1", and now speaks of the response.
+ */
+export function sharedDescription<T extends string | null | undefined>(text: T): T {
+  if (!text) return text;
+  return text.replace(/\bResponse\s*1\b/g, (_m, at: number) =>
+    at === 0 || /[.?!]\s+$/.test(text.slice(0, at)) ? "The response" : "the response",
+  ) as T;
+}
+
 /** The heading the shared response questions sit under. */
 export const SHARED_SECTION = "Both responses are the same";
 

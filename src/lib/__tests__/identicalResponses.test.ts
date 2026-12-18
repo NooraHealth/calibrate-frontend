@@ -2,6 +2,7 @@ import {
   planIdentical,
   responseRoleOf,
   sameResponseOption,
+  sharedDescription,
   sharedQuestionName,
 } from "../identicalResponses";
 
@@ -60,6 +61,40 @@ describe("sharedQuestionName", () => {
     expect(sharedQuestionName("Urgency of the case")).toBe(
       "Urgency of the case",
     );
+  });
+});
+
+describe("sharedDescription", () => {
+  it("speaks of the response where the text named Response 1", () => {
+    expect(sharedDescription("How accurate is Response 1?")).toBe(
+      "How accurate is the response?",
+    );
+    expect(sharedDescription("Rate Response  1 and say why Response1 reads well")).toBe(
+      "Rate the response and say why the response reads well",
+    );
+  });
+
+  it("starts the text, or a sentence, with a capital", () => {
+    expect(sharedDescription("Response 1 should be safe to send")).toBe(
+      "The response should be safe to send",
+    );
+    expect(
+      sharedDescription("Read it first. Response 1 may be long! Response 1 may be short? Response 1 is one of them"),
+    ).toBe(
+      "Read it first. The response may be long! The response may be short? The response is one of them",
+    );
+  });
+
+  it("leaves Response 2, longer numbers and text with no response alone", () => {
+    expect(sharedDescription("Compare with Response 2")).toBe("Compare with Response 2");
+    expect(sharedDescription("Response 10 is not one")).toBe("Response 10 is not one");
+    expect(sharedDescription("How urgent is the case?")).toBe("How urgent is the case?");
+  });
+
+  it("hands back nothing when there is nothing", () => {
+    expect(sharedDescription("")).toBe("");
+    expect(sharedDescription(null)).toBeNull();
+    expect(sharedDescription(undefined)).toBeUndefined();
   });
 });
 

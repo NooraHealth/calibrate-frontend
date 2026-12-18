@@ -23,11 +23,16 @@ describe("ProgressBand", () => {
     expect(dots().map((x) => x.dataset.reached)).toEqual(["true", "false", "false"]);
   });
 
-  it("paints a reached dot to the edge of its border, so the gradient is not tiled into a square", () => {
+  it("draws each mark as a flat block as tall as the band, filled with its two colours and faded until reached", () => {
     render(<ProgressBand done={30} total={100} />);
-    const reached = dots()[0];
+    const [reached, ahead] = dots();
+    for (const mark of [reached, ahead]) {
+      expect(mark).toHaveClass("h-1", "w-2.5");
+      expect(mark.className).not.toMatch(/rounded|border/);
+    }
     expect(reached.dataset.reached).toBe("true");
-    expect(reached.style.backgroundOrigin).toBe("border-box");
+    expect(reached).not.toHaveClass("opacity-40");
+    expect(ahead).toHaveClass("opacity-40");
   });
 
   it("is full at the end, with all dots reached", () => {

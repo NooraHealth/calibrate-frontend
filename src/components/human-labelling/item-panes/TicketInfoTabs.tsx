@@ -1,7 +1,13 @@
 "use client";
 
-import { useState, type KeyboardEvent, type ReactNode } from "react";
-import type { Ticket, TicketFact, TicketPanelNote } from "@/lib/ticketView";
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  dayAndTime,
+  type Ticket,
+  type TicketFact,
+  type TicketPanelNote,
+} from "@/lib/ticketView";
+import { conditionName } from "@/lib/conditionAreas";
 
 function Svg({ children }: { children: ReactNode }) {
   return (
@@ -62,6 +68,25 @@ export function caseFacts(facts: TicketFact[]): TicketFact[] {
   return facts.filter((f) => !FIXED_FACTS.includes(f.label));
 }
 
+/**
+ * Every fact of a ticket for the case details card, as the mockup lists them:
+ * the country, the condition in plain words, the language, the other details,
+ * then when the ticket opened and closed ("12 Dec 2026, 20:51 IST").
+ */
+export function allFacts(ticket: Ticket): TicketFact[] {
+  const out: TicketFact[] = [];
+  if (ticket.country) out.push({ label: "Country", value: ticket.country });
+  for (const f of ticket.facts) {
+    if (f.label === "Condition area") out.push({ label: f.label, value: conditionName(f.value) });
+    else out.push(f);
+  }
+  // "12 Dec, 20:51" with the year put in: "12 Dec 2026, 20:51 IST".
+  const when = (at: string) => `${dayAndTime(at).replace(",", ` ${at.slice(0, 4)},`)} IST`;
+  if (ticket.openedAt) out.push({ label: "Opened", value: when(ticket.openedAt) });
+  if (ticket.closedAt) out.push({ label: "Closed", value: when(ticket.closedAt) });
+  return out;
+}
+
 type TabId = "details" | "summary" | "profile";
 
 const TAB_ICONS: Record<TabId, ReactNode> = {
@@ -103,8 +128,16 @@ const GROUP_BG = "bg-background noora:bg-surface-lowest";
  * the others sit lower on the strip. A tab with nothing in it says "None"
  * instead of going missing. The panel is short and scrolls inside itself.
  */
-export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
-  const facts = caseFacts(ticket.facts);
+export function TicketInfoTabs({
+  ticket,
+  inCard = false,
+}: {
+  ticket: Ticket;
+  /** Inside the case details card: it keeps to the card instead of reaching the band's edges. */
+  inCard?: boolean;
+}) {
+  // In the card every fact is listed, the condition and language too, as the mockup does.
+  const facts = inCard ? allFacts(ticket) : caseFacts(ticket.facts);
   const summary = summaryNotes(ticket.panel);
   const profile = profileNotes(ticket.panel);
   const [active, setActive] = useState<TabId>("details");
@@ -134,13 +167,18 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
       aria-label="Ticket information"
       data-tutorial="job-summary"
       data-testid="ticket-info"
-      className={`mt-1.5 -mx-4 md:-mx-6 ${GROUP_BG}`}
+      className={inCard ? "mt-4" : `mt-1.5 -mx-4 md:-mx-6 ${GROUP_BG}`}
     >
       <div
         role="tablist"
         aria-label="Ticket information"
         onKeyDown={onKeyDown}
-        className="flex items-stretch gap-0.5 overflow-x-auto border-t border-border px-4 pt-1 md:px-6"
+        className={
+          inCard
+            ? // The mockup's tabs: plain words on one hairline, the open one underlined in deep blue.
+              "flex items-stretch gap-1 overflow-x-auto border-b border-[#E0D9D1]"
+            : "flex items-stretch gap-0.5 overflow-x-auto border-t border-border px-4 pt-1 md:px-6"
+        }
       >
         {TAB_ORDER.map((id, i) => {
           const on = id === active;
@@ -156,16 +194,20 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
                 tabIndex={on ? 0 : -1}
                 onClick={() => setActive(id)}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30 noora:focus-visible:ring-secondary ${
-                  on
-                    ? "h-9 border-b-2 border-[#00607F] font-semibold text-[#00607F]"
-                    : "h-9 border-b-2 border-transparent font-medium text-muted-foreground hover:text-foreground noora:max-md:h-11"
+                  inCard
+                    ? on
+                      ? "-mb-px h-10 border-b-2 border-[#00607F] font-semibold text-[#383838]"
+                      : "-mb-px h-10 border-b-2 border-transparent text-[#5E5A56] hover:text-[#383838]"
+                    : on
+                      ? "h-9 border-b-2 border-[#00607F] font-semibold text-[#00607F]"
+                      : "h-9 border-b-2 border-transparent font-medium text-muted-foreground hover:text-foreground noora:max-md:h-11"
                 }`}
               >
-                <Svg>{TAB_ICONS[id]}</Svg>
+                {!inCard && <Svg>{TAB_ICONS[id]}</Svg>}
                 {TAB_LABELS[id]}
               </button>
               {/* A thin, visible line between every two neighbouring tabs. */}
-              {next && (
+              {next && !inCard && (
                 <span
                   aria-hidden
                   data-testid="ticket-tab-divider"
@@ -183,12 +225,29 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
         data-testid="ticket-tabpanel"
         // Focusable, so someone using a keyboard can scroll a long text. Never taller than about four lines.
         tabIndex={0}
-        className={`max-h-20 overflow-y-auto overscroll-contain bg-linear-to-b from-background to-[#F3F1ED] px-4 py-2 noora:from-surface-lowest text-sm leading-snug outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
+        className={`${
+          inCard
+            ? "pt-3.5 text-[13.5px] leading-relaxed"
+            : "max-h-20 overflow-y-auto overscroll-contain bg-linear-to-b from-background to-[#F3F1ED] px-4 py-2 noora:from-surface-lowest text-sm leading-snug"
+        } outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 md:px-6`}
       >
         {empty ? (
           <p data-testid="ticket-tab-none" className="text-muted-foreground">
             None
           </p>
+        ) : active === "details" && inCard ? (
+          // The mockup's list: every fact, a quiet label and its value side by side.
+          <dl
+            data-testid="ticket-facts-grid"
+            className="grid grid-cols-[minmax(110px,150px)_1fr] gap-x-4 gap-y-2 text-[#383838]"
+          >
+            {facts.map((f) => (
+              <Fragment key={f.label}>
+                <dt className="text-[#5E5A56]">{f.label}</dt>
+                <dd className="m-0 break-words">{f.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
         ) : active === "details" ? (
           <ul className="flex flex-wrap gap-x-7 gap-y-2.5">
             {facts.map((f) => (
@@ -205,7 +264,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
           notes.map((n, i) => (
             <p
               key={`${n.label}-${i}`}
-              className={`whitespace-pre-wrap break-words text-[#1F4E63] ${n.placeholder ? "italic" : ""}`}
+              className={`whitespace-pre-wrap break-words ${inCard ? "text-[#383838]" : "text-[#1F4E63]"} ${n.placeholder ? "italic" : ""}`}
             >
               {n.text}
             </p>

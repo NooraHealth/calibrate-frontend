@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Legend, TicketBand, useBandHeight, type TicketNav } from "./TicketBand";
 import type { TicketDensity } from "@/hooks/useTicketDensity";
-import { scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
+import { scrollParentOf, scrollToTopOfParent } from "@/lib/scrollToTopOfParent";
 import {
   MIN_FIND_LENGTH,
   findOccurrences,
@@ -24,6 +24,7 @@ import { clearFinds, markFinds } from "@/lib/ticketHighlight";
 import { useTicketViewFlags } from "@/hooks/useTicketViewFlags";
 import { nooraVersionLabel } from "@/lib/noora/version";
 import { Tooltip } from "@/components/Tooltip";
+import type { StageFocus } from "@/components/human-labelling/questionStagesTypes";
 import {
   diffTexts,
   SIMILARITY_THRESHOLD,
@@ -144,6 +145,60 @@ const reducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Where a jump lands: below the band on a wide screen, where it stays at the top. */
+const SCROLL_MARGIN =
+  "scroll-mt-20 md:scroll-mt-[calc(var(--band-h,10rem)+0.75rem)]";
+
+/** The small tag on the part of the ticket the open stage of the review is about. */
+function ReviewingNow() {
+  return (
+    <span
+      data-testid="reviewing-now"
+      className="whitespace-nowrap rounded-full bg-[#E3F6FC] px-2.5 py-[3px] text-xs font-medium text-[#00607F]"
+    >
+      Reviewing now
+    </span>
+  );
+}
+
+/** The 2px deep blue ring around the response, or the box of responses, being reviewed. */
+const REVIEW_RING = "ring-2 ring-[#00607F]";
+
+/**
+ * The part of the ticket a stage of the review is about, among what is drawn
+ * right now: the "Conversation" row on top of the ticket's own messages for the
+ * message and its summary, otherwise whatever carries the ring.
+ */
+function reviewTarget(
+  root: HTMLElement,
+  focus: StageFocus,
+): HTMLElement | null {
+  if (!focus) return null;
+  return root.querySelector<HTMLElement>(
+    focus === "message" || focus === "summary"
+      ? "[data-review-row=conversation]"
+      : '[data-reviewing="true"]',
+  );
+}
+
+/**
+ * Whether all of `el` can be read where it is: inside whatever scrolls it (the
+ * window when nothing does) and below the band when the band stays at the top.
+ * An element with no size has not been laid out, so nothing says it is in view.
+ */
+function inFullView(el: HTMLElement, band: HTMLElement | null): boolean {
+  const box = el.getBoundingClientRect();
+  if (box.width === 0 && box.height === 0) return false;
+  const parent = scrollParentOf(el)?.getBoundingClientRect();
+  const sticky =
+    band && getComputedStyle(band).position === "sticky"
+      ? band.offsetHeight
+      : 0;
+  const top = (parent ? parent.top : 0) + sticky;
+  const bottom = parent ? parent.bottom : window.innerHeight;
+  return box.top >= top && box.bottom <= bottom;
+}
+
 /** The element a timeline step points at, among the ones drawn right now. */
 function findJumpTarget(
   root: HTMLElement | null,
@@ -166,6 +221,7 @@ export function TicketItemPane({
   itemKey,
   nav,
   similar,
+  review,
 }: {
   payload: unknown;
   metadata?: { key: string; value: string }[] | null;
@@ -176,6 +232,12 @@ export function TicketItemPane({
   nav?: TicketNav;
   /** The rater's answer to "Use one review for both". Left out, the question is never asked. */
   similar?: { on: boolean; onChange: (on: boolean) => void };
+  /**
+   * The ticket review page, where the questions are answered a stage at a time. The band becomes the calm head, the
+   * "Use one review for both" switch is left to the questions panel, and the part of the ticket named by `focus` is
+   * marked "Reviewing now" and scrolled to when the stage changes. Left out, the pane is as it always was.
+   */
+  review?: { focus: StageFocus };
 }) {
   const ticket = useMemo(
     () => parseTicket(payload, metadata),
@@ -240,6 +302,26 @@ export function TicketItemPane({
     scrollToTopOfParent(openedRef.current, OPENED_TOP_GAP + sticky);
   }, [landing, ticketKey]);
   useBandHeight(rootRef, "--band-h", ticket !== null);
+  // Moving to another stage of the review brings the part it is about into view.
+  // Opening a ticket does not: where a ticket opens is the landing above.
+  const inReview = review !== undefined;
+  const focus = review?.focus ?? null;
+  const lastFocus = useRef<{ ticket: string; focus: StageFocus } | null>(null);
+  useEffect(() => {
+    const last = lastFocus.current;
+    lastFocus.current = inReview ? { ticket: ticketKey, focus } : null;
+    if (!last || !inReview || last.ticket !== ticketKey || last.focus === focus)
+      return;
+    const root = rootRef.current;
+    const el = root && reviewTarget(root, focus);
+    if (!el) return;
+    const band = root.querySelector<HTMLElement>("[data-testid=ticket-band]");
+    if (inFullView(el, band)) return;
+    el.scrollIntoView?.({
+      block: "start",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+  }, [inReview, focus, ticketKey]);
   const steps = ticket?.steps;
   const order = useMemo(() => (ticket ? messageOrder(ticket) : []), [ticket]);
   const jumpTo = useCallback(
@@ -412,6 +494,7 @@ export function TicketItemPane({
   const responses: ResponsesInfo = {
     notes,
     identical,
+    review: review ? { focus: review.focus, ticketKey } : null,
     similar:
       similar && !identical && pair
         ? {
@@ -436,6 +519,8 @@ export function TicketItemPane({
       <TicketBand
         ticket={ticket}
         nav={nav}
+        compact={inReview}
+        ticketKey={ticketKey || undefined}
         onJump={flags.classic ? undefined : goToStep}
         find={
           flags.classic
@@ -460,7 +545,10 @@ export function TicketItemPane({
       {/* What scrolls: the chat, on a quieter ground than the band above it. */}
       <div
         data-testid="ticket-messages"
-        className={`-mx-4 bg-[#EFEDE9]/60 px-4 pb-4 md:-mx-6 md:px-6 md:pb-6 noora:bg-[#EFEDE9] ${s.root}`}
+        className={`-mx-4 px-4 pb-4 md:-mx-6 md:px-6 md:pb-6 ${
+          // The review page reads on the page itself, with no ground of its own.
+          review ? "" : "bg-[#EFEDE9]/60 noora:bg-[#EFEDE9]"
+        } ${s.root}`}
       >
         <div className={s.stack}>
           <FoldedEvents
@@ -477,10 +565,25 @@ export function TicketItemPane({
             responses={responses}
             s={s}
           />
+          {/* On the review page the ticket's own messages sit under a label, which is what a ticket opens on: it is
+              directly on top of the "Ticket opened" mark, so the tag on it is never left under the band. */}
+          {review && (
+            <div
+              ref={openedRef}
+              data-testid="ticket-conversation-label"
+              data-review-row="conversation"
+              className={`flex min-h-7 items-center gap-2.5 ${SCROLL_MARGIN}`}
+            >
+              <h3 className="text-[13px] font-semibold text-[#5E5A56]">
+                Conversation
+              </h3>
+              {review.focus === "message" && <ReviewingNow />}
+            </div>
+          )}
           <Pill
             className={PILL_BLUE}
             s={s}
-            innerRef={openedRef}
+            innerRef={review ? undefined : openedRef}
             testId="ticket-opened"
             jumpId="opened"
             fold={{
@@ -685,6 +788,8 @@ function FoldedEvents({
 type ResponsesInfo = {
   notes: TicketNote[];
   identical: boolean;
+  /** Set on the review page: the part the open stage is about, and which ticket this is. */
+  review: { focus: StageFocus; ticketKey: string } | null;
   /** Set only when the rater is to be asked whether the two are similar. */
   similar: {
     on: boolean;
@@ -824,6 +929,17 @@ function ResponsesBox({
   const [layout, setLayout] = useState(readLayout);
   const [showDiff, setShowDiff] = useState(false);
   const similar = responses.similar;
+  const review = responses.review;
+  const focus = review?.focus ?? null;
+  // The comparison reads best with the two next to each other, so that stage shows them side by side whatever the
+  // reader's own choice is, without changing that choice. Pressing Stacked or Side by side there is the reader
+  // choosing, so from then on this ticket follows the choice like any other stage.
+  const comparing = focus === "compare";
+  const [choseWhileComparing, setChoseWhileComparing] = useState<string | null>(
+    null,
+  );
+  const shownLayout: ResponsesLayout =
+    comparing && choseWhileComparing !== review?.ticketKey ? "side" : layout;
   const answeredYes = similar !== null && similar.on;
   const merged = answeredYes && similar.close;
   // Far apart: the differences are the only view, so nothing is hidden.
@@ -849,6 +965,7 @@ function ResponsesBox({
       : responses.notes;
   const choose = (next: ResponsesLayout) => {
     setLayout(next);
+    if (comparing && review) setChoseWhileComparing(review.ticketKey);
     try {
       window.localStorage.setItem(LAYOUT_KEY, next);
     } catch {
@@ -862,14 +979,25 @@ function ResponsesBox({
     : shown.length === 1
       ? RESPONSES_TITLE_ONE
       : RESPONSES_TITLE_TWO;
-  const side = layout === "side" && shown.length > 1;
+  const side = shownLayout === "side" && shown.length > 1;
+  // What the open stage of the review is about: the whole box, or one response in it.
+  const boxNow = focus === "responses" || focus === "compare";
+  const labelNow =
+    focus === "response-1"
+      ? "Response 1"
+      : focus === "response-2"
+        ? "Response 2"
+        : null;
+  /** A response on its own stands for both, so either stage marks it. */
+  const isNow = (label: string, alone: boolean) =>
+    labelNow !== null && (alone || label.trim() === labelNow);
   const segment = (value: ResponsesLayout, label: string) => (
     <button
       type="button"
-      aria-pressed={layout === value}
+      aria-pressed={shownLayout === value}
       onClick={() => choose(value)}
       className={`min-h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
-        layout === value
+        shownLayout === value
           ? "bg-background text-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground"
       }`}
@@ -882,7 +1010,10 @@ function ResponsesBox({
       data-testid="ticket-responses"
       data-layout={side ? "side" : "stacked"}
       aria-label={title}
-      className="rounded-xl border border-border bg-background p-3 noora:border-[#383838]/15"
+      data-reviewing={boxNow ? "true" : undefined}
+      className={`rounded-xl border border-border bg-background p-3 noora:border-[#383838]/15${
+        review ? ` ${SCROLL_MARGIN}` : ""
+      }${boxNow ? ` ${REVIEW_RING}` : ""}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <i
@@ -891,11 +1022,17 @@ function ResponsesBox({
         />
         <h3
           data-testid="ticket-responses-title"
-          className="min-w-0 flex-1 text-sm font-semibold text-foreground"
+          className={`min-w-0 text-sm font-semibold text-foreground ${
+            review ? "" : "flex-1"
+          }`}
         >
           {title}
         </h3>
-        {similar && (
+        {/* The tag sits straight after the title, and the space that the title took goes after it. */}
+        {boxNow && <ReviewingNow />}
+        {review && <span className="flex-1" />}
+        {/* On the review page the questions panel asks this, beside the questions it changes. */}
+        {similar && !review && (
           <Tooltip content={SIMILAR_TOOLTIP} position="top">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-[#00607F]">
@@ -943,13 +1080,32 @@ function ResponsesBox({
             {[
               { side: similar.one, pieces: diff.a },
               { side: similar.two, pieces: diff.b },
-            ].map(({ side: r, pieces }) => (
-              <div key={r.label} data-testid="ticket-similar-diff-response" className="min-w-0">
+            ].map(({ side: r, pieces }) => {
+              // With both drawn only as their differences, these are the responses on screen.
+              const now = diffOnly && isNow(r.label, false);
+              return (
+              <div
+                key={r.label}
+                data-testid="ticket-similar-diff-response"
+                data-reviewing={now ? "true" : undefined}
+                className={
+                  review
+                    ? `min-w-0 rounded-xl border bg-white p-3 ${SCROLL_MARGIN} ${
+                        now ? `border-transparent ${REVIEW_RING}` : "border-[#E0D9D1]"
+                      }`
+                    : "min-w-0"
+                }
+              >
                 <span
                   className={`inline-block rounded-full bg-[#E3F4FB] font-medium text-[#00607F] ${s.pill} text-xs`}
                 >
                   {r.label}
                 </span>
+                {now && (
+                  <span className="ml-2 inline-block align-middle">
+                    <ReviewingNow />
+                  </span>
+                )}
                 <div
                   data-ticket-bubble
                   className={`mt-2 border ${s.bubble} ${MSE_SURFACE}`}
@@ -966,30 +1122,56 @@ function ResponsesBox({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}
       {!diffOnly && (
-      <div className={`mt-3 ${side ? "flex flex-col md:grid md:grid-cols-2 md:gap-4" : "flex flex-col"}`}>
-        {shown.map((n, i) => (
+      <div
+        className={`mt-3 ${
+          review
+            ? // Each response is a card of its own, so the ring around the one being reviewed has an edge to follow.
+              `flex flex-col gap-3 ${side ? "md:grid md:grid-cols-2" : ""}`
+            : side
+              ? "flex flex-col md:grid md:grid-cols-2 md:gap-4"
+              : "flex flex-col"
+        }`}
+      >
+        {shown.map((n, i) => {
+          const now = isNow(n.label, shown.length === 1);
+          return (
           <div
             key={n.id}
             data-testid="ticket-response"
             data-jump-id={n.id}
-            className={`min-w-0 scroll-mt-20 md:scroll-mt-[calc(var(--band-h,10rem)+0.75rem)] rounded-xl ${
-              i === 0
-                ? ""
-                : side
-                  ? "mt-3 border-t border-dotted border-border pt-3 md:mt-0 md:border-l md:border-t-0 md:pl-4 md:pt-0"
-                  : "mt-3 border-t border-dotted border-border pt-3"
+            data-reviewing={now ? "true" : undefined}
+            className={`min-w-0 ${SCROLL_MARGIN} rounded-xl ${
+              review
+                ? `border bg-white p-3 transition-shadow motion-reduce:transition-none ${
+                    now ? `border-transparent ${REVIEW_RING}` : "border-[#E0D9D1]"
+                  }`
+                : i === 0
+                  ? ""
+                  : side
+                    ? "mt-3 border-t border-dotted border-border pt-3 md:mt-0 md:border-l md:border-t-0 md:pl-4 md:pt-0"
+                    : "mt-3 border-t border-dotted border-border pt-3"
             }`}
           >
             <span
               className={`inline-block rounded-full bg-[#E3F4FB] font-medium text-[#00607F] ${s.pill} text-xs`}
             >
-              {responses.identical ? "Response 1 and Response 2" : n.label}
+              {responses.identical
+                ? "Response 1 and Response 2"
+                : merged
+                  ? "Response"
+                  : n.label}
             </span>
+            {now && (
+              <span className="ml-2 inline-block align-middle">
+                <ReviewingNow />
+              </span>
+            )}
             {merged && (
               <span className="ml-2 text-xs text-muted-foreground">
                 {SIMILAR_SHOWING}
@@ -1015,7 +1197,8 @@ function ResponsesBox({
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
       )}
       {merged && (

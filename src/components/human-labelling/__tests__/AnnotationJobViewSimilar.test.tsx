@@ -266,9 +266,16 @@ describe("turning it off", () => {
 
 describe("a reload", () => {
   it("restores the switch from the note saved on the comparison", async () => {
-    await open(different, [saved("r1", true), saved("r2", true), saved("cmp", true, NOTE)]);
+    const user = await open(different, [saved("r1", true), saved("r2", true), saved("cmp", true, NOTE)]);
     expect(screen.getByRole("checkbox", SWITCH)).toBeChecked();
-    expect(screen.getByText(INFO)).toBeInTheDocument();
+    // Every question is answered, so the case opens on its review: one stage stands for both responses.
+    expect(screen.getByTestId("review-view")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Response 2/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Compare the responses/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("stage-tab-0")).toHaveAccessibleName("Both responses, 1 of 1 answered");
+    // The stage about the responses says so, with the switch on.
+    await user.click(screen.getByTestId("stage-tab-0"));
+    expect(screen.getByText(INFO)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Use one review for both" })).toBeChecked();
   });
 });

@@ -1,7 +1,8 @@
 import { render, screen, setupUser } from "@/test-utils";
 import { istToMs, parseTicket } from "@/lib/ticketView";
-import {
+import { allFacts,
   TicketInfoTabs,
+  allFacts,
   caseFacts,
   profileNotes,
   summaryNotes,
@@ -120,6 +121,60 @@ describe("TicketInfoTabs", () => {
     expect(screen.getByTestId("ticket-info")).toHaveClass("bg-background");
     // What the tab shows fades from the band colour, and stops short of the chat colour.
     expect(screen.getByRole("tabpanel")).toHaveClass("bg-linear-to-b", "to-[#F3F1ED]");
+  });
+
+  it("keeps inside the case details card when it is in one, without reaching for the band's edges", () => {
+    const { rerender } = render(<TicketInfoTabs ticket={full()} inCard />);
+    const info = screen.getByTestId("ticket-info");
+    expect(info).toHaveClass("mt-4");
+    expect(info.className).not.toMatch(/-mx-|bg-background/);
+    // The mockup's tabs: plain words on one hairline, no icons and no lines between them.
+    expect(screen.getByRole("tablist")).toHaveClass("border-b");
+    expect(screen.queryAllByTestId("ticket-tab-divider")).toHaveLength(0);
+    expect(screen.getByRole("tab", { name: "Case details" }).querySelector("svg")).toBeNull();
+    rerender(<TicketInfoTabs ticket={full()} />);
+    expect(info).toHaveClass("mt-1.5", "-mx-4", "md:-mx-6");
+  });
+
+  it("lists every fact in the card as a label and its value, with the condition in plain words and when the ticket opened and closed", () => {
+    const t = build([user], [
+      { key: "Country", value: "India" },
+      { key: "Condition area", value: "anc_nutrition" },
+      { key: "Language", value: "Hindi" },
+      { key: "Trimester", value: "Third" },
+      { key: "Opened", value: "2026-12-12 20:51:00" },
+      { key: "Closed", value: "2026-12-12 21:34:00" },
+    ]);
+    render(<TicketInfoTabs ticket={t} inCard />);
+    const grid = screen.getByTestId("ticket-facts-grid");
+    const rows = Array.from(grid.querySelectorAll("dt")).map(
+      (dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`,
+    );
+    expect(rows).toEqual([
+      "Country: India",
+      "Condition area: Anc nutrition",
+      "Language: Hindi",
+      "Trimester: Third",
+      "Opened: 12 Dec 2026, 20:51 IST",
+      "Closed: 12 Dec 2026, 21:34 IST",
+    ]);
+    expect(allFacts(t).map((f) => f.label)).toEqual(rows.map((r) => r.split(":")[0]));
+  });
+
+  it("leaves the country and the times out of the card's list when the ticket has none", () => {
+    const t = build([user], [{ key: "Language", value: "Hindi" }]);
+    render(<TicketInfoTabs ticket={t} inCard />);
+    expect(allFacts(t)).toEqual([{ label: "Language", value: "Hindi" }]);
+    expect(screen.getByTestId("ticket-facts-grid")).toHaveTextContent("LanguageHindi");
+  });
+
+  it("sets the summary in the page's own ink inside the card", async () => {
+    const u = setupUser();
+    render(<TicketInfoTabs ticket={full()} inCard />);
+    await u.click(screen.getByRole("tab", { name: "Full chat summary" }));
+    const p = screen.getByRole("tabpanel").querySelector("p");
+    expect(p).toHaveClass("text-[#383838]");
+    expect(p).not.toHaveClass("text-[#1F4E63]");
   });
 
   it("uses a generic icon for a fact with no icon of its own", () => {

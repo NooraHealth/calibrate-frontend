@@ -175,34 +175,58 @@ const open = async (items = SPECS.map(ticket)) => {
   return user;
 };
 
-const band = () => screen.getByTestId("ticket-band");
+type User = ReturnType<typeof setupUser>;
+
+/** The list lives in a drawer the top bar opens; nothing of it is in the page until then. */
+const openCases = async (user: User) => {
+  if (!screen.queryByTestId("case-drawer")) await user.click(screen.getByTestId("case-switcher"));
+  return screen.getByTestId("mock-case-list");
+};
+const closeCases = async (user: User) => {
+  if (screen.queryByTestId("case-drawer")) await user.click(screen.getByTestId("case-drawer-close"));
+  expect(screen.queryByTestId("case-drawer")).not.toBeInTheDocument();
+};
+/** Changes one filter the way the panel inside the drawer would, and leaves the drawer open. */
+const pick = async (user: User, name: string) => {
+  const list = await openCases(user);
+  await user.click(within(list).getByRole("button", { name }));
+};
+/** The cases the page hands the list, read with the drawer open. */
 const shown = () => screen.getByTestId("mock-case-list").getAttribute("data-shown");
 const expectOpen = (n: number) =>
   expect(screen.getByTestId("ticket-pane")).toHaveTextContent(`Question of case ${n}`);
-const nextBtn = () => within(band()).getByRole("button", { name: "Next ticket" });
-const prevBtn = () => within(band()).getByRole("button", { name: "Previous ticket" });
+/** Where the top bar says the reader is, among the cases in play. */
+const expectPosition = (text: string) =>
+  expect(screen.getByTestId("case-switcher-long")).toHaveTextContent(text);
+const nextBtn = () => screen.getByTestId("case-next");
+const prevBtn = () => screen.getByTestId("case-prev");
 
 describe("AnnotationJobView case list filters on a ticket job", () => {
   it("hands the list every case until a filter is set", async () => {
-    await open();
+    const user = await open();
+    // Nothing of the list is drawn until the drawer is opened.
+    expect(screen.queryByTestId("mock-case-list")).not.toBeInTheDocument();
+    expectPosition("Case 1 of 6");
+    await openCases(user);
     expect(shown()).toBe("ticket-1,ticket-2,ticket-3,ticket-4,ticket-5,ticket-6");
-    expect(within(band()).getByText("Ticket 1 of 6")).toBeInTheDocument();
+    expect(screen.getByTestId("mock-case-list")).toHaveAttribute("data-rows", "6");
   });
 
   it("steps only through the chosen country and stops at its last case", async () => {
     const user = await open();
-    await user.click(screen.getByRole("button", { name: "India" }));
+    await pick(user, "India");
     expect(shown()).toBe("ticket-1,ticket-3,ticket-5,ticket-6");
-    expect(within(band()).getByText("Ticket 1 of 4")).toBeInTheDocument();
+    await closeCases(user);
+    expectPosition("Case 1 of 4");
     expect(prevBtn()).toBeDisabled();
     await user.click(nextBtn());
     expectOpen(3);
-    expect(within(band()).getByText("Ticket 2 of 4")).toBeInTheDocument();
+    expectPosition("Case 2 of 4");
     await user.click(nextBtn());
     expectOpen(5);
     await user.click(nextBtn());
     expectOpen(6);
-    expect(within(band()).getByText("Ticket 4 of 4")).toBeInTheDocument();
+    expectPosition("Case 4 of 4");
     expect(nextBtn()).toBeDisabled();
     await user.click(prevBtn());
     expectOpen(5);
@@ -214,43 +238,48 @@ describe("AnnotationJobView case list filters on a ticket job", () => {
       { n: 7, country: "Brazil" },
     ].map(ticket);
     const user = await open(items);
-    await user.click(screen.getByRole("button", { name: "Nepal" }));
-    await user.click(screen.getByRole("button", { name: "India" }));
+    await pick(user, "Nepal");
+    await pick(user, "India");
     expect(shown()).toBe("ticket-1,ticket-2,ticket-3,ticket-4,ticket-5,ticket-6");
+    await closeCases(user);
     // Ticking Nepal first hid case 1, so case 2 was opened and stays open.
     await waitFor(() => expectOpen(2));
-    expect(within(band()).getByText("Ticket 2 of 6")).toBeInTheDocument();
+    expectPosition("Case 2 of 6");
     for (const n of [3, 4, 5, 6]) {
       await user.click(nextBtn());
       expectOpen(n);
     }
     // Case 7 is in another country, so the arrows stop at 6.
-    expect(within(band()).getByText("Ticket 6 of 6")).toBeInTheDocument();
+    expectPosition("Case 6 of 6");
     expect(nextBtn()).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Nepal" }));
+    await pick(user, "Nepal");
     expect(shown()).toBe("ticket-1,ticket-3,ticket-5,ticket-6");
   });
 
   it("keeps only the cases that carry the Emergency flag, and only those that were Escalated", async () => {
     const user = await open();
-    await user.click(screen.getByRole("button", { name: "Emergency" }));
+    await pick(user, "Emergency");
     expect(shown()).toBe("ticket-4,ticket-5,ticket-6");
     // The open case (1) was hidden, so the first case left is opened.
     await waitFor(() => expectOpen(4));
-    expect(within(band()).getByText("Ticket 1 of 3")).toBeInTheDocument();
+    expectPosition("Case 1 of 3");
     expect(prevBtn()).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Emergency" }));
-    await user.click(screen.getByRole("button", { name: "Escalated" }));
+    await pick(user, "Emergency");
+    await pick(user, "Escalated");
     expect(shown()).toBe("ticket-5,ticket-6");
     await waitFor(() => expectOpen(5));
-    expect(within(band()).getByText("Ticket 1 of 2")).toBeInTheDocument();
+    expectPosition("Case 1 of 2");
     expect(prevBtn()).toBeDisabled();
     expect(nextBtn()).toBeEnabled();
   });
 
   it("follows the filter with the keyboard", async () => {
     const user = await open();
-    await user.click(screen.getByRole("button", { name: "India" }));
+    await pick(user, "India");
+    // The arrows belong to the drawer while it is open, so the case does not change.
+    await user.keyboard("{ArrowDown}");
+    expectOpen(1);
+    await closeCases(user);
     await user.keyboard("{ArrowDown}");
     expectOpen(3);
     await user.keyboard("{ArrowDown}");
@@ -261,14 +290,14 @@ describe("AnnotationJobView case list filters on a ticket job", () => {
 
   it("opens the first case of the list when a filter hides the open one", async () => {
     const user = await open();
-    await user.click(screen.getByRole("button", { name: "Nepal" }));
+    await pick(user, "Nepal");
     await waitFor(() => expectOpen(2));
-    expect(within(band()).getByText("Ticket 1 of 2")).toBeInTheDocument();
+    expectPosition("Case 1 of 2");
   });
 
   it("leaves the open case alone when the filter matches nothing", async () => {
     const user = await open();
-    await user.click(screen.getByRole("button", { name: "Mars" }));
+    await pick(user, "Mars");
     expect(shown()).toBe("");
     expectOpen(1);
     expect(prevBtn()).toBeDisabled();
@@ -277,29 +306,39 @@ describe("AnnotationJobView case list filters on a ticket job", () => {
 
   it("keeps an answered case in the Unfinished list until another is opened", async () => {
     const user = await open();
-    await user.click(screen.getByRole("button", { name: "Unfinished" }));
+    await pick(user, "Unfinished");
     expect(shown()).toBe("ticket-1,ticket-2,ticket-3,ticket-4,ticket-5,ticket-6");
+    await closeCases(user);
     await user.click(screen.getByRole("radio", { name: "Correct" }));
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === "POST"),
       ).toBe(true),
     );
-    await screen.findByText("Saved");
+    await waitFor(() => expect(screen.getByTestId("save-status")).toHaveTextContent("Saved"));
     // Answered, yet still the open case, so it stays in the list.
     expectOpen(1);
+    await openCases(user);
     expect(shown()).toContain("ticket-1");
+    await closeCases(user);
     await user.click(nextBtn());
     expectOpen(2);
+    await openCases(user);
     await waitFor(() => expect(shown()).toBe("ticket-2,ticket-3,ticket-4,ticket-5,ticket-6"));
-    expect(within(band()).getByText("Ticket 1 of 5")).toBeInTheDocument();
+    expectPosition("Case 1 of 5");
   });
 
   it("moves on with Next case after an answer, along the filter", async () => {
     const user = await open();
-    await user.click(screen.getByRole("button", { name: "India" }));
+    await pick(user, "India");
+    await closeCases(user);
     await user.click(screen.getByRole("radio", { name: "Correct" }));
-    await user.click(await screen.findByRole("button", { name: "Next case" }));
+    // The one stage of questions, then the review, whose main button moves on.
+    expect(screen.getByTestId("primary-action")).toHaveTextContent("Continue");
+    await user.click(screen.getByTestId("primary-action"));
+    expect(screen.getByTestId("review-view")).toBeInTheDocument();
+    expect(screen.getByTestId("primary-action")).toHaveTextContent("Next case");
+    await user.click(screen.getByTestId("primary-action"));
     await waitFor(() => expectOpen(3));
   });
 
