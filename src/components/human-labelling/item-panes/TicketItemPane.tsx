@@ -545,7 +545,10 @@ export function TicketItemPane({
       {/* What scrolls: the chat, on a quieter ground than the band above it. */}
       <div
         data-testid="ticket-messages"
-        className={`-mx-4 bg-[#EFEDE9]/60 px-4 pb-4 md:-mx-6 md:px-6 md:pb-6 noora:bg-[#EFEDE9] ${s.root}`}
+        className={`-mx-4 px-4 pb-4 md:-mx-6 md:px-6 md:pb-6 ${
+          // The review page reads on the page itself, with no ground of its own.
+          review ? "" : "bg-[#EFEDE9]/60 noora:bg-[#EFEDE9]"
+        } ${s.root}`}
       >
         <div className={s.stack}>
           <FoldedEvents
@@ -1158,7 +1161,11 @@ function ResponsesBox({
             <span
               className={`inline-block rounded-full bg-[#E3F4FB] font-medium text-[#00607F] ${s.pill} text-xs`}
             >
-              {responses.identical ? "Response 1 and Response 2" : n.label}
+              {responses.identical
+                ? "Response 1 and Response 2"
+                : merged
+                  ? "Response"
+                  : n.label}
             </span>
             {now && (
               <span className="ml-2 inline-block align-middle">

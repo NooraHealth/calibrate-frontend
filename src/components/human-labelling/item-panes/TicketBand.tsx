@@ -19,6 +19,7 @@ import {
   ticketTitle,
   type Ticket,
   type TicketStep,
+  istToMs,
 } from "@/lib/ticketView";
 import { conditionName } from "@/lib/conditionAreas";
 import { TicketInfoTabs } from "./TicketInfoTabs";
@@ -214,7 +215,12 @@ export function TicketBand({
     <div
       data-testid="ticket-band"
       data-tutorial="item-details"
-      className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-0 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
+      className={`md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 md:px-6 ${
+        // The review page's head sits on the page, with a hairline under it and no card of its own.
+        compact
+          ? "border-b border-[#E0D9D1] pb-3"
+          : "pb-0 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
+      }`}
     >
       {compact ? (
         <CompactHead
@@ -361,9 +367,13 @@ function CompactHead({
         </div>
       </div>
       {open && (
-        <div id={detailsId} data-testid="case-details">
-          <Timeline ticket={ticket} onJump={onJump} />
-          <TicketInfoTabs ticket={ticket} />
+        <div
+          id={detailsId}
+          data-testid="case-details"
+          className="mt-3 rounded-xl border border-[#E0D9D1] bg-white px-5 py-[18px]"
+        >
+          <Timeline ticket={ticket} onJump={onJump} inCard />
+          <TicketInfoTabs ticket={ticket} inCard />
         </div>
       )}
     </>
@@ -599,7 +609,7 @@ function Chips({
             ? "Sent to a Medical Officer"
             : "Escalated inside the team",
           <path d="M7 17 17 7M7 7h10v10" />,
-          `Escalated · ${hourMinute(escalated.at)}`,
+          hourMinute(escalated.at) ? `Escalated · ${hourMinute(escalated.at)}` : "Escalated",
         )}
       {probed &&
         chip(
@@ -644,20 +654,36 @@ const STEP_ICON: Record<string, ReactNode> = {
 function Timeline({
   ticket,
   onJump,
+  inCard = false,
 }: {
   ticket: Ticket;
   onJump?: (step: TicketStep) => void;
+  /** Inside the case details card: no rule above it, and the steps wrap. */
+  inCard?: boolean;
 }) {
   // The line holds the steps that have an icon: opened, escalated, probed and closed. The first reply is not drawn.
-  const steps = ticket.steps.filter((t) => t.key in STEP_ICON);
+  // A step whose time cannot be read has no place on the line.
+  const steps = ticket.steps.filter(
+    (t) => t.key in STEP_ICON && !Number.isNaN(istToMs(t.at)),
+  );
   if (steps.length === 0) return null;
   return (
     <section
       aria-label="Ticket timeline"
-      className="mt-1.5 flex items-center gap-3 border-t border-border pt-2.5"
+      className={
+        inCard
+          ? "flex flex-wrap items-center gap-x-3 gap-y-1"
+          : "mt-1.5 flex items-center gap-3 border-t border-border pt-2.5"
+      }
     >
       <h3 className={SECTION_LABEL}>Timeline</h3>
-      <ol className="flex min-w-0 flex-nowrap items-center overflow-x-auto">
+      <ol
+        className={
+          inCard
+            ? "flex min-w-0 flex-wrap items-center gap-y-1"
+            : "flex min-w-0 flex-nowrap items-center overflow-x-auto"
+        }
+      >
         {steps.map((step, i) => {
           const body = (
             <span className="inline-flex items-center gap-1.5 text-xs leading-snug">

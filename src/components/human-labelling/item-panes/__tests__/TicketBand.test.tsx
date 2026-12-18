@@ -645,6 +645,74 @@ describe("the compact head of the review page", () => {
     expect(screen.getByTestId("ticket-id-chip")).toHaveClass("min-w-0", "max-w-full");
   });
 
+  it("sits on the page with a hairline under it and no shadow, where the full band keeps its shadow", () => {
+    const { rerender } = render(<TicketBand compact ticket={ticket} />);
+    const band = screen.getByTestId("ticket-band");
+    expect(band).toHaveClass("border-b", "border-[#E0D9D1]", "pb-3");
+    expect(band.className).not.toMatch(/shadow/);
+    rerender(<TicketBand ticket={ticket} />);
+    expect(band.className).toMatch(/md:shadow-/);
+    expect(band).toHaveClass("pb-0");
+    expect(band).not.toHaveClass("border-b");
+  });
+
+  it("opens Case details as a white card that holds the timeline and the tabs inside it", async () => {
+    const user = setupUser();
+    render(<TicketBand compact ticket={ticket} />);
+    await user.click(screen.getByTestId("case-details-toggle"));
+    const details = screen.getByTestId("case-details");
+    expect(details).toHaveClass("rounded-xl", "border", "border-[#E0D9D1]", "bg-white");
+    // The timeline wraps inside the card and has no rule above it.
+    const timeline = within(details).getByRole("region", { name: "Ticket timeline" });
+    expect(timeline).toHaveClass("flex-wrap");
+    expect(timeline).not.toHaveClass("border-t");
+    expect(timeline.querySelector("ol")).toHaveClass("flex-wrap");
+    expect(timeline.querySelector("ol")).not.toHaveClass("overflow-x-auto");
+    // The tabs keep to the card.
+    const info = within(details).getByTestId("ticket-info");
+    expect(info).toHaveClass("mt-3");
+    expect(info.className).not.toMatch(/-mx-/);
+  });
+
+  it("keeps the full band's timeline on one scrolling line under a rule", () => {
+    render(<TicketBand ticket={ticket} />);
+    const timeline = screen.getByRole("region", { name: "Ticket timeline" });
+    expect(timeline).toHaveClass("border-t");
+    expect(timeline.querySelector("ol")).toHaveClass("flex-nowrap", "overflow-x-auto");
+    expect(screen.getByTestId("ticket-info").className).toMatch(/-mx-4/);
+  });
+
+  it("leaves a step whose time cannot be read off the timeline, and says just Escalated on its chip", async () => {
+    const user = setupUser();
+    const untimed = parseTicket(
+      payload,
+      meta.map((m) => (m.key === "Escalated" ? { ...m, value: "Yes" } : m)),
+    )!;
+    // On the full band.
+    const { unmount } = render(<TicketBand ticket={untimed} onJump={jest.fn()} />);
+    expect(screen.queryByTestId("ticket-step-escalated")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ticket-step-opened")).toBeInTheDocument();
+    expect(screen.getByTestId("ticket-step-closed")).toBeInTheDocument();
+    expect(screen.getByTestId("flag-escalated")).toHaveTextContent(/^Escalated$/);
+    unmount();
+    // And on the review page's head.
+    render(<TicketBand compact ticket={untimed} onJump={jest.fn()} />);
+    expect(screen.getByTestId("flag-escalated")).toHaveTextContent(/^Escalated$/);
+    await user.click(screen.getByTestId("case-details-toggle"));
+    expect(screen.queryByTestId("ticket-step-escalated")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ticket-step-opened")).toBeInTheDocument();
+  });
+
+  it("draws no timeline at all when no step has a time that can be read", () => {
+    const none = parseTicket(
+      { transcript: [{ role: "assistant", label: "Automated", kind: "message", content: "Welcome", ...at("2026-11-16 19:05:00") }] },
+      [{ key: "Opened", value: "soon" }],
+    )!;
+    expect(none.steps).toHaveLength(1);
+    render(<TicketBand ticket={none} />);
+    expect(screen.queryByRole("region", { name: "Ticket timeline" })).not.toBeInTheDocument();
+  });
+
   it("is the same element as the full band, so what measures its height keeps watching it", () => {
     const { rerender } = render(<TicketBand ticket={ticket} find={find()} />);
     const band = screen.getByTestId("ticket-band");

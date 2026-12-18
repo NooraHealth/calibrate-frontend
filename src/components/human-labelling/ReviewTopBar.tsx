@@ -100,17 +100,6 @@ function ArrowKey({ arrow, name }: { arrow: string; name: string }) {
 
 /** Every shortcut of the page: the keys, then what they do. */
 const SHORTCUTS: { id: string; keys: ReactNode; does: string }[] = [
-  {
-    id: "answer",
-    keys: (
-      <>
-        <Key>1</Key> to <Key>5</Key>
-      </>
-    ),
-    does: "Pick an answer for the next open question",
-  },
-  { id: "continue", keys: <Key>Enter</Key>, does: "Continue to the next step" },
-  { id: "cases", keys: <Key>/</Key>, does: "Open the list of cases" },
   { id: "close", keys: <Key>Esc</Key>, does: "Close a panel" },
   {
     id: "messages",

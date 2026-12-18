@@ -103,7 +103,14 @@ const GROUP_BG = "bg-background noora:bg-surface-lowest";
  * the others sit lower on the strip. A tab with nothing in it says "None"
  * instead of going missing. The panel is short and scrolls inside itself.
  */
-export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
+export function TicketInfoTabs({
+  ticket,
+  inCard = false,
+}: {
+  ticket: Ticket;
+  /** Inside the case details card: it keeps to the card instead of reaching the band's edges. */
+  inCard?: boolean;
+}) {
   const facts = caseFacts(ticket.facts);
   const summary = summaryNotes(ticket.panel);
   const profile = profileNotes(ticket.panel);
@@ -134,7 +141,7 @@ export function TicketInfoTabs({ ticket }: { ticket: Ticket }) {
       aria-label="Ticket information"
       data-tutorial="job-summary"
       data-testid="ticket-info"
-      className={`mt-1.5 -mx-4 md:-mx-6 ${GROUP_BG}`}
+      className={inCard ? "mt-3" : `mt-1.5 -mx-4 md:-mx-6 ${GROUP_BG}`}
     >
       <div
         role="tablist"

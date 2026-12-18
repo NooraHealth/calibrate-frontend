@@ -96,7 +96,8 @@ describe("TicketItemPane similar responses", () => {
     expect(screen.getByTestId("ticket-responses-title")).toHaveTextContent(RESPONSES_TITLE_SIMILAR);
     const shown = screen.getAllByTestId("ticket-response");
     expect(shown).toHaveLength(1);
-    expect(within(shown[0]).getByText("Response 2")).toBeInTheDocument();
+    expect(within(shown[0]).getByText("Response")).toBeInTheDocument();
+    expect(within(shown[0]).queryByText(/Response [12]/)).not.toBeInTheDocument();
     expect(within(shown[0]).getByText(CLOSE_2)).toBeInTheDocument();
     expect(
       within(shown[0]).getByText("Showing the longer of the two. You answer once for both"),
@@ -109,7 +110,7 @@ describe("TicketItemPane similar responses", () => {
     // Close enough? Compare as read first: English vs Response 2.
     const shown = screen.getAllByTestId("ticket-response");
     expect(shown).toHaveLength(1);
-    expect(within(shown[0]).getByText("Response 1")).toBeInTheDocument();
+    expect(within(shown[0]).getByText("Response")).toBeInTheDocument();
     expect(within(shown[0]).getByText("Pani piyen")).toBeInTheDocument();
   });
 

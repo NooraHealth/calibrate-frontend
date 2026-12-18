@@ -113,7 +113,7 @@ export function CaseExtras({
   return (
     <div
       data-testid="case-extras"
-      className="flex flex-col gap-1.5 border-t border-[#E0D9D1] pt-3.5"
+      className="flex flex-col gap-1.5"
     >
       {showComment && (
         <div data-tutorial="job-comments" className="flex flex-col">

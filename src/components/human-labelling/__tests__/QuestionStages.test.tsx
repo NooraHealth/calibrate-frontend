@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { act, fireEvent, render, screen, setupUser, within } from "@/test-utils";
+import { fireEvent, render, screen, setupUser, within } from "@/test-utils";
 import { buildStages } from "@/lib/questionStages";
 import { composeReason, reasonChipsFor, type ReasonChipSet } from "@/lib/reasonChips";
 import { SHARED_SECTION } from "@/lib/identicalResponses";
@@ -296,32 +296,10 @@ describe("QuestionStages: a stage", () => {
     expect(group("none")).toHaveClass("md:grid-cols-2");
   });
 
-  it("shows key caps only on the question a number key would answer", () => {
+  it("shows no key caps on the answers, answered or not", () => {
     setup({ stages: buildStages(caseSteps({ r1acc: { value: 3 } })), current: R1 });
-    expect(card("r1acc").querySelectorAll("kbd")).toHaveLength(0);
-    const caps = Array.from(card("r1com").querySelectorAll("kbd"));
-    expect(caps.map((k) => k.textContent)).toEqual(["1", "2", "3"]);
-    for (const cap of caps) {
-      expect(cap).toHaveAttribute("aria-hidden", "true");
-      expect(cap).toHaveClass("hidden", "md:inline-flex");
-    }
-    // The cap is not part of the answer's name.
-    expect(within(card("r1com")).getByRole("radio", { name: "Good" })).toBeInTheDocument();
-  });
-
-  it("shows no key caps once every question of the stage is answered, and none past nine", () => {
-    const ten = Array.from({ length: 10 }, (_, i) => ({ value: i, label: `Opt ${i}` }));
-    const { props, rerender } = setup({
-      stages: buildStages(caseSteps({ urg: { value: true }, sym: { value: true } })),
-    });
     expect(document.querySelectorAll("kbd")).toHaveLength(0);
-    rerender(
-      <QuestionStages
-        {...props}
-        stages={buildStages([step({ key: "ten", section: MESSAGE, options: ten })])}
-      />,
-    );
-    expect(document.querySelectorAll("kbd")).toHaveLength(9);
+    expect(within(card("r1com")).getByRole("radio", { name: "Good" })).toHaveTextContent(/^Good$/);
   });
 
   it("says what the picked answer means under the answers", () => {
@@ -1022,173 +1000,24 @@ describe("QuestionStages: the foot", () => {
 });
 
 describe("QuestionStages: keys", () => {
-  it("answers the next open question with a number key", () => {
-    const { props } = setup({ stages: buildStages(caseSteps({ r1acc: { value: 3 } })), current: R1 });
-    expect(press("2")).toBe(false);
-    expect(props.onPick).toHaveBeenCalledTimes(1);
-    expect(props.onPick).toHaveBeenCalledWith("r1com", 1);
-  });
-
-  it("ignores a number the question has no answer for, and other keys", () => {
-    const { props } = setup();
-    for (const key of ["3", "9", "0", "a", " ", "Escape"]) expect(press(key)).toBe(true);
-    expect(props.onPick).not.toHaveBeenCalled();
-    expect(props.onCurrent).not.toHaveBeenCalled();
-  });
-
-  it("does nothing with a number once the stage is answered, or in the review", () => {
-    const stages = buildStages(caseSteps({ urg: { value: true }, sym: { value: true } }));
-    const { props, rerender } = setup({ stages });
-    expect(press("1")).toBe(true);
-    rerender(<QuestionStages {...props} current={REVIEW_STAGE} />);
-    expect(press("1")).toBe(true);
-    expect(props.onPick).not.toHaveBeenCalled();
-  });
-
-  it("presses the main button with Enter", () => {
-    const { props, rerender } = setup();
-    expect(press("Enter")).toBe(false);
-    expect(props.onCurrent).toHaveBeenLastCalledWith(SUMMARY);
-    rerender(<QuestionStages {...props} current={REVIEW_STAGE} />);
-    expect(press("Enter")).toBe(false);
-    expect(props.onNextCase).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves Enter alone at the end of the last case", () => {
-    const { props } = setup({ current: REVIEW_STAGE, onNextCase: undefined });
-    expect(press("Enter")).toBe(true);
-    expect(props.onCurrent).not.toHaveBeenCalled();
-  });
-
-  it("works when the key lands on the document itself", () => {
-    const { props } = setup();
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, cancelable: true }));
-    });
-    expect(props.onPick).toHaveBeenCalledWith("urg", true);
-  });
-
-  it.each([
-    ["Ctrl", { ctrlKey: true }],
-    ["Cmd", { metaKey: true }],
-    ["Alt", { altKey: true }],
-    ["a held key repeating", { repeat: true }],
-  ])("ignores a key with %s", (_name, init) => {
-    const { props } = setup();
-    expect(press("1", init)).toBe(true);
-    expect(press("Enter", init)).toBe(true);
-    expect(props.onPick).not.toHaveBeenCalled();
-    expect(props.onCurrent).not.toHaveBeenCalled();
-  });
-
-  it("ignores a key something else has already handled", () => {
-    const { props } = setup();
-    const box = document.createElement("div");
-    box.addEventListener("keydown", (e) => e.preventDefault());
-    document.body.appendChild(box);
-    press("1", {}, box);
-    press("Enter", {}, box);
-    expect(props.onPick).not.toHaveBeenCalled();
-    expect(props.onCurrent).not.toHaveBeenCalled();
-    box.remove();
-  });
-
-  it.each([
-    ["an input", "<input />"],
-    ["a textarea", "<textarea></textarea>"],
-    ["a select", "<select></select>"],
-    ["editable text", '<div contenteditable="true"></div>'],
-    ["editable text with no value", "<div contenteditable></div>"],
-    ["a text box", '<div role="textbox"></div>'],
-  ])("leaves every key typed in %s to it", (_name, html) => {
-    const { props } = setup();
-    const host = document.createElement("div");
-    host.innerHTML = html;
-    document.body.appendChild(host);
-    const target = host.firstElementChild as Element;
-    expect(press("1", {}, target)).toBe(true);
-    expect(press("Enter", {}, target)).toBe(true);
-    expect(props.onPick).not.toHaveBeenCalled();
-    expect(props.onCurrent).not.toHaveBeenCalled();
-    host.remove();
-  });
-
-  it.each([
-    ["a button", "<button></button>"],
-    ["something inside a button", "<button><span data-here></span></button>"],
-    ["a link", '<a href="#x"></a>'],
-    ["a switch", '<div role="switch"></div>'],
-    ["a tab", '<div role="tab"></div>'],
-    ["a menu item", '<div role="menuitem"></div>'],
-  ])("answers with a number from %s, and leaves its Enter to it", (_name, html) => {
-    const { props } = setup();
-    const host = document.createElement("div");
-    host.innerHTML = html;
-    document.body.appendChild(host);
-    const target = host.querySelector("[data-here]") ?? (host.firstElementChild as Element);
-    expect(press("Enter", {}, target)).toBe(true);
-    expect(props.onCurrent).not.toHaveBeenCalled();
-    expect(press("1", {}, target)).toBe(false);
-    expect(props.onPick).toHaveBeenCalledWith("urg", true);
-    host.remove();
-  });
-
-  it("moves on with Enter from the answer a click left the focus on, without pressing it again", () => {
-    const { props } = setup({ current: R1 });
-    const answer = within(card("r1acc")).getByRole("radio", { name: "Unsafe" });
-    // Stopped, so the answer never gets the press that would clear it.
-    expect(press("Enter", {}, answer)).toBe(false);
-    expect(props.onCurrent).toHaveBeenCalledTimes(1);
-    expect(props.onPick).not.toHaveBeenCalled();
-    expect(press("2", {}, answer)).toBe(false);
-    expect(props.onPick).toHaveBeenCalledTimes(1);
-  });
-
-  it("still answers from plain text and from text that is not editable", () => {
-    const { props } = setup();
-    const host = document.createElement("div");
-    host.innerHTML = '<p contenteditable="false"></p>';
-    document.body.appendChild(host);
-    expect(press("1", {}, host.firstElementChild as Element)).toBe(false);
-    expect(props.onPick).toHaveBeenCalledWith("urg", true);
-    host.remove();
-  });
-
-  it("ignores every key while a window is open over the page", () => {
-    const { props } = setup();
-    const dialog = document.createElement("div");
-    dialog.setAttribute("aria-modal", "true");
-    document.body.appendChild(dialog);
-    expect(press("1")).toBe(true);
-    expect(press("Enter")).toBe(true);
-    expect(props.onPick).not.toHaveBeenCalled();
-    expect(props.onCurrent).not.toHaveBeenCalled();
-    dialog.remove();
-    expect(press("1")).toBe(false);
-    expect(props.onPick).toHaveBeenCalledTimes(1);
-  });
-
-  it("listens once on the document, follows the newest answers, and stops when it is gone", () => {
+  it("answers nothing and moves nowhere on a number key or Enter, and leaves both to the page", () => {
     const add = jest.spyOn(document, "addEventListener");
-    const remove = jest.spyOn(document, "removeEventListener");
-    const { props, rerender, unmount } = setup();
-    const keydowns = () => add.mock.calls.filter(([type]) => type === "keydown");
-    expect(keydowns()).toHaveLength(1);
-    rerender(<QuestionStages {...props} stages={buildStages(caseSteps({ urg: { value: true } }))} />);
-    rerender(<QuestionStages {...props} current={SUMMARY} />);
-    expect(keydowns()).toHaveLength(1);
-    press("2");
-    expect(props.onPick).toHaveBeenLastCalledWith("sum", false);
-    unmount();
-    expect(remove.mock.calls.filter(([type]) => type === "keydown")).toEqual([
-      ["keydown", keydowns()[0][1]],
-    ]);
-    press("1");
-    press("Enter");
-    expect(props.onPick).toHaveBeenCalledTimes(1);
-    expect(props.onCurrent).not.toHaveBeenCalled();
+    const { props, rerender } = setup({
+      stages: buildStages(caseSteps({ r1acc: { value: 3 } })),
+      current: R1,
+    });
+    expect(add.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(0);
     add.mockRestore();
-    remove.mockRestore();
+    for (const key of ["1", "2", "9", "Enter"]) expect(press(key)).toBe(true);
+    // Not from the answer a click left the focus on either.
+    const picked = within(card("r1acc")).getByRole("radio", { name: "Sendable" });
+    expect(press("Enter", {}, picked)).toBe(true);
+    expect(press("1", {}, picked)).toBe(true);
+    rerender(<QuestionStages {...props} current={REVIEW_STAGE} />);
+    expect(press("Enter")).toBe(true);
+    expect(props.onPick).not.toHaveBeenCalled();
+    expect(props.onCurrent).not.toHaveBeenCalled();
+    expect(props.onNextCase).not.toHaveBeenCalled();
   });
 });
 

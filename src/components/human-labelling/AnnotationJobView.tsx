@@ -83,6 +83,7 @@ import {
   planIdentical,
   type IdenticalPlan,
   sameResponseOption,
+  sharedDescription,
   sharedQuestionName,
 } from "@/lib/identicalResponses";
 import {
@@ -1712,22 +1713,6 @@ function AnnotateView({
   const leavePrompt = useUnsavedChangesPrompt(
     skin && !!currentItem && itemDirty(currentItem.uuid),
   );
-  // A slash opens the list of cases, from anywhere but a box being typed in.
-  useEffect(() => {
-    if (!skin) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.defaultPrevented) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? ""))
-        return;
-      if (document.querySelector('[aria-modal="true"]')) return;
-      e.preventDefault();
-      setCasesOpen(true);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [skin]);
   const wrapperClass = `${
     fillViewport
       ? "h-screen bg-background text-foreground flex flex-col overflow-hidden"
@@ -2209,7 +2194,7 @@ function AnnotateView({
                   data-testid="review-reading"
                   className="md:flex-1 md:min-w-0 md:min-h-0 md:overflow-y-auto px-4 md:px-6 pb-4 md:pb-6"
                 >
-                  <div data-tutorial="job-item" className="md:mx-auto md:max-w-3xl">
+                  <div data-tutorial="job-item">
                     {itemPane}
                   </div>
                 </div>
@@ -2569,7 +2554,11 @@ function EvaluatorsPane({
   const questions = identicalPlan
     ? drawable
         .filter((ev) => identicalPlan.asked.includes(ev.uuid))
-        .map((ev) => ({ ...ev, name: sharedQuestionName(ev.name) }))
+        .map((ev) => ({
+          ...ev,
+          name: sharedQuestionName(ev.name),
+          description: sharedDescription(ev.description),
+        }))
     : drawable;
   if (stepper && !readOnly && questions.length > 0) {
     const steps = buildSteps({

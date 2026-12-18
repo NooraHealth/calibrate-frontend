@@ -122,6 +122,15 @@ describe("TicketInfoTabs", () => {
     expect(screen.getByRole("tabpanel")).toHaveClass("bg-linear-to-b", "to-[#F3F1ED]");
   });
 
+  it("keeps inside the case details card when it is in one, without reaching for the band's edges", () => {
+    const { rerender } = render(<TicketInfoTabs ticket={full()} inCard />);
+    const info = screen.getByTestId("ticket-info");
+    expect(info).toHaveClass("mt-3");
+    expect(info.className).not.toMatch(/-mx-|bg-background/);
+    rerender(<TicketInfoTabs ticket={full()} />);
+    expect(info).toHaveClass("mt-1.5", "-mx-4", "md:-mx-6");
+  });
+
   it("uses a generic icon for a fact with no icon of its own", () => {
     const t = build([user], [{ key: "Baby age", value: "2 months" }]);
     render(<TicketInfoTabs ticket={t} />);

@@ -3151,12 +3151,13 @@ describe("AnnotationJobView support tickets", () => {
     await closeCases(user);
     expect(screen.queryByTestId("ticket-case-list")).not.toBeInTheDocument();
 
-    // A slash opens it too, and Escape or a click on the dimmed page closes it.
-    await user.keyboard("/");
-    expect(screen.getByTestId("case-drawer")).toBeInTheDocument();
+    // Escape or a click on the dimmed page closes it too, and a slash does not open it.
+    await openCases(user);
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("case-drawer")).not.toBeInTheDocument();
     await user.keyboard("/");
+    expect(screen.queryByTestId("case-drawer")).not.toBeInTheDocument();
+    await openCases(user);
     await user.click(screen.getByTestId("case-drawer-scrim"));
     expect(screen.queryByTestId("case-drawer")).not.toBeInTheDocument();
     // The chat stays.

@@ -254,13 +254,10 @@ describe("ReviewTopBar: the keyboard shortcuts", () => {
       Array.from(row(id).querySelectorAll("kbd")).map((k) => k.textContent);
     const words = (id: string) => row(id).querySelector("dd")?.textContent;
 
-    expect(keys("answer")).toEqual(["1", "5"]);
-    expect(row("answer").querySelector("dt")).toHaveTextContent("1 to 5");
-    expect(words("answer")).toBe("Pick an answer for the next open question");
-    expect(keys("continue")).toEqual(["Enter"]);
-    expect(words("continue")).toBe("Continue to the next step");
-    expect(keys("cases")).toEqual(["/"]);
-    expect(words("cases")).toBe("Open the list of cases");
+    // Answers are picked by a click or a tap only, and the list of cases opens from its button.
+    for (const gone of ["answer", "continue", "cases"])
+      expect(screen.queryByTestId(`shortcut-${gone}`)).not.toBeInTheDocument();
+    expect(within(dialog).getAllByTestId(/^shortcut-/)).toHaveLength(4);
     expect(keys("close")).toEqual(["Esc"]);
     expect(words("close")).toBe("Close a panel");
     expect(keys("messages")).toEqual(["j", "k"]);
@@ -270,7 +267,7 @@ describe("ReviewTopBar: the keyboard shortcuts", () => {
     expect(words("find")).toBe("Find in the chat");
     expect(keys("case")).toEqual(["←Left arrow", "→Right arrow"]);
     expect(words("case")).toBe("Change the case");
-    expect(within(dialog).getAllByRole("definition")).toHaveLength(7);
+    expect(within(dialog).getAllByRole("definition")).toHaveLength(4);
   });
 
   it("closes from its own button and hands the keyboard back to Help", async () => {

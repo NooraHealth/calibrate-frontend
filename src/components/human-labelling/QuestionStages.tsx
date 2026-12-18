@@ -5,7 +5,6 @@ import { Tooltip } from "@/components/Tooltip";
 import {
   answeredCount,
   leftOver,
-  nextOpenStep,
   nextStageId,
   prevStageId,
   shortQuestionTitle,
@@ -33,24 +32,6 @@ const TEXTAREA = `block min-h-[72px] w-full resize-y rounded-[10px] border-0 px-
 const BOX_LABEL = "text-[13px] text-[#5E5A56]";
 const BAD_LINE = "m-0 text-[13px] text-[#9C1F18]";
 
-/** Where a key is a letter being typed, never a shortcut. */
-const TYPING_IN =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
-
-/** A control that has the focus keeps its own Enter. */
-const KEYS_BELONG_TO = [
-  "input",
-  "textarea",
-  "select",
-  "button",
-  "a",
-  '[contenteditable]:not([contenteditable="false"])',
-  '[role="switch"]',
-  '[role="radio"]',
-  '[role="tab"]',
-  '[role="menuitem"]',
-  '[role="textbox"]',
-].join(",");
 
 const BAR: Record<StageState | "current", string> = {
   todo: "bg-[#E6DFD7]",
@@ -349,7 +330,6 @@ function ReasonArea({
 
 function QuestionCard({
   step,
-  keyCaps,
   helpOpen,
   onToggleHelp,
   reasonOpen,
@@ -358,8 +338,6 @@ function QuestionCard({
   onComment,
 }: {
   step: Step;
-  /** A number key answers this question right now, so its answers show which key. */
-  keyCaps: boolean;
   helpOpen: boolean;
   onToggleHelp: () => void;
   reasonOpen: boolean;
@@ -441,7 +419,7 @@ function QuestionCard({
         aria-label={step.name}
         className={`mt-3 grid grid-cols-1 gap-2 ${COLUMNS[answerColumns(step.options)]}`}
       >
-        {step.options.map((o, i) => {
+        {step.options.map((o) => {
           const on = answered && o.value === step.value;
           return (
             <button
@@ -456,14 +434,6 @@ function QuestionCard({
                   : "border-[#E0D9D1] bg-white hover:bg-[#F1ECE6]"
               }`}
             >
-              {keyCaps && i < 9 && (
-                <kbd
-                  aria-hidden="true"
-                  className="hidden h-[18px] w-[18px] flex-none items-center justify-center rounded border border-[#E0D9D1] bg-[#FDFAF7] font-[inherit] text-[11px] font-medium text-[#5E5A56] md:inline-flex"
-                >
-                  {i + 1}
-                </kbd>
-              )}
               <span className="min-w-0 break-words">{o.label}</span>
               {on && (
                 <span aria-hidden="true" data-testid="picked-tick" className="ml-auto inline-flex flex-none text-[#00607F]">
@@ -616,7 +586,6 @@ export function QuestionStages({
   const stage = review ? null : stages[openIndex];
   const shownId = stage ? stage.id : REVIEW_STAGE;
   const backTo = prevStageId(stages, shownId);
-  const numbered = stage ? nextOpenStep(stage) : null;
 
   // The open help and reason boxes belong to the questions on screen. Another case
   // brings other questions, and starts with every box closed.
@@ -656,41 +625,6 @@ export function QuestionStages({
     }
     body?.scrollTo?.({ top: 0 });
   }, [current]);
-
-  const onKey = (e: KeyboardEvent) => {
-    // A held key repeats: it must not answer question after question or run on to the next case.
-    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target instanceof Element ? e.target : null;
-    // A box being typed in keeps every key.
-    if (target?.closest(TYPING_IN)) return;
-    if (document.querySelector('[aria-modal="true"]')) return;
-    // A click leaves the focus on the answer just picked. A number still answers
-    // from there, and Enter moves on instead of pressing that answer a second
-    // time, which would clear it. Any other control keeps its own Enter.
-    const onAnswer = !!target?.closest('[role="radio"]');
-    if (e.key === "Enter") {
-      if (!onAnswer && target?.closest(KEYS_BELONG_TO)) return;
-      if (!primary) return;
-      e.preventDefault();
-      primary();
-      return;
-    }
-    if (!numbered || !/^[1-9]$/.test(e.key)) return;
-    const option = numbered.options[Number(e.key) - 1];
-    if (!option) return;
-    e.preventDefault();
-    onPick(numbered.key, option.value);
-  };
-  // One listener for the life of the panel, always calling the newest handler.
-  const onKeyRef = useRef(onKey);
-  useEffect(() => {
-    onKeyRef.current = onKey;
-  });
-  useEffect(() => {
-    const listener = (e: KeyboardEvent) => onKeyRef.current(e);
-    document.addEventListener("keydown", listener);
-    return () => document.removeEventListener("keydown", listener);
-  }, []);
 
   const focus = stage ? stage.focus : null;
   const mergeHere =
@@ -753,7 +687,6 @@ export function QuestionStages({
                 <QuestionCard
                   key={step.key}
                   step={step}
-                  keyCaps={step.key === numbered?.key}
                   helpOpen={!!live?.help[step.key]}
                   onToggleHelp={() => toggleHelp(step.key)}
                   reasonOpen={!!live?.reason[step.key] || step.comment.length > 0}

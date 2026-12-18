@@ -11,7 +11,7 @@ const COLOURS = ["pink", "blue", "green", "orange"] as const;
 const colour = (name: string) => `var(--noora-${name})`;
 
 /** The four Noora Health colours, in the thin band under the top row, filling
- *  as cases are finished: each colour is a quarter of the job. A dot at each
+ *  as cases are finished: each colour is a quarter of the job. A mark at each
  *  quarter holds the two colours it sits between. */
 export function ProgressBand({ done, total }: { done: number; total: number }) {
   const percent = total > 0 ? Math.min(100, (done * 100) / total) : 0;
@@ -72,14 +72,10 @@ export function ProgressBand({ done, total }: { done: number; total: number }) {
                 aria-label={message}
                 data-testid="band-dot"
                 data-reached={reached}
-                className={`block h-2.5 w-2.5 rounded-full border-2 border-transparent transition-opacity ${reached ? "" : "opacity-40"}`}
-                style={
-                  reached
-                    ? { backgroundImage: gradient, backgroundOrigin: "border-box" }
-                    : {
-                        background: `linear-gradient(#fff, #fff) padding-box, ${gradient} border-box`,
-                      }
-                }
+                // A square as wide as the dot it replaces and as tall as the band, so it
+                // reads as part of the band: full colour once reached, faded before.
+                className={`block h-1 w-2.5 transition-opacity ${reached ? "" : "opacity-40"}`}
+                style={{ backgroundImage: gradient }}
               />
             </Tooltip>
           </div>

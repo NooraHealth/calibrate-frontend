@@ -320,69 +320,11 @@ describe("the drawer of cases", () => {
     expect(drawer()).not.toBeInTheDocument();
   });
 
-  it("opens on the slash key", async () => {
+  it("does not open on the slash key, from the page or from the document", async () => {
     const { user } = await open();
     await user.keyboard("/");
-    expect(drawer()).toBeInTheDocument();
-  });
-
-  it("leaves a slash typed in a text box alone", async () => {
-    const { user } = await open();
-    await user.click(screen.getByTestId("case-comment-link"));
-    const box = screen.getByLabelText("Comments (optional)");
-    await user.type(box, "either/or");
-    expect(box).toHaveValue("either/or");
-    expect(drawer()).not.toBeInTheDocument();
-  });
-
-  it("opens on a slash that reaches the page from no element at all", async () => {
-    await open();
     fireEvent.keyDown(document, { key: "/" });
-    expect(drawer()).toBeInTheDocument();
-  });
-
-  it("leaves a slash typed in an editable part of the page alone", async () => {
-    await open();
-    // jsdom does not work this out from the attribute, so the test says it.
-    const editable = document.createElement("div");
-    Object.defineProperty(editable, "isContentEditable", { value: true });
-    document.body.appendChild(editable);
-    fireEvent.keyDown(editable, { key: "/" });
     expect(drawer()).not.toBeInTheDocument();
-    editable.remove();
-  });
-
-  it("leaves a slash another part of the page has already used alone", async () => {
-    await open();
-    const used = (e: KeyboardEvent) => e.preventDefault();
-    // Heard first, on the way down, the way a control with its own slash key would.
-    document.addEventListener("keydown", used, true);
-    fireEvent.keyDown(document.body, { key: "/" });
-    document.removeEventListener("keydown", used, true);
-    expect(drawer()).not.toBeInTheDocument();
-  });
-
-  it("ignores a slash pressed with Ctrl, Cmd or Alt", async () => {
-    const { user } = await open();
-    await user.keyboard("{Control>}/{/Control}");
-    await user.keyboard("{Meta>}/{/Meta}");
-    await user.keyboard("{Alt>}/{/Alt}");
-    expect(drawer()).not.toBeInTheDocument();
-  });
-
-  it("does nothing on a slash while a window is open over the page", async () => {
-    const { user } = await open();
-    await user.click(screen.getByTestId("help-menu-button"));
-    await user.click(screen.getByRole("menuitem", { name: "Keyboard shortcuts" }));
-    expect(
-      screen.getByRole("dialog", { name: "Keyboard shortcuts" }),
-    ).toBeInTheDocument();
-    await user.keyboard("/");
-    expect(drawer()).not.toBeInTheDocument();
-    // Once the window is closed the key works again.
-    await user.click(screen.getByRole("button", { name: "Got it" }));
-    await user.keyboard("/");
-    expect(drawer()).toBeInTheDocument();
   });
 
   it("opens the picked case and closes itself", async () => {
@@ -538,30 +480,17 @@ describe("walking the stages", () => {
     expect(screen.getByText("This is the last case")).toBeInTheDocument();
   });
 
-  it("answers with a number key and continues with Enter", async () => {
+  it("picks nothing on a number key and does not move on with Enter", async () => {
     const { user } = await open();
     await user.keyboard("2");
-    expect(
-      within(screen.getByRole("radiogroup", { name: SYM })).getByRole("radio", {
-        name: "No",
-      }),
-    ).toBeChecked();
     await user.keyboard("1");
-    expect(
-      within(screen.getByRole("radiogroup", { name: URG })).getByRole("radio", {
-        name: "Urgent",
-      }),
-    ).toBeChecked();
     await user.keyboard("{Enter}");
-    expect(stageTitle()).toHaveTextContent("The summary");
-    await waitFor(() => expect(posts()).toHaveLength(1), { timeout: 3000 });
-    expect(bodyOf(0)).toEqual({
-      item_id: "ticket-1",
-      annotations: [
-        { evaluator_id: "sym", value: { value: false } },
-        { evaluator_id: "urg", value: { value: true } },
-      ],
-    });
+    for (const name of [SYM, URG])
+      for (const radio of within(screen.getByRole("radiogroup", { name })).getAllByRole("radio"))
+        expect(radio).not.toBeChecked();
+    expect(stageTitle()).not.toHaveTextContent("The summary");
+    expect(document.querySelectorAll('[data-testid="question-stages"] kbd')).toHaveLength(0);
+    expect(posts()).toHaveLength(0);
   });
 
   it("clears an answer when the picked one is tapped again", async () => {
@@ -698,6 +627,30 @@ describe("Use one review for both", () => {
           value: { value: true, reasoning: "Very similar responses, rated once" },
         },
       ]),
+    );
+  });
+
+  it("speaks of the response in a question's description once one review covers both", async () => {
+    const described = rubric.map((e) =>
+      e.uuid === "r1" ? { ...e, description: "How accurate is Response 1?" } : e,
+    );
+    const { user } = await open(job({ evaluators: described }));
+    await goToStage(user, "Response 1");
+    expect(screen.getByText("How accurate is Response 1?")).toBeInTheDocument();
+    await user.click(screen.getByTestId("merge-switch"));
+    expect(screen.getByText("How accurate is the response?")).toBeInTheDocument();
+    expect(screen.queryByText("How accurate is Response 1?")).not.toBeInTheDocument();
+    // Turned off, the question is about Response 1 again.
+    await user.click(screen.getByTestId("merge-switch"));
+    expect(screen.getByText("How accurate is Response 1?")).toBeInTheDocument();
+  });
+
+  it("lets the ticket fill the reading column, with no cap on its width", async () => {
+    await open();
+    const reading = screen.getByTestId("review-reading");
+    expect(reading.innerHTML).not.toMatch(/max-w-3xl/);
+    expect(reading.querySelector('[data-tutorial="job-item"]')).toContainElement(
+      screen.getByTestId("ticket-pane"),
     );
   });
 

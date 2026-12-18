@@ -181,13 +181,29 @@ describe("TicketItemPane on the review page: one review for both", () => {
     expect(screen.queryByTestId("ticket-similar-switch")).not.toBeInTheDocument();
     expect(screen.getByTestId("ticket-responses-title")).toHaveTextContent(RESPONSES_TITLE_SIMILAR);
     expect(cards()).toHaveLength(1);
-    expect(within(cards()[0]).getByText("Response 2")).toBeInTheDocument();
+    // One card stands for both, so it is named for neither.
+    expect(within(cards()[0]).getByText("Response")).toBeInTheDocument();
+    expect(within(cards()[0]).queryByText(/Response [12]/)).not.toBeInTheDocument();
     expect(within(cards()[0]).getByText(SIMILAR_SHOWING)).toBeInTheDocument();
     const link = screen.getByTestId("ticket-similar-diff-toggle");
     expect(link).toHaveTextContent(SIMILAR_SEE_DIFF);
     await user.click(link);
     expect(screen.getAllByTestId("ticket-similar-diff-response")).toHaveLength(2);
     expect(box().querySelectorAll("u").length).toBeGreaterThan(0);
+  });
+
+  it("names two identical responses for both, merged or not", () => {
+    render(pane({ one: CLOSE_1, two: CLOSE_1, similar: { on: true, onChange: jest.fn() } }));
+    expect(cards()).toHaveLength(1);
+    expect(within(cards()[0]).getByText("Response 1 and Response 2")).toBeInTheDocument();
+  });
+
+  it("reads the messages on the page itself, where the pane outside the review page keeps its grey ground", () => {
+    const { unmount } = render(pane());
+    expect(screen.getByTestId("ticket-messages").className).not.toMatch(/bg-\[#EFEDE9\]/);
+    unmount();
+    render(pane({ inReview: false }));
+    expect(screen.getByTestId("ticket-messages")).toHaveClass("bg-[#EFEDE9]/60", "noora:bg-[#EFEDE9]");
   });
 
   it("still shows two far-apart responses by their differences when it is on", () => {
