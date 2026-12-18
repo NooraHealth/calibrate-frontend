@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Image from "next/image";
 import { useDialogNavKeys } from "@/hooks/useDialogNavKeys";
 import type { LabellingJobKind } from "@/lib/onboarding/tours/labellingJob";
 
@@ -148,18 +149,32 @@ const INTRO: Record<
   },
 };
 
+/** What the ticket review's own welcome needs to know about the job. */
+export type LabellingJobReview = {
+  /** The job's name, shown as the heading. */
+  title: string;
+  /** How many cases the job holds. */
+  total: number;
+  /** How many of them are already finished: above none, the button reads "Continue reviewing". */
+  done: number;
+};
+
 /** The first thing a labeller sees on a job: what they are here to do. Skipping
  *  ends here; Begin goes on to the walkthrough of the real page. */
 export function LabellingJobIntro({
   kind,
   onSkip,
   onStart,
+  review,
 }: {
   kind: LabellingJobKind;
   onSkip: () => void;
   onStart: () => void;
+  /** The ticket review's own welcome: three points and one button. Set only by the new ticket layout. */
+  review?: LabellingJobReview;
 }) {
   useDialogNavKeys({ isOpen: true, onClose: onSkip });
+  if (review) return <ReviewWelcome review={review} onStart={onStart} />;
   const { line, item, question, answers, pickSecond } = INTRO[kind];
   const art = kind === "ticket";
   const answer = (text: string, picked: boolean) => (
@@ -239,6 +254,134 @@ export function LabellingJobIntro({
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The small line icons of the ticket review's welcome, drawn the way the rest of that page draws its icons. */
+function LineIcon({
+  size,
+  strokeWidth = 1.75,
+  children,
+}: {
+  size: number;
+  strokeWidth?: number;
+  children: ReactNode;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="flex-none"
+    >
+      {children}
+    </svg>
+  );
+}
+
+function ReviewPoint({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <li className="flex items-start gap-3 text-[14.5px]">
+      <span
+        aria-hidden="true"
+        className="inline-flex h-7 w-7 flex-none items-center justify-center rounded-lg bg-[#E3F6FC] text-[#00607F]"
+      >
+        {icon}
+      </span>
+      <span className="min-w-0">{children}</span>
+    </li>
+  );
+}
+
+/**
+ * The ticket review's welcome: the job's name, what the work is, three things
+ * worth knowing before starting, and one button. It fills the page rather than
+ * dimming it, so the first thing a rater reads is this card and nothing else.
+ */
+function ReviewWelcome({
+  review,
+  onStart,
+}: {
+  review: LabellingJobReview;
+  onStart: () => void;
+}) {
+  const cases =
+    review.total === 1
+      ? "1 case, in a few short steps"
+      : `${review.total} cases, one at a time, each in a few short steps`;
+  return (
+    <div className="fixed inset-0 z-50 flex overflow-y-auto bg-[#FDFAF7] p-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="labelling-intro-title"
+        className="relative m-auto w-[560px] max-w-full rounded-2xl border border-[#E0D9D1] bg-white p-6 text-sm leading-normal text-[#383838] md:p-10"
+      >
+        <Image
+          src="/brand/noora-health-logo.png"
+          alt="Noora Health"
+          width={716}
+          height={203}
+          priority
+          className="h-[34px] w-auto max-w-none"
+        />
+        <h2
+          id="labelling-intro-title"
+          className="mt-5 mb-2 text-2xl font-semibold leading-[1.3] break-words"
+        >
+          {review.title}
+        </h2>
+        <p className="mb-6 text-[15px] text-[#5E5A56]">{INTRO.ticket.line}</p>
+        <ul className="mb-8 flex list-none flex-col gap-3.5 p-0">
+          <ReviewPoint
+            icon={
+              <LineIcon size={16}>
+                <path d="M9 6h11M9 12h11M9 18h11" />
+                <path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+              </LineIcon>
+            }
+          >
+            {cases}
+          </ReviewPoint>
+          <ReviewPoint
+            icon={
+              <LineIcon size={16}>
+                <path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9.5a4.25 4.25 0 0 1-.5 8.5H7z" />
+                <path d="M9.5 13.6l1.9 1.9 3.4-3.6" />
+              </LineIcon>
+            }
+          >
+            Your answers save as you go, so you can stop and come back
+          </ReviewPoint>
+          <ReviewPoint
+            icon={
+              <LineIcon size={16}>
+                <path d="M9 6l6 6-6 6" />
+              </LineIcon>
+            }
+          >
+            You can skip a question and return to it before you move on
+          </ReviewPoint>
+        </ul>
+        <button
+          type="button"
+          autoFocus
+          onClick={onStart}
+          className="inline-flex h-11 min-w-[132px] items-center justify-center gap-2 rounded-lg bg-[#37B7E6] px-5 text-sm font-semibold text-[#0B2530] transition-colors duration-150 hover:bg-[#2BA5D3] motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#00607F] focus-visible:ring-offset-2"
+        >
+          <span>{review.done > 0 ? "Continue reviewing" : "Begin"}</span>
+          <LineIcon size={18} strokeWidth={2}>
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </LineIcon>
+        </button>
       </div>
     </div>
   );

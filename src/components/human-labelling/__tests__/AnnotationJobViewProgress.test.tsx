@@ -138,7 +138,7 @@ describe("the progress band on a ticket job", () => {
     const user = setupUser();
     render(<AnnotationJobView token="tok" mode="public" />);
     await screen.findByTestId("ticket-pane");
-    await user.click(screen.getByRole("checkbox", { name: FLAG_LABEL }));
+    await user.click(screen.getByRole("button", { name: FLAG_LABEL }));
     await user.type(screen.getByLabelText(REASON), "The chat is empty");
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1), { timeout: 4000 });
     expect(JSON.stringify((toast as unknown as jest.Mock).mock.calls[0][0])).toContain("Halfway there");

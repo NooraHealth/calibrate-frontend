@@ -450,3 +450,205 @@ describe("the copy button beside Ticket n of N", () => {
     expect(reportError).toHaveBeenCalled();
   });
 });
+
+describe("the compact head of the review page", () => {
+  const nav = (ticketId?: string) => ({
+    position: 2, total: 30, hasPrev: true, hasNext: true, onPrev: jest.fn(), onNext: jest.fn(), ticketId,
+  });
+  const withCountry = parseTicket(payload, [...meta, { key: "Country", value: "Nepal" }])!;
+  const quiet = parseTicket(
+    { transcript: [{ role: "assistant", label: "Automated", kind: "message", content: "Welcome", ...at("2026-11-16 19:05:00") }] },
+    [],
+  )!;
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it("opens with the ticket's ID and find, the title, then one line of facts and flags", () => {
+    render(<TicketBand compact ticket={withCountry} find={find()} nav={nav(payload.name)} onJump={jest.fn()} />);
+    const band = screen.getByTestId("ticket-band");
+    expect(band).toHaveAttribute("data-tutorial", "item-details");
+    expect(band).toHaveClass("md:sticky", "md:top-0");
+    // The ID is shown short, the way a rater reads it out.
+    expect(screen.getByTestId("ticket-id-chip")).toHaveTextContent("Ticket 77286594");
+    expect(screen.getByRole("button", { name: "Ticket 77286594, copy ticket ID" })).toBeInTheDocument();
+    expect(screen.getByTestId("ticket-find-open")).toHaveAccessibleName("Find in chat");
+    const title = screen.getByRole("heading", { level: 2, name: "Help me" });
+    expect(title).toHaveClass("[text-wrap:balance]");
+    // Country, what the ticket is about in plain words, and the language, as plain text.
+    const line = screen.getByTestId("ticket-meta");
+    expect(within(line).getByTestId("meta-country")).toHaveTextContent("Nepal");
+    expect(within(line).getByTestId("meta-area")).toHaveTextContent("Antenatal care: due date");
+    expect(within(line).getByTestId("meta-language")).toHaveTextContent("hindi");
+    expect(line.querySelectorAll("span[aria-hidden]")).toHaveLength(2);
+    // Only the flags are chips, and they wrap with the line.
+    const flags = within(line).getByRole("list", { name: "Flags" });
+    expect(flags).toHaveClass("flex-wrap");
+    expect(flags).not.toHaveClass("overflow-x-auto");
+    expect(within(flags).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Emergency",
+      "Escalated · 19:30",
+      "Probed",
+    ]);
+    expect(screen.queryByTestId("chip-country")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chip-area")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chip-language")).not.toBeInTheDocument();
+    for (const id of ["flag-emergency", "flag-escalated"]) expect(screen.getByTestId(id)).toHaveClass("min-h-7");
+    // Nothing of the old band: no Overview line, and the timeline and tabs wait behind the link.
+    expect(screen.queryByRole("region", { name: "Overview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Ticket timeline" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-info")).not.toBeInTheDocument();
+  });
+
+  it("leaves the ticket switcher to the page's top bar", () => {
+    render(<TicketBand compact ticket={ticket} nav={nav("full-id")} />);
+    expect(screen.queryByRole("group", { name: "Switch ticket" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Ticket 2 of 30")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("copy-ticket-id-band")).not.toBeInTheDocument();
+    // A name that is not a long ID is shown as it is.
+    expect(screen.getByTestId("ticket-id-chip")).toHaveTextContent("full-id");
+  });
+
+  it("copies the whole ID from the chip and says so, and stays quiet when the browser refuses", async () => {
+    const user = setupUser();
+    const writeText = jest.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    render(<TicketBand compact ticket={ticket} nav={nav(payload.name)} />);
+    await user.click(screen.getByTestId("ticket-id-chip"));
+    expect(writeText).toHaveBeenCalledWith(payload.name);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ticket ID copied"));
+    jest.clearAllMocks();
+    writeText.mockRejectedValue(new Error("denied"));
+    await user.click(screen.getByTestId("ticket-id-chip"));
+    await waitFor(() => expect(reportError).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("leaves out whatever the ticket does not have", () => {
+    // No country: the line starts at what the ticket is about, with one dot between the two facts.
+    const { unmount } = render(<TicketBand compact ticket={ticket} />);
+    expect(screen.queryByTestId("ticket-id-chip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-find-open")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("meta-country")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ticket-meta").querySelectorAll("span[aria-hidden]")).toHaveLength(1);
+    unmount();
+    // Nothing known and nobody wrote in: no title, no facts, no flags. The link is still there.
+    render(<TicketBand compact ticket={quiet} nav={nav()} />);
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ticket-id-chip")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Flags" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("ticket-meta").querySelector("[data-testid^=meta-]")).toBeNull();
+    expect(screen.getByTestId("case-details-toggle")).toHaveTextContent("Case details");
+  });
+
+  it("jumps to the question from the Probed chip, by the same name as before", async () => {
+    const user = setupUser();
+    const onJump = jest.fn();
+    const { unmount } = render(<TicketBand compact ticket={ticket} onJump={onJump} />);
+    const chip = screen.getByRole("button", { name: "Jump to probed, 16 Nov, 19:10" });
+    expect(chip).toHaveAttribute("data-testid", "ticket-step-probed");
+    // 28px tall, with a thumb-sized area to press on a phone.
+    expect(chip).toHaveClass("min-h-7", "relative", "cursor-pointer");
+    expect(chip.className).toContain("max-md:before:-inset-y-2");
+    await user.click(chip);
+    expect(onJump).toHaveBeenCalledWith(expect.objectContaining({ key: "probed" }));
+    await user.hover(screen.getByTestId("flag-escalated"));
+    expect(await screen.findByText("Sent to a Medical Officer")).toBeInTheDocument();
+    unmount();
+    // With nowhere to jump, it is a plain chip.
+    render(<TicketBand compact ticket={ticket} />);
+    expect(screen.getByTestId("flag-probed")).toHaveTextContent("Probed");
+    expect(screen.queryByTestId("ticket-step-probed")).not.toBeInTheDocument();
+  });
+
+  it("opens the timeline and the tabs from Case details, and puts them away again", async () => {
+    const user = setupUser();
+    const onJump = jest.fn();
+    render(<TicketBand compact ticket={ticket} onJump={onJump} />);
+    const toggle = screen.getByTestId("case-details-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveClass("cursor-pointer", "min-h-11", "md:min-h-7");
+    expect(screen.queryByTestId("case-details")).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Hide case details");
+    const details = screen.getByTestId("case-details");
+    expect(toggle).toHaveAttribute("aria-controls", details.id);
+    expect(screen.getByTestId("ticket-band")).toContainElement(details);
+    // The timeline is the one the band always had: its steps, the time between them, and a click that jumps.
+    const timeline = within(details).getByRole("region", { name: "Ticket timeline" });
+    expect(within(timeline).getAllByRole("button")).toHaveLength(4);
+    expect(within(details).getAllByTestId(/^ticket-gap-/).map((g) => g.textContent)).toEqual(["10 min", "20 min", "2h 30m"]);
+    await user.click(within(timeline).getByTestId("ticket-step-closed"));
+    expect(onJump).toHaveBeenLastCalledWith(expect.objectContaining({ key: "closed" }));
+    // And the three tabs of case information.
+    expect(within(details).getByTestId("ticket-info")).toBeInTheDocument();
+    expect(within(details).getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Case details",
+      "Full chat summary",
+      "Profile",
+    ]);
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent(/^Case details$/);
+    expect(screen.queryByTestId("case-details")).not.toBeInTheDocument();
+  });
+
+  it("closes Case details again on the next ticket, and only then", async () => {
+    const user = setupUser();
+    const { rerender } = render(<TicketBand compact ticket={ticket} ticketKey="a" find={find()} />);
+    await user.click(screen.getByTestId("case-details-toggle"));
+    // The same ticket drawn again keeps it open, whatever else changed.
+    rerender(<TicketBand compact ticket={withCountry} ticketKey="a" find={find({ open: true })} />);
+    expect(screen.getByTestId("case-details")).toBeInTheDocument();
+    rerender(<TicketBand compact ticket={withCountry} ticketKey="b" find={find()} />);
+    expect(screen.queryByTestId("case-details")).not.toBeInTheDocument();
+    expect(screen.getByTestId("case-details-toggle")).toHaveAttribute("aria-expanded", "false");
+    // Coming back to the first ticket does not bring its open panel back.
+    await user.click(screen.getByTestId("case-details-toggle"));
+    rerender(<TicketBand compact ticket={ticket} ticketKey="a" find={find()} />);
+    expect(screen.queryByTestId("case-details")).not.toBeInTheDocument();
+  });
+
+  it("tells one ticket from the next by its ID, or by the ticket itself, when no key is given", async () => {
+    const user = setupUser();
+    const { rerender } = render(<TicketBand compact ticket={ticket} nav={nav("one")} />);
+    await user.click(screen.getByTestId("case-details-toggle"));
+    rerender(<TicketBand compact ticket={withCountry} nav={nav("one")} />);
+    expect(screen.getByTestId("case-details")).toBeInTheDocument();
+    rerender(<TicketBand compact ticket={withCountry} nav={nav("two")} />);
+    expect(screen.queryByTestId("case-details")).not.toBeInTheDocument();
+    // With no ID either, another ticket is another object.
+    rerender(<TicketBand compact ticket={ticket} />);
+    await user.click(screen.getByTestId("case-details-toggle"));
+    rerender(<TicketBand compact ticket={ticket} />);
+    expect(screen.getByTestId("case-details")).toBeInTheDocument();
+    rerender(<TicketBand compact ticket={withCountry} />);
+    expect(screen.queryByTestId("case-details")).not.toBeInTheDocument();
+  });
+
+  it("finds in the chat exactly as the band does", async () => {
+    const user = setupUser();
+    const closed = find();
+    const { rerender } = render(<TicketBand compact ticket={ticket} find={closed} nav={nav("full-id")} />);
+    await user.click(screen.getByRole("button", { name: "Find in chat" }));
+    expect(closed.onOpen).toHaveBeenCalled();
+    const open = find({ open: true, query: "baby", count: 3, cursor: 1, searching: true });
+    rerender(<TicketBand compact ticket={ticket} find={open} nav={nav("full-id")} />);
+    const box = screen.getByRole("searchbox", { name: "Find in chat" });
+    expect(box).toHaveFocus();
+    expect(screen.queryByTestId("ticket-find-open")).not.toBeInTheDocument();
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    await user.type(box, "{Enter}");
+    expect(open.onStep).toHaveBeenLastCalledWith(1);
+    await user.click(screen.getByRole("button", { name: "Close find" }));
+    expect(open.onClose).toHaveBeenCalledTimes(1);
+    // The ID stays beside it, and gives way rather than pushing the row wider than the screen.
+    expect(screen.getByTestId("ticket-id-chip")).toHaveClass("min-w-0", "max-w-full");
+  });
+
+  it("is the same element as the full band, so what measures its height keeps watching it", () => {
+    const { rerender } = render(<TicketBand ticket={ticket} find={find()} />);
+    const band = screen.getByTestId("ticket-band");
+    rerender(<TicketBand compact ticket={ticket} find={find()} />);
+    expect(screen.getByTestId("ticket-band")).toBe(band);
+  });
+});

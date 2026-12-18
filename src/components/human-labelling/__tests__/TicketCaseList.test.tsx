@@ -752,3 +752,180 @@ describe("flagged cases", () => {
     expect(within(list).getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
   });
 });
+
+describe("TicketCaseList inside the cases drawer", () => {
+  /** Owns the filters, the way the drawer's parent does. No fold props: a drawer has none. */
+  function InDrawer({
+    onSelect = jest.fn(),
+    data = rows,
+    currentUuid = "a",
+    folded,
+    onFoldedChange,
+  }: {
+    onSelect?: (uuid: string) => void;
+    data?: CaseRow[];
+    currentUuid?: string | null;
+    folded?: boolean;
+    onFoldedChange?: (folded: boolean) => void;
+  }) {
+    const [filters, setFilters] = useState<CaseFilters>(NO_CASE_FILTERS);
+    return (
+      <TicketCaseList
+        variant="drawer"
+        rows={data}
+        shown={filterCases(data, filters)}
+        filters={filters}
+        onFiltersChange={setFilters}
+        currentUuid={currentUuid}
+        onSelect={onSelect}
+        folded={folded}
+        onFoldedChange={onFoldedChange}
+      />
+    );
+  }
+  const list = () => screen.getByTestId("ticket-case-list");
+  const search = () => screen.getByRole("searchbox", { name: "Search cases" });
+
+  beforeEach(() => jest.clearAllMocks());
+  afterEach(() => jest.restoreAllMocks());
+
+  it("is a plain block that fills the drawer, not a second named part of the page", () => {
+    render(<InDrawer />);
+    expect(list().tagName).toBe("DIV");
+    expect(list()).not.toHaveAttribute("aria-label");
+    expect(list()).not.toHaveAttribute("data-tutorial");
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(list()).toHaveClass("flex", "h-full", "min-h-0", "w-full", "flex-col");
+    // No fixed width, no border and no background of its own.
+    expect(list()).not.toHaveClass("md:w-80");
+    expect(list().className).not.toMatch(/border|bg-|shrink-0/);
+  });
+
+  it("has no heading of its own, no Hide cases button and no All cases button", () => {
+    render(<InDrawer />);
+    expect(screen.queryByText("Cases")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide cases" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show cases/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /All cases/ })).not.toBeInTheDocument();
+  });
+
+  it("is always drawn, on every width, and only the rows scroll", () => {
+    render(<InDrawer />);
+    const panel = list().firstElementChild as HTMLElement;
+    expect(panel).toHaveClass("flex", "min-h-0", "flex-1", "flex-col");
+    expect(panel.className).not.toMatch(/hidden/);
+    const rowsList = screen.getByRole("list");
+    expect(rowsList).toHaveClass("relative", "min-h-0", "flex-1", "overflow-y-auto");
+    expect(rowsList.className).not.toMatch(/max-h/);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("ignores folded and onFoldedChange", () => {
+    const onFoldedChange = jest.fn();
+    render(<InDrawer folded onFoldedChange={onFoldedChange} />);
+    // Folded would have hidden the list and drawn a Show cases rail.
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /Show cases/ })).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(search()).toHaveFocus();
+    expect(onFoldedChange).not.toHaveBeenCalled();
+  });
+
+  it("jumps to the search box on /, and clears the search with Escape", async () => {
+    const user = setupUser();
+    render(<InDrawer />);
+    await user.keyboard("/");
+    expect(search()).toHaveFocus();
+    expect(search()).toHaveValue("");
+    await user.keyboard("feed");
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    await user.keyboard("{Escape}");
+    expect(search()).toHaveValue("");
+    expect(search()).not.toHaveFocus();
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+  });
+
+  it("jumps to a case by its number and says so when nothing matches", async () => {
+    const user = setupUser();
+    render(<InDrawer />);
+    await user.type(search(), "2");
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toBeInTheDocument();
+    await user.type(search(), "zzz");
+    expect(screen.getByText("No cases match these filters. Clear a filter to see more cases")).toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("keeps the tabs and the progress line", async () => {
+    const user = setupUser();
+    render(<InDrawer />);
+    expect(screen.getByTestId("case-progress")).toHaveTextContent("1 of 3 done");
+    await user.click(screen.getByRole("radio", { name: "Unfinished 2" }));
+    expect(screen.getByTestId("case-count")).toHaveTextContent("2 of 3 cases");
+    await user.click(screen.getByRole("radio", { name: "Finished 1" }));
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    await user.click(screen.getByRole("radio", { name: "All 3" }));
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+  });
+
+  it("keeps the filter panel and its chips", async () => {
+    const user = setupUser();
+    render(<InDrawer />);
+    await user.click(screen.getByRole("button", { name: "Filter cases" }));
+    expect(screen.getByRole("dialog", { name: "Filter cases" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Country/ }));
+    await user.click(within(screen.getByRole("group", { name: "Country" })).getByRole("checkbox", { name: /^Nepal/ }));
+    await user.click(screen.getByRole("button", { name: "Show 1 case" }));
+    expect(screen.queryByRole("dialog", { name: "Filter cases" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("filter-count")).toHaveTextContent("1");
+    expect(screen.getByTestId("case-count")).toHaveTextContent("1 of 3 cases");
+    await user.click(screen.getByRole("button", { name: "Remove filter Nepal" }));
+    expect(screen.queryByTestId("filter-chips")).not.toBeInTheDocument();
+    expect(screen.getByTestId("case-count")).toHaveTextContent("3 of 3 cases");
+  });
+
+  it("marks the case being read, opens the one picked and copies a ticket ID", async () => {
+    const user = setupUser();
+    const onSelect = jest.fn();
+    const writeText = jest.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const withIds = rows.map((r) => ({ ...r, ticketId: `full-id-${r.uuid}` }));
+    render(<InDrawer data={withIds} currentUuid="b" onSelect={onSelect} />);
+    expect(screen.getByRole("button", { name: "Case 2, in progress" })).toHaveAttribute("aria-current", "true");
+    await user.click(screen.getAllByRole("button", { name: "Copy ticket ID" })[0]);
+    expect(writeText).toHaveBeenCalledWith("full-id-a");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ticket ID copied"));
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Case 3, completed" }));
+    expect(onSelect).toHaveBeenCalledWith("c");
+  });
+
+  it("draws an empty job without a list or a filled progress bar", () => {
+    render(<InDrawer data={[]} currentUuid={null} />);
+    expect(screen.getByTestId("case-progress")).toHaveTextContent("0 of 0 done");
+    expect(screen.getByTestId("case-count")).toHaveTextContent("0 of 0 cases");
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(list().querySelector('[style="width: 0%;"]')).not.toBeNull();
+  });
+
+  it("keeps the case being read in view as the rows scroll", () => {
+    const draw = (currentUuid: string | null) => (
+      <TicketCaseList
+        variant="drawer"
+        rows={rows}
+        shown={rows}
+        filters={NO_CASE_FILTERS}
+        onFiltersChange={jest.fn()}
+        currentUuid={currentUuid}
+        onSelect={jest.fn()}
+      />
+    );
+    const { rerender } = render(draw("a"));
+    const rowsList = screen.getByRole("list");
+    Object.defineProperty(rowsList, "clientHeight", { configurable: true, value: 100 });
+    const rowB = screen.getByRole("button", { name: "Case 2, in progress" });
+    Object.defineProperty(rowB, "offsetTop", { configurable: true, value: 300 });
+    Object.defineProperty(rowB, "offsetHeight", { configurable: true, value: 50 });
+    rerender(draw("b"));
+    expect(rowsList.scrollTop).toBe(250);
+  });
+});

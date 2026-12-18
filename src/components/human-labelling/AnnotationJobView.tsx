@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ComponentProps } from "react";
 import confetti from "canvas-confetti";
 import { publicFetch } from "@/lib/publicFetch";
 import { evaluatorFitsItem } from "@/lib/labellingItem";
 import { EvaluatorVerdictCard } from "@/components/EvaluatorVerdictCard";
 import { Tooltip } from "@/components/Tooltip";
-import { ConfirmDialog, ErrorNote, InfoNote, type MetadataEntry } from "@/components/ui";
+import { ConfirmDialog, ErrorNote, type MetadataEntry } from "@/components/ui";
 import { hasItemDetails, ItemDetailsBlock } from "./ItemDetailsBlock";
 import { JobInfoButton } from "./JobInfoButton";
 import { LabellingJobIntro } from "./LabellingJobIntro";
@@ -19,7 +20,6 @@ import {
 } from "@/lib/onboarding/tours/labellingJob";
 import { ArrowDownIcon } from "@/components/icons";
 import { useDialogNavKeys } from "@/hooks/useDialogNavKeys";
-import { usePaneFolds } from "@/hooks/usePaneFolds";
 import { useUnsavedChangesPrompt } from "@/hooks/useUnsavedChangesPrompt";
 import {
   applyDraft,
@@ -43,7 +43,6 @@ import { ConversationItemPane } from "./item-panes/ConversationItemPane";
 import { TicketItemPane } from "./item-panes/TicketItemPane";
 import type { TicketNav } from "./item-panes/TicketBand";
 import {
-  CannotRateBlock,
   NO_FLAG,
   flagReady,
   sameFlag,
@@ -60,13 +59,25 @@ import {
   responseNotes,
   ticketTitle,
 } from "@/lib/ticketView";
-import { TicketCaseList, type CaseRow } from "./TicketCaseList";
+import type { CaseRow } from "./TicketCaseList";
 import { NO_CASE_FILTERS, filterCases, type CaseFilters } from "@/lib/caseFilters";
 import { ticketHelpFor } from "@/lib/ticketHelp";
 import { QuestionHelp } from "./QuestionHelp";
-import { QuestionSteps } from "./QuestionSteps";
-import type { SaveStatus, Step } from "./questionStepsTypes";
+import { QuestionStages } from "./QuestionStages";
+import {
+  REVIEW_STAGE,
+  type MergeSwitch,
+  type Stage,
+  type StageFocus,
+} from "./questionStagesTypes";
+import type { SaveStatus } from "./questionStepsTypes";
 import { buildSteps, stepOptions } from "@/lib/questionSteps";
+import { buildStages, focusOf, resolveStage } from "@/lib/questionStages";
+import { summaryNotes } from "./item-panes/TicketInfoTabs";
+import { ReviewTopBar } from "./ReviewTopBar";
+import { CaseDrawer } from "./CaseDrawer";
+import { CaseExtras } from "./CaseExtras";
+import { SummaryCard } from "./SummaryCard";
 import {
   SAME_RESPONSE_NOTE,
   planIdentical,
@@ -82,8 +93,6 @@ import {
 import { SIMILAR_RESPONSE_NOTE } from "@/lib/similarResponses";
 import { isSymptomsQuestion, reasoningModeFor } from "@/lib/symptomsQuestion";
 import { useTicketDensity, type TicketDensity } from "@/hooks/useTicketDensity";
-import { JobSettingsMenu } from "./JobSettingsMenu";
-import Image from "next/image";
 import { NOORA_DISPLAY, NOORA_FILLED, NOORA_TONAL } from "./noora";
 import { ToolCallItemPane } from "./item-panes/ToolCallItemPane";
 import { SttItemPane } from "./item-panes/SttItemPane";
@@ -809,6 +818,21 @@ function AnnotateView({
   // A job of tickets saves each answer as it is given, with no Submit button.
   const autosave = hasTickets && !isAdmin;
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  // The list of cases is a drawer the top bar opens.
+  const [casesOpen, setCasesOpen] = useState(false);
+  // Which stage of the open case the questions panel is on. Null until the
+  // panel has worked out where this case starts (its first stage with anything
+  // left), and again whenever another case is opened.
+  const [stage, setStage] = useState<string | null>(null);
+  const [stageCase, setStageCase] = useState<string | null>(
+    currentItem?.uuid ?? null,
+  );
+  if (stageCase !== (currentItem?.uuid ?? null)) {
+    setStageCase(currentItem?.uuid ?? null);
+    setStage(null);
+  }
+  // The part of the ticket that stage is about, which the ticket marks and scrolls to.
+  const [stageFocus, setStageFocus] = useState<StageFocus>(null);
   // The reviewer tried to go on from a flagged ticket with no reason written.
   const [flagReasonMissing, setFlagReasonMissing] = useState(false);
   // Answers saved while a required reason is still empty: the case stays
@@ -1589,6 +1613,11 @@ function AnnotateView({
     setIntroOpen(false);
     markTourSeen(labellingJobTourId(data.job.uuid), "skipped");
   };
+  // The ticket review explains itself on one card: Begin simply closes it.
+  const beginReview = () => {
+    setIntroOpen(false);
+    markTourSeen(labellingJobTourId(data.job.uuid), "completed");
+  };
   const startTutorial = () => {
     setIntroOpen(false);
     // Red marks from an earlier Submit would read as part of the walkthrough.
@@ -1663,7 +1692,7 @@ function AnnotateView({
 
   // The arrows belong to the page only while nothing is on top of it.
   useDialogNavKeys({
-    isOpen: pendingNav === null && !introOpen,
+    isOpen: pendingNav === null && !introOpen && !casesOpen,
     vertical: true,
     // Ticket jobs only: the other kinds of job keep the arrows they had.
     alsoHorizontal: hasTickets,
@@ -1679,18 +1708,26 @@ function AnnotateView({
 
   // A job of support tickets wears the Noora Health look; any other job, and the
   // reviewer's own view inside the app, look as they always did.
-  const folds = usePaneFolds(skin);
   // Closing the tab or clicking a link in the app with answers not yet saved asks first.
   const leavePrompt = useUnsavedChangesPrompt(
     skin && !!currentItem && itemDirty(currentItem.uuid),
   );
-  // A question left unanswered is shown by scrolling to it, so it cannot stay folded away.
+  // A slash opens the list of cases, from anywhere but a box being typed in.
   useEffect(() => {
-    if (missingAnswerKeys.size > 0 || missingReasoningKeys.size > 0) {
-      folds.setQuestionsFolded(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missingAnswerKeys, missingReasoningKeys]);
+    if (!skin) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.defaultPrevented) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? ""))
+        return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      setCasesOpen(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [skin]);
   const wrapperClass = `${
     fillViewport
       ? "h-screen bg-background text-foreground flex flex-col overflow-hidden"
@@ -1707,41 +1744,153 @@ function AnnotateView({
     return isTicketPayload(p) ? ticketTitle(name) : name;
   })();
 
+  // The two halves of the page, the same for every kind of job; only how they
+  // are laid out differs.
+  const itemPane = currentItem ? (
+    <ItemPane
+      item={currentItem}
+      taskType={data.task.type}
+      ticketDensity={ticketDensity}
+      review={skin ? { focus: stageFocus } : undefined}
+      similar={
+        !isAdmin && similarOfferedByItem.get(currentItem.uuid)
+          ? {
+              on: !!similarByItem[currentItem.uuid],
+              onChange: (on) => setSimilar(currentItem.uuid, on),
+            }
+          : undefined
+      }
+      ticketNav={{
+        position: skin ? shownPos + 1 : currentIndex + 1,
+        total: skin ? shown.length : total,
+        hasPrev: hasPrevCase,
+        hasNext: hasNextCase,
+        onPrev: () => {
+          if (!isTourActive()) void stepCase(-1);
+        },
+        onNext: () => {
+          if (!isTourActive()) void stepCase(1);
+        },
+        ticketId: ticketIdOf(currentItem.payload),
+      }}
+    />
+  ) : null;
+  const evaluatorsPane = currentItem ? (
+    <EvaluatorsPane
+      evaluators={evaluators}
+      item={currentItem}
+      fields={fields}
+      setField={setField}
+      readOnly={isAdmin}
+      commentsEnabled={commentsEnabled}
+      missingAnswerKeys={missingAnswerKeys}
+      identicalPlan={
+        sharedNoteFor(currentItem.uuid) ? identicalPlan : null
+      }
+      similarShared={
+        sharedNoteFor(currentItem.uuid) === SIMILAR_RESPONSE_NOTE
+      }
+      previewAnswerUuid={previewAnswerUuid}
+      reasonsStillNeeded={
+        new Set(reasoningMissingFor(currentItem.uuid))
+      }
+      missingReasoningKeys={
+        new Set(
+          reasoningMissingFor(currentItem.uuid).filter((k) =>
+            missingReasoningKeys.has(k),
+          ),
+        )
+      }
+      stepper={
+        autosave
+          ? {
+              reasonPending,
+              stage,
+              onStage: setStage,
+              onFocus: setStageFocus,
+              merge: similarOfferedByItem.get(currentItem.uuid)
+                ? {
+                    on: !!similarByItem[currentItem.uuid],
+                    onChange: (on) => setSimilar(currentItem.uuid, on),
+                  }
+                : null,
+              onNextCase: hasNextCase ? () => void stepCase(1) : undefined,
+            }
+          : null
+      }
+      cannotRate={
+        autosave && !isAdmin
+          ? {
+              value: flagFor(currentItem.uuid),
+              showError: flagReasonMissing,
+              onChange: (next) => {
+                setFlagReasonMissing(false);
+                setItemFlags((prev) => ({
+                  ...prev,
+                  [currentItem.uuid]: next,
+                }));
+              },
+            }
+          : null
+      }
+      flagNote={isAdmin ? flagFor(currentItem.uuid) : null}
+      itemComment={itemComments[currentItem.uuid] ?? ""}
+      onItemCommentChange={(s) =>
+        setItemComments((prev) => ({
+          ...prev,
+          [currentItem.uuid]: s,
+        }))
+      }
+    />
+  ) : null;
+
   return (
     <div className={wrapperClass}>
-      {!isAdmin && (
-        <header className="px-4 md:px-6 pt-4 md:pt-6 pb-3 shrink-0 flex items-center justify-between gap-4 noora:flex-wrap noora:md:flex-nowrap noora:gap-y-3 noora:p-4 noora:md:p-4">
+      {skin && (
+        <ReviewTopBar
+          title={
+            hasRubricTickets ? rubricTaskTitle(data.task.name) : data.task.name
+          }
+          position={shownPos + 1}
+          total={shown.length}
+          done={shown.filter((r) => r.status === "completed").length}
+          hasPrev={hasPrevCase}
+          hasNext={hasNextCase}
+          onPrev={() => void stepCase(-1)}
+          onNext={() => void stepCase(1)}
+          casesOpen={casesOpen}
+          onOpenCases={() => setCasesOpen(true)}
+          status={saveStatus}
+          reasonNeeded={
+            !!currentItem &&
+            [...reasonPending].some((k) => k.startsWith(`${currentItem.uuid}:`))
+          }
+          onRetry={() =>
+            void handleSubmitItem({ advance: false, partial: true })
+          }
+          onShowIntro={() => setIntroOpen(true)}
+          density={ticketDensity}
+          onDensityChange={setTicketDensity}
+          completed={isCompleted}
+          trailing={
+            // The top row has no room for it on a phone.
+            <div className="hidden md:block">
+            <JobInfoButton
+              labeller={data.annotator.name}
+              itemCount={items.length}
+              createdAt={data.job.created_at}
+            />
+            </div>
+          }
+        />
+      )}
+      {!isAdmin && !skin && (
+        <header className="px-4 md:px-6 pt-4 md:pt-6 pb-3 shrink-0 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            {skin && (
-              <>
-                <Image
-                  src="/brand/noora-health-logo.png"
-                  alt="Noora Health"
-                  width={716}
-                  height={203}
-                  priority
-                  className="h-8 w-auto max-w-none shrink-0"
-                />
-                <span
-                  aria-hidden
-                  className="hidden sm:block h-7 w-px bg-outline-variant mx-1"
-                />
-              </>
-            )}
             <h1
-              // A rubric ticket's header is set in the same sans-serif as the
-              // rest of the page, at a clear weight: the display serif read as
-              // cursive. Any other job keeps the display face.
-              className={`text-lg md:text-xl font-semibold noora:text-base noora:md:text-lg noora:leading-6 ${
-                skin && hasRubricTickets
-                  ? // Wraps on a phone so the whole name can be read; cut short only from the medium breakpoint up.
-                    "md:truncate noora:font-semibold noora:tracking-normal"
-                  : `truncate ${NOORA_DISPLAY}`
-              }`}
+              className={`text-lg md:text-xl font-semibold truncate ${NOORA_DISPLAY}`}
             >
-              {skin && hasRubricTickets
-                ? rubricTaskTitle(data.task.name)
-                : data.task.name}
+              {data.task.name}
             </h1>
             {isCompleted && (
               <span className="shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border border-green-200 bg-green-100 text-green-700 dark:border-green-500/30 dark:bg-green-500/20 dark:text-green-400">
@@ -1763,17 +1912,10 @@ function AnnotateView({
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {hasTickets && (
-              <JobSettingsMenu
-                density={ticketDensity}
-                onDensityChange={setTicketDensity}
-                onShowIntro={() => setIntroOpen(true)}
-              />
-            )}
             <button
               type="button"
               onClick={() => setIntroOpen(true)}
-              className={`h-9 px-3 rounded-md text-sm font-medium border border-border bg-background text-foreground hover:bg-muted/50 transition-colors cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 noora:max-md:hidden ${NOORA_TONAL}`}
+              className="h-9 px-3 rounded-md text-sm font-medium border border-border bg-background text-foreground hover:bg-muted/50 transition-colors cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-foreground/30"
             >
               How this works
             </button>
@@ -1790,7 +1932,10 @@ function AnnotateView({
         className={
           isAdmin
             ? "contents"
-            : `flex-1 min-h-0 flex flex-col overflow-hidden border border-border rounded-xl mx-4 md:mx-6 mb-4 md:mb-6 noora:rounded-xl noora:border-outline-variant noora:bg-surface-lowest`
+            : skin
+              ? // The ticket review fills the window under its top row, with no card around it.
+                "flex-1 min-h-0 flex flex-col overflow-hidden border-t border-[#E0D9D1]"
+              : "flex-1 min-h-0 flex flex-col overflow-hidden border border-border rounded-xl mx-4 md:mx-6 mb-4 md:mb-6"
         }
       >
         {!isAdmin && !skin && (
@@ -1946,7 +2091,9 @@ function AnnotateView({
 
         <div className="relative flex-1 flex flex-col md:flex-row min-h-0">
           {skin ? (
-            <TicketCaseList
+            <CaseDrawer
+              open={casesOpen}
+              onClose={() => setCasesOpen(false)}
               rows={caseRows}
               shown={shown}
               filters={filters}
@@ -1955,8 +2102,6 @@ function AnnotateView({
               onSelect={(uuid) =>
                 navigateTo(items.findIndex((it) => it.uuid === uuid))
               }
-              folded={folds.casesFolded}
-              onFoldedChange={folds.setCasesFolded}
             />
           ) : (
             <>
@@ -2049,123 +2194,41 @@ function AnnotateView({
             </>
           )}
 
-          <div className="relative flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden scroll-pt-28 noora:max-md:pb-24">
+          <div className="relative flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden scroll-pt-28">
             {!currentItem ? (
               <div className="flex items-center justify-center h-full p-8 text-sm text-muted-foreground w-full">
                 {filterActive
                   ? "No cases match this filter."
                   : "No cases in this job."}
               </div>
+            ) : skin ? (
+              <>
+                {/* The ticket reads in a calm column; the questions keep a fixed
+                    width beside it and bring their own head, scroll and foot. */}
+                <div
+                  data-testid="review-reading"
+                  className="md:flex-1 md:min-w-0 md:min-h-0 md:overflow-y-auto px-4 md:px-6 pb-4 md:pb-6"
+                >
+                  <div data-tutorial="job-item" className="md:mx-auto md:max-w-3xl">
+                    {itemPane}
+                  </div>
+                </div>
+                <div
+                  ref={evaluatorsPaneRef}
+                  data-testid="review-questions"
+                  className="flex flex-col border-t border-[#E0D9D1] bg-white md:w-[440px] md:shrink-0 md:min-h-0 md:border-l md:border-t-0"
+                >
+                  {evaluatorsPane}
+                </div>
+              </>
             ) : (
               <JobItemColumns
                 taskType={data.task.type}
                 canResize={!isAdmin}
                 leftHasOwnPadding={itemPaneHasOwnPadding(data.task.type)}
                 rightRef={evaluatorsPaneRef}
-                rightFolded={folds.questionsFolded}
-                initialRightPercent={skin ? 25 : undefined}
-                alignToProgressBand={skin}
-                onToggleRightFolded={
-                  skin
-                    ? () => folds.setQuestionsFolded(!folds.questionsFolded)
-                    : undefined
-                }
-                left={
-                  <ItemPane
-                    item={currentItem}
-                    taskType={data.task.type}
-                    ticketDensity={ticketDensity}
-                    similar={
-                      !isAdmin && similarOfferedByItem.get(currentItem.uuid)
-                        ? {
-                            on: !!similarByItem[currentItem.uuid],
-                            onChange: (on) => setSimilar(currentItem.uuid, on),
-                          }
-                        : undefined
-                    }
-                    ticketNav={{
-                      position: skin ? shownPos + 1 : currentIndex + 1,
-                      total: skin ? shown.length : total,
-                      hasPrev: hasPrevCase,
-                      hasNext: hasNextCase,
-                      onPrev: () => {
-                        if (!isTourActive()) void stepCase(-1);
-                      },
-                      onNext: () => {
-                        if (!isTourActive()) void stepCase(1);
-                      },
-                      ticketId: ticketIdOf(currentItem.payload),
-                    }}
-                  />
-                }
-                right={
-                  <EvaluatorsPane
-                    evaluators={evaluators}
-                    item={currentItem}
-                    fields={fields}
-                    setField={setField}
-                    readOnly={isAdmin}
-                    commentsEnabled={commentsEnabled}
-                    missingAnswerKeys={missingAnswerKeys}
-                    identicalPlan={
-                      sharedNoteFor(currentItem.uuid) ? identicalPlan : null
-                    }
-                    similarShared={
-                      sharedNoteFor(currentItem.uuid) === SIMILAR_RESPONSE_NOTE
-                    }
-                    previewAnswerUuid={previewAnswerUuid}
-                    reasonsStillNeeded={
-                      new Set(reasoningMissingFor(currentItem.uuid))
-                    }
-                    missingReasoningKeys={
-                      new Set(
-                        reasoningMissingFor(currentItem.uuid).filter((k) =>
-                          missingReasoningKeys.has(k),
-                        ),
-                      )
-                    }
-                    stepper={
-                      autosave
-                        ? {
-                            status: saveStatus,
-                            reasonPending,
-                            onRetry: () =>
-                              void handleSubmitItem({
-                                advance: false,
-                                partial: true,
-                              }),
-                            onNextCase:
-                              hasNextCase
-                                ? () => void stepCase(1)
-                                : undefined,
-                          }
-                        : null
-                    }
-                    cannotRate={
-                      autosave && !isAdmin
-                        ? {
-                            value: flagFor(currentItem.uuid),
-                            showError: flagReasonMissing,
-                            onChange: (next) => {
-                              setFlagReasonMissing(false);
-                              setItemFlags((prev) => ({
-                                ...prev,
-                                [currentItem.uuid]: next,
-                              }));
-                            },
-                          }
-                        : null
-                    }
-                    flagNote={isAdmin ? flagFor(currentItem.uuid) : null}
-                    itemComment={itemComments[currentItem.uuid] ?? ""}
-                    onItemCommentChange={(s) =>
-                      setItemComments((prev) => ({
-                        ...prev,
-                        [currentItem.uuid]: s,
-                      }))
-                    }
-                  />
-                }
+                left={itemPane}
+                right={evaluatorsPane}
               />
             )}
           </div>
@@ -2174,8 +2237,19 @@ function AnnotateView({
       {introOpen && (
         <LabellingJobIntro
           kind={introKind(data)}
+          review={
+            skin
+              ? {
+                  title: hasRubricTickets
+                    ? rubricTaskTitle(data.task.name)
+                    : data.task.name,
+                  total: items.length,
+                  done: itemsDone,
+                }
+              : undefined
+          }
           onSkip={skipIntro}
-          onStart={startTutorial}
+          onStart={skin ? beginReview : startTutorial}
         />
       )}
       <ConfirmDialog
@@ -2277,10 +2351,13 @@ export function ItemPane({
   ticketDensity,
   ticketNav,
   similar,
+  review,
 }: {
   item: Item;
   taskType: Task["type"];
   similar?: { on: boolean; onChange: (on: boolean) => void };
+  /** The ticket review's own layout, and the part of the ticket the open stage is about. */
+  review?: { focus: StageFocus };
   ticketDensity?: TicketDensity;
   ticketNav?: TicketNav;
 }) {
@@ -2296,6 +2373,7 @@ export function ItemPane({
         itemKey={item.uuid}
         nav={ticketNav}
         similar={similar}
+        review={review}
       />
     );
   if (taskType === "stt") return <SttItemPane payload={payload} />;
@@ -2321,48 +2399,36 @@ export function ItemPane({
   );
 }
 
-/** Keeps track of which question is open, and starts each case on the first one left. */
-function QuestionStepsHost({
-  itemUuid,
-  steps,
-  status,
-  onPick,
-  onComment,
-  onRetry,
-  onNextCase,
-}: {
-  itemUuid: string;
-  steps: Step[];
-  status: SaveStatus;
-  onPick: (key: string, value: boolean | number | null) => void;
-  onComment: (key: string, text: string) => void;
-  onRetry: () => void;
-  onNextCase?: () => void;
+/**
+ * Holds the questions panel to the stage the page has open, and tells the page
+ * which stage a case starts on and what part of the ticket it is about.
+ */
+function QuestionStagesHost({
+  stages,
+  stage,
+  onStage,
+  onFocus,
+  ...rest
+}: Omit<ComponentProps<typeof QuestionStages>, "current" | "onCurrent"> & {
+  stages: Stage[];
+  stage: string | null;
+  onStage: (id: string) => void;
+  onFocus: (focus: StageFocus) => void;
 }) {
-  const firstLeft = () =>
-    steps.find((st) => st.value === null || st.value === undefined)?.key ??
-    null;
-  const [openKey, setOpenKey] = useState<string | null>(firstLeft);
-  const [forItem, setForItem] = useState(itemUuid);
-  const [completedOnOpen, setCompletedOnOpen] = useState(
-    () => steps.length > 0 && firstLeft() === null,
-  );
-  if (forItem !== itemUuid) {
-    setForItem(itemUuid);
-    setOpenKey(firstLeft());
-    setCompletedOnOpen(steps.length > 0 && firstLeft() === null);
-  }
+  const current = resolveStage(stages, stage);
+  const focus = current === REVIEW_STAGE ? null : focusOf(stages, current);
+  useEffect(() => {
+    if (stage !== current) onStage(current);
+  }, [stage, current, onStage]);
+  useEffect(() => {
+    onFocus(focus);
+  }, [focus, onFocus]);
   return (
-    <QuestionSteps
-      steps={steps}
-      currentKey={openKey}
-      status={status}
-      onOpen={setOpenKey}
-      onPick={onPick}
-      onComment={onComment}
-      onRetry={onRetry}
-      onNextCase={onNextCase}
-      completedOnOpen={completedOnOpen}
+    <QuestionStages
+      stages={stages}
+      current={current}
+      onCurrent={onStage}
+      {...rest}
     />
   );
 }
@@ -2405,11 +2471,15 @@ function EvaluatorsPane({
   previewAnswerUuid: string | null;
   /** Answers the save would refuse right now for having no reason. */
   reasonsStillNeeded: Set<FieldKey>;
-  /** A ticket's questions are one step list that saves as it goes; null draws the cards. */
+  /** A ticket's questions are answered a stage at a time and save as they go; null draws the cards. */
   stepper: {
-    status: SaveStatus;
     reasonPending: Set<FieldKey>;
-    onRetry: () => void;
+    /** The stage the page has open, or null for a case it has only just opened. */
+    stage: string | null;
+    onStage: (id: string) => void;
+    onFocus: (focus: StageFocus) => void;
+    /** "Use one review for both", when the ticket offers it. */
+    merge: MergeSwitch | null;
     onNextCase?: () => void;
   } | null;
   /** The "can't be rated" flag of a ticket, drawn under its questions; null draws nothing. */
@@ -2513,51 +2583,48 @@ function EvaluatorsPane({
       missing: missingAnswerKeys,
       useHelp: isTicketPayload(item.payload),
     });
+    const stages = buildStages(steps, {
+      sharedBySwitch: !!identicalPlan && !!similarShared,
+    });
+    const panel = ticketPanelNotes(item.payload, item.metadata);
     return (
-      <div className="space-y-3 pb-4 md:pb-6">
-        <ItemDetailsBlock
-          heading="Case details"
-          payload={item.payload}
-          metadata={rightColumnMetadata(item)}
-        />
-        {identicalPlan && (
-          <InfoNote>
-            {similarShared
-              ? "One review applies to both. The same answers are saved for both"
-              : "Response 1 and Response 2 are exactly the same, so you answer once. The same answers are saved for both."}
-          </InfoNote>
-        )}
-        {cannotRate?.value.on && (
-          <p
-            data-testid="questions-optional-note"
-            className="px-4 text-xs font-medium text-muted-foreground"
-          >
-            Optional while flagged
-          </p>
-        )}
-        {/* Greyed, not disabled: a reviewer who flags a ticket can still answer. */}
-        <div className={cannotRate?.value.on ? "opacity-50 transition-opacity" : "transition-opacity"}>
-          <QuestionStepsHost
-            itemUuid={item.uuid}
-            steps={steps}
-            status={stepper.status}
-            onPick={(k, v) => setField(k, { value: v })}
-            onComment={(k, text) => setField(k, { comment: text })}
-            onRetry={stepper.onRetry}
-            onNextCase={stepper.onNextCase}
-          />
-        </div>
-        {cannotRate && (
-          <div className="px-4">
-            <CannotRateBlock
-              value={cannotRate.value}
-              showError={cannotRate.showError}
-              onChange={cannotRate.onChange}
+      <QuestionStagesHost
+        // A new case starts its questions afresh: at the top, with nothing opened.
+        key={item.uuid}
+        stages={stages}
+        stage={stepper.stage}
+        onStage={stepper.onStage}
+        onFocus={stepper.onFocus}
+        onPick={(k, v) => setField(k, { value: v })}
+        onComment={(k, text) => setField(k, { comment: text })}
+        onNextCase={stepper.onNextCase}
+        summaryCard={
+          summaryNotes(panel).length > 0 ? <SummaryCard panel={panel} /> : undefined
+        }
+        merge={stepper.merge}
+        sharedNote={
+          identicalPlan && !similarShared
+            ? "Both responses are exactly the same, so you answer once"
+            : null
+        }
+        flagged={!!cannotRate?.value.on}
+        extras={
+          <>
+            <ItemDetailsBlock
+              heading="Case details"
+              payload={item.payload}
+              metadata={rightColumnMetadata(item)}
             />
-          </div>
-        )}
-        {commentBlock && <div className="px-4 pb-5 pt-3">{commentBlock}</div>}
-      </div>
+            <CaseExtras
+              itemKey={item.uuid}
+              comment={itemComment}
+              onCommentChange={onItemCommentChange}
+              commentsEnabled={commentsEnabled}
+              flag={cannotRate}
+            />
+          </>
+        }
+      />
     );
   }
   // An answer the save would refuse for having no reason is not finished yet.

@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { toast } from "sonner";
 import { Tooltip } from "@/components/Tooltip";
 import { reportError } from "@/lib/reportError";
@@ -9,6 +16,7 @@ import {
   dayMonth,
   gapLabel,
   hourMinute,
+  ticketTitle,
   type Ticket,
   type TicketStep,
 } from "@/lib/ticketView";
@@ -70,32 +78,58 @@ const CHIP =
 /** The small heading that names each part of the band. */
 const SECTION_LABEL = "text-xs font-semibold tracking-wide text-muted-foreground";
 
-/**
- * A small clipboard button beside "Ticket n of N" that copies the ticket's full
- * ID. A copy the browser refuses changes nothing on screen.
- */
+/** Puts the ticket's full ID on the clipboard and says so. A copy the browser refuses changes nothing on screen. */
+async function copyTicketId(id: string) {
+  try {
+    await navigator.clipboard.writeText(id);
+    toast.success("Ticket ID copied");
+  } catch (error) {
+    reportError("Copying the ticket ID failed", error);
+  }
+}
+
+const COPY_ICON = (
+  <>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  </>
+);
+
+/** A small clipboard button beside "Ticket n of N" that copies the ticket's full ID. */
 function CopyTicketIdButton({ id }: { id: string }) {
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(id);
-      toast.success("Ticket ID copied");
-    } catch (error) {
-      reportError("Copying the ticket ID failed", error);
-    }
-  };
   return (
     <Tooltip content="Copy ticket ID" position="bottom">
       <button
         type="button"
         data-testid="copy-ticket-id-band"
         aria-label="Copy ticket ID"
-        onClick={copy}
+        onClick={() => copyTicketId(id)}
         className={`${ICON_BUTTON} ml-1`}
       >
-        <Svg size={16}>
-          <rect x="9" y="9" width="11" height="11" rx="2" />
-          <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-        </Svg>
+        <Svg size={16}>{COPY_ICON}</Svg>
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * The ticket's ID as a chip, in the calm head of the review page. It shows the
+ * short form a rater can read out ("Ticket" and the first eight characters of a
+ * long ID) and a click copies the whole ID.
+ */
+function TicketIdChip({ id }: { id: string }) {
+  const shown = ticketTitle(id);
+  return (
+    <Tooltip content="Copy ticket ID" position="bottom" className="flex min-w-0">
+      <button
+        type="button"
+        data-testid="ticket-id-chip"
+        aria-label={`${shown}, copy ticket ID`}
+        onClick={() => copyTicketId(id)}
+        className="inline-flex h-11 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-[#F1ECE6] px-2.5 text-[12.5px] tabular-nums text-[#5E5A56] outline-none transition-colors hover:bg-[#E6DFD7] hover:text-[#383838] focus-visible:ring-2 focus-visible:ring-[#00607F] motion-reduce:transition-none md:h-8"
+      >
+        <span className="truncate">{shown}</span>
+        <Svg size={14}>{COPY_ICON}</Svg>
       </button>
     </Tooltip>
   );
@@ -150,12 +184,18 @@ function TicketSwitcher({ nav }: { nav: TicketNav }) {
  * the area, language and flags as chips, find in the chat, the timeline with
  * the time between its steps, a few small tabs of case information, and the
  * legend for the colours below it.
+ *
+ * With `compact` it is the calm head of the review page instead: the ticket's
+ * ID and find, what the user first wrote as the title, one line of facts and
+ * flags, and the timeline and tabs folded behind "Case details".
  */
 export function TicketBand({
   ticket,
   find,
   onJump,
   nav,
+  compact,
+  ticketKey,
 }: {
   ticket: Ticket;
   /** Absent when the band is shown on its own, with no job around it. */
@@ -164,6 +204,10 @@ export function TicketBand({
   find?: TicketFind;
   /** Absent in the classic view, where the steps are plain text. */
   onJump?: (step: TicketStep) => void;
+  /** The head of the review page: no ticket switcher (the page's top bar has it), and the timeline and tabs open from "Case details". */
+  compact?: boolean;
+  /** Which ticket this is, so "Case details" closes again on the next one. Left out, the ID in `nav` says it, else the ticket itself. Only read with `compact`. */
+  ticketKey?: string;
 }) {
   const hasChips = hasAnyChip(ticket);
   return (
@@ -172,44 +216,157 @@ export function TicketBand({
       data-tutorial="item-details"
       className="md:sticky md:top-0 md:z-20 -mx-4 md:-mx-6 bg-background px-4 pb-0 md:px-6 md:shadow-[0_3px_8px_-3px_rgba(56,56,56,0.22)] noora:bg-surface-lowest"
     >
-      {(hasChips || find || nav) && (
-        <section
-          aria-label="Overview"
-          className="flex min-h-9 flex-nowrap items-center gap-3 pt-2"
+      {compact ? (
+        <CompactHead
+          ticket={ticket}
+          find={find}
+          onJump={onJump}
+          ticketId={nav?.ticketId}
+          resetKey={ticketKey ?? nav?.ticketId ?? ticket}
+        />
+      ) : (
+        <>
+          {(hasChips || find || nav) && (
+            <section
+              aria-label="Overview"
+              className="flex min-h-9 flex-nowrap items-center gap-3 pt-2"
+            >
+              <h3 className={`${SECTION_LABEL} flex-none`}>Overview</h3>
+              {hasChips && <Chips ticket={ticket} onJump={onJump} />}
+              <div className="ml-auto flex flex-none items-center gap-1">
+                {nav && <TicketSwitcher nav={nav} />}
+                {nav && find && (
+                  <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+                )}
+                {find && <FindControl find={find} />}
+              </div>
+            </section>
+          )}
+          <Timeline ticket={ticket} onJump={onJump} />
+          <TicketInfoTabs ticket={ticket} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Find in the chat: a button until it is opened, then the field in its place. */
+function FindControl({ find }: { find: TicketFind }) {
+  if (find.open) return <FindField find={find} />;
+  return (
+    <Tooltip content="Find in chat" position="bottom">
+      <button
+        type="button"
+        data-testid="ticket-find-open"
+        aria-label="Find in chat"
+        onClick={find.onOpen}
+        className={ICON_BUTTON}
+      >
+        <Svg size={16}>
+          <circle cx="11" cy="11" r="6" />
+          <path d="M20 20l-4.5-4.5" />
+        </Svg>
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * The head of a ticket on the review page. The first row holds the ticket's ID
+ * and find, then comes what the user first wrote, then one line with where the
+ * ticket is from, what it is about and its language, the flags, and the link
+ * that opens the timeline and the tabs of case information.
+ */
+function CompactHead({
+  ticket,
+  find,
+  onJump,
+  ticketId,
+  resetKey,
+}: {
+  ticket: Ticket;
+  find?: TicketFind;
+  onJump?: (step: TicketStep) => void;
+  ticketId?: string;
+  /** Changes when the reader moves to another ticket. */
+  resetKey: unknown;
+}) {
+  const detailsId = useId();
+  const [open, setOpen] = useState(false);
+  // Case details start closed on every ticket. Put back while drawing, so the
+  // next ticket never shows the last one's open panel for a frame.
+  const [seenKey, setSeenKey] = useState(resetKey);
+  if (seenKey !== resetKey) {
+    setSeenKey(resetKey);
+    setOpen(false);
+  }
+  const facts = [
+    { id: "country", text: ticket.country },
+    { id: "area", text: areaOf(ticket) },
+    { id: "language", text: ticket.language },
+  ].filter((f) => f.text);
+  return (
+    <>
+      <div className="pb-2.5 pt-1">
+        <div className="flex min-h-11 min-w-0 items-center gap-2">
+          {ticketId && <TicketIdChip id={ticketId} />}
+          <span className="flex-1" />
+          {find && <FindControl find={find} />}
+        </div>
+        {ticket.title && (
+          <h2
+            data-testid="ticket-title"
+            className="mb-2.5 mt-1 break-words text-[19px] font-semibold leading-[1.3] text-[#383838] [text-wrap:balance] md:text-[22px]"
+          >
+            {ticket.title}
+          </h2>
+        )}
+        {/* The link keeps its place at the right while the facts and flags wrap beside it; on a phone it has a line of its own. */}
+        <div
+          data-testid="ticket-meta"
+          className="flex flex-col gap-y-1 text-[13.5px] text-[#5E5A56] md:flex-row md:items-start md:gap-x-2.5"
         >
-          <h3 className={`${SECTION_LABEL} flex-none`}>Overview</h3>
-          {hasChips && <Chips ticket={ticket} onJump={onJump} />}
-          <div className="ml-auto flex flex-none items-center gap-1">
-            {nav && <TicketSwitcher nav={nav} />}
-            {nav && find && (
-              <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-            )}
-            {find?.open ? (
-              <FindField find={find} />
-            ) : (
-              find && (
-                <Tooltip content="Find in chat" position="bottom">
-                  <button
-                    type="button"
-                    data-testid="ticket-find-open"
-                    aria-label="Find in chat"
-                    onClick={find.onOpen}
-                    className={ICON_BUTTON}
-                  >
-                    <Svg size={16}>
-                      <circle cx="11" cy="11" r="6" />
-                      <path d="M20 20l-4.5-4.5" />
-                    </Svg>
-                  </button>
-                </Tooltip>
-              )
+          <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2 empty:hidden">
+            {facts.map((f, i) => (
+              <span
+                key={f.id}
+                className="inline-flex min-w-0 items-center gap-2.5"
+              >
+                {i > 0 && (
+                  <span
+                    aria-hidden
+                    className="h-[3px] w-[3px] flex-none rounded-full bg-[#B9B2A8]"
+                  />
+                )}
+                <span data-testid={`meta-${f.id}`} className="break-words">
+                  {f.text}
+                </span>
+                {i < facts.length - 1 && <span className="sr-only">, </span>}
+              </span>
+            ))}
+            {hasAnyFlag(ticket) && (
+              <Chips ticket={ticket} onJump={onJump} flagsOnly />
             )}
           </div>
-        </section>
+          <button
+            type="button"
+            data-testid="case-details-toggle"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen((o) => !o)}
+            className="inline-flex min-h-11 flex-none cursor-pointer items-center self-start whitespace-nowrap rounded text-[13.5px] font-medium text-[#00607F] underline underline-offset-[3px] outline-none hover:text-[#004A63] focus-visible:ring-2 focus-visible:ring-[#00607F] md:ml-auto md:min-h-7 md:min-w-[7.75rem] md:justify-end"
+          >
+            {open ? "Hide case details" : "Case details"}
+          </button>
+        </div>
+      </div>
+      {open && (
+        <div id={detailsId} data-testid="case-details">
+          <Timeline ticket={ticket} onJump={onJump} />
+          <TicketInfoTabs ticket={ticket} />
+        </div>
       )}
-      <Timeline ticket={ticket} onJump={onJump} />
-      <TicketInfoTabs ticket={ticket} />
-    </div>
+    </>
   );
 }
 
@@ -309,18 +466,27 @@ function areaOf(ticket: Ticket): string {
   return fact ? conditionName(fact.value) : "";
 }
 
-function hasAnyChip(ticket: Ticket): boolean {
+function hasAnyFlag(ticket: Ticket): boolean {
   const { emergency, escalated, probed } = ticket.flags;
-  return !!(ticket.country || areaOf(ticket) || ticket.language || emergency || escalated || probed);
+  return !!(emergency || escalated || probed);
 }
 
-/** Country, area, language, emergency, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways. */
+function hasAnyChip(ticket: Ticket): boolean {
+  return !!(ticket.country || areaOf(ticket) || ticket.language || hasAnyFlag(ticket));
+}
+
+/**
+ * Country, area, language, emergency, escalated and probed, drawn only for the ones that apply, on one line that scrolls sideways.
+ * With `flagsOnly` it is the last three alone, which wrap with the line they sit in: the head of the review page writes the rest as plain text.
+ */
 function Chips({
   ticket,
   onJump,
+  flagsOnly = false,
 }: {
   ticket: Ticket;
   onJump?: (step: TicketStep) => void;
+  flagsOnly?: boolean;
 }) {
   const { emergency, escalated, probed } = ticket.flags;
   // The probed chip stands for a step on the timeline, so a click on it goes to that question.
@@ -342,7 +508,11 @@ function Chips({
         {text}
       </>
     );
-    const classes = `${CHIP} whitespace-nowrap ${tone} outline-none focus-visible:ring-2 focus-visible:ring-secondary`;
+    // On the review page a chip is 28px tall, and one that can be pressed takes a thumb-sized area on a phone without growing.
+    const review = flagsOnly
+      ? ` min-h-7${jump ? " relative max-md:before:absolute max-md:before:inset-x-0 max-md:before:-inset-y-2 max-md:before:content-['']" : ""}`
+      : "";
+    const classes = `${CHIP} whitespace-nowrap ${tone} outline-none focus-visible:ring-2 focus-visible:ring-secondary${review}`;
     return (
       <li key={testId} className="shrink-0">
         <Tooltip content={tip} position="bottom">
@@ -368,9 +538,14 @@ function Chips({
   return (
     <ul
       aria-label="Flags"
-      className="flex min-w-0 flex-initial flex-nowrap items-center gap-1.5 overflow-x-auto"
+      className={
+        flagsOnly
+          ? "flex min-w-0 flex-wrap items-center gap-1.5"
+          : "flex min-w-0 flex-initial flex-nowrap items-center gap-1.5 overflow-x-auto"
+      }
     >
-      {ticket.country &&
+      {!flagsOnly &&
+        ticket.country &&
         chip(
           "chip-country",
           "bg-[#EAF0F4] text-[#2C5568]",
@@ -381,7 +556,8 @@ function Chips({
           </>,
           ticket.country,
         )}
-      {area &&
+      {!flagsOnly &&
+        area &&
         chip(
           "chip-area",
           AREA_CHIP,
@@ -392,7 +568,8 @@ function Chips({
           </>,
           area,
         )}
-      {ticket.language &&
+      {!flagsOnly &&
+        ticket.language &&
         chip(
           "chip-language",
           LANGUAGE_CHIP,
